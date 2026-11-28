@@ -3,6 +3,13 @@
 > 说明：本项目沿用 SoundBot 的变更记录格式（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)），
 > 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。测试版编号 V<n> 对应 `0.3.0-beta.<n>`。
 
+## [Unreleased]
+
+### Fixed / 修复
+
+- **搜索结果按匹配百分比排序**：结果列表不再被「最近导入 / 文件名」那套列表排序器重排（它按 id 字符串比，把 93%、72%、84%、58% 打成一锅粥）；搜索态固定按相关度排，排序下拉自动切成「相关度（百分比）」，离开搜索还原用户原来的选择 / Search results are now ordered by match percentage: the list sorter no longer reorders them by id, the sort dropdown switches to Relevance during a search, and the user's own choice is restored afterwards
+- 排序下拉切换时用最近一次渲染的数据源重画，不再拿搜索框文本重画（原来在搜索结果页换排序会掉回整库）/ Changing the sort now re-renders the current data source instead of falling back to the whole library
+
 ## [0.3.0-beta.22-r03] - 2026-11-27 (Prerelease / 预发布)
 
 > 测试版 V22-r03。这一轮只做界面与可用性：设置、造音、详情、标签显示全面收拾一遍。

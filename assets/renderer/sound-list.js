@@ -79,11 +79,55 @@ function currentSortMode() {
     return { field, order };
 }
 
+// 搜索结果 / AI 结果 / 相似结果都带 similarity：这类列表的顺序本身就是相关性，
+// 不能交给「最近导入 / 文件名」那套排序器重排，否则百分比会乱序。
+function isRelevanceList(list) {
+    if (!Array.isArray(list) || !list.length) return false;
+    return list.some(item => item && typeof item.similarity === 'number' && Number.isFinite(item.similarity));
+}
+
+const RELEVANCE_SORT = 'relevance';
+let savedListSort = 'date-desc';
+
+// 搜索态把排序下拉切成「相关度（百分比）」（选项按需插入）；
+// 回到普通列表时还原用户原来的选择，不在下拉里留一个点了没用的选项。
+function syncSortSelect(isRelevance) {
+    const el = document.getElementById('sortSelect');
+    if (!el) return;
+    if (isRelevance) {
+        if (el.value !== RELEVANCE_SORT) {
+            if (el.value) savedListSort = el.value;
+            el.value = RELEVANCE_SORT;
+        }
+        if (!el.querySelector('option[value="relevance"]')) {
+            const option = document.createElement('option');
+            option.value = RELEVANCE_SORT;
+            option.textContent = '相关度（百分比）';
+            el.insertBefore(option, el.firstChild);
+        }
+    } else {
+        const option = el.querySelector('option[value="relevance"]');
+        if (option) option.remove();
+        if (el.value === RELEVANCE_SORT || !el.value) el.value = savedListSort || 'date-desc';
+    }
+}
+
+// 按匹配百分比从高到低；同分保持后端给的先后（Array#sort 稳定）
+function sortByRelevance(list) {
+    return list.slice().sort((a, b) => {
+        const left = Number(a && a.similarity) || 0;
+        const right = Number(b && b.similarity) || 0;
+        return right - left;
+    });
+}
+
 function sortSounds(list) {
     // 「找相似」的结果顺序就是相关性顺序，别被列表排序器打乱
     if (window.__similarOrder) return Array.isArray(list) ? list.slice() : list;
     const { field, order } = currentSortMode();
     if (!Array.isArray(list) || !list.length) return list;
+    // 搜索态默认按相关度；用户在下拉里显式换了别的字段，就按他选的排（下次搜索复位）
+    if (!window.__relevanceExplicit && isRelevanceList(list)) return sortByRelevance(list);
     const copy = list.slice();
     const desc = order === 'desc';
     copy.sort((a, b) => {
@@ -186,6 +230,9 @@ function renderSoundList(filter = '', sounds = soundData) {
         (sound.name || '').toLowerCase().includes(filter.toLowerCase()) ||
         (Array.isArray(sound.tags) && sound.tags.some(tag => String(tag).toLowerCase().includes(filter.toLowerCase())))
     );
+    // 判断的是数据源而不是筛后的子集：搜索态零结果时也别把排序下拉来回抖
+    const searchState = !window.__similarOrder && isRelevanceList(sounds);
+    syncSortSelect(searchState && !window.__relevanceExplicit);
     filteredSounds = sortSounds(filteredSounds);
     lastRenderedSounds = filteredSounds;
     

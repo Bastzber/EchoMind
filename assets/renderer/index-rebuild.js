@@ -143,6 +143,8 @@
         overlay.addEventListener('mousedown', function (event) {
             if (event.target === overlay) close();
         });
+        // 取消按钮（以前漏了这一步：点它没反应，只能按 Esc）
+        overlay.querySelector('[data-ir="cancel"]').addEventListener('click', function () { close(); });
 
         // 点开始：同一张卡切成进度面板
         startBtn.addEventListener('click', function () {

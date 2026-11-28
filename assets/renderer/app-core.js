@@ -37,14 +37,19 @@
     document.addEventListener('mouseover', show);
     document.addEventListener('mouseout', hide);
     document.addEventListener('click', (event) => {
-        const el = event.target.closest && event.target.closest('[data-help]');
-        if (el) {
+        // 只有真正的「?」气泡才允许点击钉住。
+        // 以前这里是 [data-help]：工具条上的按钮（常用功能、待归类审阅这些）
+        // 也带着 data-help 做悬停说明，结果点击被这个捕获阶段的监听吞掉、
+        // 只弹了提示文字，按钮自己的动作永远不执行。
+        const dot = event.target.closest && event.target.closest('.help-dot[data-help]');
+        if (dot) {
             event.stopPropagation();
-            if (pinnedEl === el) { unpin(); return; }
-            pinnedEl = el;
+            if (pinnedEl === dot) { unpin(); return; }
+            pinnedEl = dot;
             show(event);
             return;
         }
+        // 其它带 data-help 的可交互元素：点击照常执行，只把钉住的提示收起来
         if (pinnedEl) unpin();
     }, true);
     window.addEventListener('scroll', () => {

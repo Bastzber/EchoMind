@@ -96,7 +96,18 @@ async function showDuplicatesModal() {
             delBtn.textContent = `删除源目录里的 ${extra.dups.length} 个副本（备份保留）`;
             delBtn.title = '把重复的副本从原文件夹移入回收站；备份目录里的文件不动';
             delBtn.addEventListener('click', async () => {
-                if (!confirm(`保留「${extra.keepName || '第一个'}」，把源目录里这 ${extra.dups.length} 个副本移入回收站？\n\n备份目录（${backupDir}）里的文件不会动，随时可以撤回。`)) return;
+                const pick = await dupCard({
+                    tone: 'danger',
+                    title: '源目录里这 ' + extra.dups.length + ' 个副本移入回收站？',
+                    files: [{ path: extra.keepPath || extra.keepName || '保留这份', keep: true }]
+                        .concat(extra.dups.map((p) => ({ path: p }))),
+                    warn: '备份目录（' + backupDir + '）里的文件不会动，随时可以撤回。',
+                    buttons: [
+                        { id: 'cancel', label: '取消' },
+                        { id: 'source', label: '移入回收站', kind: 'danger' },
+                    ],
+                });
+                if (pick === 'cancel') return;
                 const result = await resolveDuplicates(extra.dups, 'source');
                 if (result && !result.failed) {
                     if (extra.keepPath) keepOnlyRow(card, extra.keepPath, extra.originalCount || extra.dups.length + 1);
@@ -113,7 +124,17 @@ async function showDuplicatesModal() {
                 delAllBtn.textContent = `整组删除源文件（含保留的，备份保留）`;
                 delAllBtn.title = '把这一组的所有源文件移入回收站；备份目录里的文件不动';
                 delAllBtn.addEventListener('click', async () => {
-                    if (!confirm(`把这一组全部 ${extra.allPaths.length} 个源文件移入回收站（包括保留的那一份）？\n\n备份目录（${backupDir}）里的文件不会动，随时可以撤回。`)) return;
+                    const pickAll = await dupCard({
+                        tone: 'danger',
+                        title: '整组 ' + extra.allPaths.length + ' 个源文件都移入回收站？',
+                        files: extra.allPaths.map((p) => ({ path: p })),
+                        warn: '包括本来要保留的那一份。备份目录（' + backupDir + '）里的文件不会动，随时可以撤回。',
+                        buttons: [
+                            { id: 'cancel', label: '取消' },
+                            { id: 'all', label: '整组移入回收站', kind: 'danger' },
+                        ],
+                    });
+                    if (pickAll === 'cancel') return;
                     const result = await resolveDuplicates(extra.allPaths, 'source');
                     if (result && !result.failed) {
                         card.querySelectorAll('.dup-panel label').forEach(row => row.remove());
@@ -340,7 +361,16 @@ async function showDuplicatesModal() {
                 makeBtn('保留选中的，删库记录', '#ef4444', async () => {
                     const { keep, keepName, dups } = pickedFiles();
                     if (!dups.length) return;
-                    if (!confirm(`保留「${keepName}」，删掉其余 ${dups.length} 条库记录？（磁盘文件保留）`)) return;
+                    const pickRecords = await dupCard({
+                        title: '保留「' + keepName + '」，其余 ' + dups.length + ' 条只删库记录？',
+                        files: [{ path: keep.path, keep: true }].concat(dups.map((p) => ({ path: p }))),
+                        note: '磁盘上的文件都还在，只是库里不再有那 ' + dups.length + ' 条记录。',
+                        buttons: [
+                            { id: 'cancel', label: '取消' },
+                            { id: 'records', label: '只删库记录', kind: 'primary' },
+                        ],
+                    });
+                    if (pickRecords === 'cancel') return;
                     const result = await resolveDuplicates(dups, 'records');
                     if (result && !result.failed) {
                         keepOnlyRow(card, keep.path, group.files.length);
@@ -350,7 +380,17 @@ async function showDuplicatesModal() {
                 makeBtn('保留选中的，删源文件（回收站）', '#b91c1c', async () => {
                     const { keep, keepName, dups } = pickedFiles();
                     if (!dups.length) return;
-                    if (!confirm(`保留「${keepName}」，把其余 ${dups.length} 个源文件移入回收站？`)) return;
+                    const pickSource = await dupCard({
+                        tone: 'danger',
+                        title: '保留「' + keepName + '」，其余 ' + dups.length + ' 个移入回收站？',
+                        files: [{ path: keep.path, keep: true }].concat(dups.map((p) => ({ path: p }))),
+                        warn: '移入回收站可以从回收站找回；备份目录里的副本不受影响。',
+                        buttons: [
+                            { id: 'cancel', label: '取消' },
+                            { id: 'source', label: '移入回收站', kind: 'danger' },
+                        ],
+                    });
+                    if (pickSource === 'cancel') return;
                     const result = await resolveDuplicates(dups, 'source');
                     if (result && !result.failed) {
                         keepOnlyRow(card, keep.path, group.files.length);
@@ -379,7 +419,17 @@ async function showDuplicatesModal() {
                 makeBtn('保留选中的，其余分类转成标签后删源文件', '#0369a1', async () => {
                     const { keep, keepName, dups } = pickedFiles();
                     if (!dups.length) return;
-                    if (!confirm(`保留「${keepName}」，把其余 ${dups.length} 个副本所在的目录名转成它的标签，然后把这些副本移入回收站？\n\n这样分类信息不丢，但磁盘上只留一份。`)) return;
+                    const pickTags = await dupCard({
+                        tone: 'danger',
+                        title: '转成标签再删这 ' + dups.length + ' 个副本？',
+                        files: [{ path: keep.path, keep: true }].concat(dups.map((p) => ({ path: p }))),
+                        warn: '副本所在的目录名会变成这个音效的标签，然后副本移入回收站 —— 分类信息不丢，磁盘上只留一份。',
+                        buttons: [
+                            { id: 'cancel', label: '取消' },
+                            { id: 'tags', label: '转标签并移入回收站', kind: 'danger' },
+                        ],
+                    });
+                    if (pickTags === 'cancel') return;
                     try {
                         const result = await rendererApi.post(
                             '/api/v1/duplicates/merge-tags?project_id=' + encodeURIComponent(currentProject?.id || 'default'),
@@ -398,7 +448,15 @@ async function showDuplicatesModal() {
                     }
                 });
                 makeBtn('这一组要保留在多个分类（忽略）', '#475569', async () => {
-                    if (!confirm(`同一个音效归到多个分类目录是正常的，把这个组加入忽略名单？\n\n以后重复检测不再提示它（不会删任何文件）。`)) return;
+                    const pickIgnore = await dupCard({
+                        title: '把这个组加入忽略名单？',
+                        note: '同一个音效归到多个分类目录是正常的。加入之后重复检测不再提示它 —— 不会删任何文件，随时可以在「已忽略」里恢复。',
+                        buttons: [
+                            { id: 'cancel', label: '取消' },
+                            { id: 'ignore', label: '加入忽略', kind: 'primary' },
+                        ],
+                    });
+                    if (pickIgnore === 'cancel') return;
                     try {
                         await rendererApi.post(
                             '/api/v1/duplicates/ignore?project_id=' + encodeURIComponent(currentProject?.id || 'default'),
@@ -413,7 +471,17 @@ async function showDuplicatesModal() {
                 });
                 makeBtn('整组删除（含保留的那份）', '#7f1d1d', async () => {
                     const paths = group.files.map(file => file.path);
-                    if (!confirm(`把这一组的 ${paths.length} 个文件全部移入回收站，并从库中移除？\n\n适合"整组都是静音/无效文件"的情况。`)) return;
+                    const pickWhole = await dupCard({
+                        tone: 'danger',
+                        title: '整组 ' + paths.length + ' 个全部移入回收站？',
+                        files: paths.map((p) => ({ path: p })),
+                        warn: '连本来要保留的那一份也删，适合「整组都是静音 / 无效文件」的情况。',
+                        buttons: [
+                            { id: 'cancel', label: '取消' },
+                            { id: 'all', label: '整组移入回收站', kind: 'danger' },
+                        ],
+                    });
+                    if (pickWhole === 'cancel') return;
                     const result = await resolveDuplicates(paths, 'source');
                     if (result && !result.failed) {
                         panel.querySelectorAll('label').forEach(row => row.remove());
@@ -485,12 +553,38 @@ async function showDuplicatesModal() {
             globalBar.appendChild(button);
         };
         globalBtn('全部：每组保留优先项，删库记录', '#ef4444', async () => {
-            if (!confirm(`每组保留优先项，其余 ${allPaths.length} 个只删库记录？（磁盘文件保留）`)) return;
+            const pickBulkRecords = await dupCard({
+                title: '每组保留优先项，其余 ' + allPaths.length + ' 个只删库记录？',
+                stats: [
+                    { value: String(groups.length), label: '组' },
+                    { value: String(allPaths.length), label: '个副本' },
+                    { value: dupFmtBytes(allPaths.reduce((s, p) => s + (Number((p && p.size) || 0)), 0)), label: '预计释放' },
+                ],
+                note: '磁盘上的文件都还在，只是库里不再有这些副本记录。',
+                buttons: [
+                    { id: 'cancel', label: '取消' },
+                    { id: 'records', label: '只删库记录', kind: 'primary' },
+                ],
+            });
+            if (pickBulkRecords === 'cancel') return;
             const ok = await resolveDuplicates(allPaths, 'records');
             if (ok) markAll(allPaths.length);
         });
         globalBtn('全部：每组保留优先项，删源文件', '#b91c1c', async () => {
-            if (!confirm(`每组保留优先项，把其余 ${allPaths.length} 个源文件移入回收站？`)) return;
+            const pickBulkSource = await dupCard({
+                tone: 'danger',
+                title: '每组保留优先项，其余 ' + allPaths.length + ' 个移入回收站？',
+                stats: [
+                    { value: String(groups.length), label: '组' },
+                    { value: String(allPaths.length), label: '个副本' },
+                ],
+                warn: '回收站可还原；备份目录里的副本不受影响。',
+                buttons: [
+                    { id: 'cancel', label: '取消' },
+                    { id: 'source', label: '移入回收站', kind: 'danger' },
+                ],
+            });
+            if (pickBulkSource === 'cancel') return;
             const ok = await resolveDuplicates(allPaths, 'source');
             if (ok) markAll(allPaths.length);
         });
@@ -505,7 +599,20 @@ async function showDuplicatesModal() {
         globalBtn('全部：保留优先项，其余分类转成标签后删除', '#0369a1', async () => {
             const totalCopies = groups.reduce((sum, group) => sum + Math.max(0, group.files.length - 1), 0);
             if (!totalCopies) return;
-            if (!confirm(`对全部 ${groups.length} 组执行：每组保留优先项，把其余 ${totalCopies} 个副本所在的目录名转成标签，然后把副本移入回收站？\n\n处理后每个音效只留一份物理文件，分类信息以标签形式保留。`)) return;
+            const pickBulkTags = await dupCard({
+                tone: 'danger',
+                title: '全部 ' + groups.length + ' 组：转成标签后移入回收站？',
+                stats: [
+                    { value: String(groups.length), label: '组' },
+                    { value: String(totalCopies), label: '个副本' },
+                ],
+                warn: '每组保留优先项，其余副本的目录名变成标签再移入回收站 —— 分类信息不丢，磁盘上每个音效只留一份。',
+                buttons: [
+                    { id: 'cancel', label: '取消' },
+                    { id: 'tags', label: '转标签并移入回收站', kind: 'danger' },
+                ],
+            });
+            if (pickBulkTags === 'cancel') return;
 
             const progressBox = document.getElementById('dupProgress');
             const bar = progressBox?.querySelector('.dup-progress-bar');
@@ -560,8 +667,35 @@ async function showDuplicatesModal() {
         globalBtn('全部：整组删除（含保留的那份）', '#7f1d1d', async () => {
             const everything = groups.flatMap(group => group.files.map(file => file.path));
             if (!everything.length) return;
-            if (!confirm(`把全部 ${groups.length} 组、共 ${everything.length} 个文件的源文件移入回收站，并从库中移除？\n\n这会连每组保留的那一份一起删掉，只适合"整组都是静音/无效文件"。`)) return;
-            if (!confirm(`再确认一次：真的要删除 ${everything.length} 个文件吗？（回收站可还原）`)) return;
+            const pickAllGroups = await dupCard({
+                tone: 'danger',
+                title: '全部 ' + groups.length + ' 组、共 ' + everything.length + ' 个全部移入回收站？',
+                stats: [
+                    { value: String(groups.length), label: '组' },
+                    { value: String(everything.length), label: '个文件' },
+                ],
+                warn: '会连每组保留的那一份一起删掉，只适合「整组都是静音 / 无效文件」。',
+                buttons: [
+                    { id: 'cancel', label: '取消' },
+                    { id: 'go', label: '继续', kind: 'danger' },
+                ],
+            });
+            if (pickAllGroups === 'cancel') return;
+            // 最后一道确认（原来那句「再确认一次」现在带统计）
+            const pickFinal = await dupCard({
+                tone: 'danger',
+                title: '最后确认：真的要删这 ' + everything.length + ' 个文件？',
+                stats: [
+                    { value: String(everything.length), label: '个文件' },
+                    { value: String(groups.length), label: '组' },
+                ],
+                warn: '回收站清空之后就真没了。后悔的话从回收站还原，再回面板重新处理也行。',
+                buttons: [
+                    { id: 'cancel', label: '取消' },
+                    { id: 'final', label: '确认删除 ' + everything.length + ' 个', kind: 'danger' },
+                ],
+            });
+            if (pickFinal === 'cancel') return;
             const result = await resolveDuplicates(everything, 'source');
             if (result && !result.failed) {
                 body.querySelectorAll('[data-dup-card]').forEach((card) => {
@@ -588,7 +722,13 @@ async function showDuplicatesModal() {
         undoLatest.style.borderColor = 'var(--border-color)';
         undoLatest.textContent = '撤回最近一次备份';
         undoLatest.addEventListener('click', async () => {
-            if (!confirm('把最近一次备份的文件还原回原来的目录？（原位置已有文件的会跳过）')) return;
+            const pickRestore = await appConfirm({
+                title: '把最近一次备份还原回原目录？',
+                icon: 'undo-2',
+                body: '原位置已经有文件的会跳过，不会覆盖。',
+                buttons: [{ id: 'restore', label: '还原', kind: 'primary', default: true }],
+            });
+            if (pickRestore === 'cancel') return;
             await restoreBackup('');
         });
         undoBar.append(undoText, undoLatest);

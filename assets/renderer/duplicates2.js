@@ -413,6 +413,7 @@ async function renderFolderFiles(folderPath) {
     try {
         const page = await fetchFolderPage(folderPath, null);
         const mapped = page.files.map(mapDbFileToSound);
+        if (typeof clearSoundSelection === 'function') clearSoundSelection();
         allSearchResults = mapped;
         aiResultMode = false;
         folderFilter.cursor = page.cursor;
@@ -464,6 +465,8 @@ async function withDbRetry(task, { attempts = 4, delayMs = 1200, label = '加载
 }
 
 async function loadFilesFromDatabase({ reset = true, tag = null } = {}) {
+    // reset = 换数据源（整库刷新 / 换工程 / 切视图）：勾选一起清掉
+    if (reset && typeof clearSoundSelection === 'function') clearSoundSelection();
     window.__similarOrder = false;   // 回到普通列表就别再按「相似」顺序渲染
     if (tag !== null) fileListTagFilter = String(tag || '');
     if ((fileListLoading && !reset) || (!reset && !fileListNextCursor)) return;

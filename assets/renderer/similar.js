@@ -90,6 +90,7 @@ async function findSimilarForSound(sound) {
             return;
         }
         const mapped = items.map(mapSimilarItem);
+        if (typeof clearSoundSelection === 'function') clearSoundSelection();
         allSearchResults = mapped;
         window.__similarOrder = true;   // 顺序即相关性，禁止 sortSounds 重排
         renderSoundList('', mapped);

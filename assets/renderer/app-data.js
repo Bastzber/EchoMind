@@ -4,6 +4,7 @@ async function showFavorites() {
         activeUserFolder = null;
         const data = await rendererApi.get('/api/v1/favorites?limit=2000');
         const list = ((data && data.files) || []).map(mapDbFileToSound);
+        if (typeof clearSoundSelection === 'function') clearSoundSelection();
         allSearchResults = list;
         renderSoundList('', list);
         showNotification(`收藏夹共 ${list.length} 个音效`, 'info');
@@ -653,6 +654,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                     '/api/v1/files?limit=500&tag=' + encodeURIComponent(name)
                     + '&project_id=' + encodeURIComponent(currentProject?.id || 'default')
                 );
+                if (typeof clearSoundSelection === 'function') clearSoundSelection();
                 allSearchResults = ((page && page.files) || []).map(mapDbFileToSound);
                 renderSoundList('', allSearchResults);
                 showNotification(`标签「${name}」共 ${allSearchResults.length} 个音效`, 'info');
@@ -666,6 +668,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             allSearchResults = [];
             aiResultMode = false;
             folderFilter.path = '';
+            if (typeof clearSoundSelection === 'function') clearSoundSelection();
             renderSoundList('');
             return;
         }
@@ -840,6 +843,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 });
                         
                 if (isNewSearch) {
+                    // 换数据源就清空勾选：看不见的勾选会让批量操作误伤（Q15）
+                    if (typeof clearSoundSelection === 'function') clearSoundSelection();
                     allSearchResults = newSounds;
                 } else {
                     allSearchResults = allSearchResults.concat(newSounds);
@@ -910,12 +915,17 @@ document.addEventListener('DOMContentLoaded', async () => {
             
     // Select All
     document.getElementById('selectAll').addEventListener('change', (e) => {
+        // 只勾「当前列表里看得见的这批」：以前是把整个 soundData 全加进去，
+        // 搜索时点全选会连没显示的行一起勾上，批量删除直接误伤
+        const visible = Array.isArray(lastRenderedSounds) ? lastRenderedSounds : [];
         if (e.target.checked) {
-            soundData.forEach(s => selectedSounds.add(s.id));
+            selectedSounds.clear();
+            visible.forEach(s => { if (s && s.id !== undefined) selectedSounds.add(s.id); });
         } else {
             selectedSounds.clear();
+            lastCheckedIndex = -1;
         }
-        renderSoundList(document.getElementById('searchInput').value);
+        refreshSelectionUI();
     });
             
     // Playback Controls - 使用 HTML5 Audio 与 Electron 本地安全协议

@@ -544,22 +544,64 @@ const HISTORY_LIMIT = { search: 20, play: 60, usage: 80 };
 // ===== 批量选择 / 批量删除 =====
 let lastCheckedIndex = -1;
 
+// 顶部「已选 N 条」细工具条：≥2 条才出现，粘在列表顶（height:0 + sticky，不占布局）
+function updateSelectionBar() {
+    if (typeof selectedSounds === 'undefined' || !selectedSounds) return;
+    const list = document.getElementById('soundList');
+    if (!list) return;
+    let bar = document.getElementById('selectionBar');
+    if (selectedSounds.size < 2) {
+        if (bar) bar.remove();
+        return;
+    }
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'selectionBar';
+        bar.innerHTML = '<div class="pill"><span id="selectionCount"></span>'
+            + '<button class="clear" type="button">清空</button></div>';
+        const clearBtn = bar.querySelector('.clear');
+        if (clearBtn) {
+            clearBtn.addEventListener('click', (event) => {
+                event.stopPropagation();
+                clearSoundSelection();
+            });
+        }
+        list.insertBefore(bar, list.firstChild);
+    }
+    const label = document.getElementById('selectionCount');
+    if (label) label.textContent = '已选 ' + selectedSounds.size + ' 条';
+}
+
+// 清空勾选（换数据源、Esc、计数条的「清空」都走这里）
+function clearSoundSelection() {
+    if (typeof selectedSounds === 'undefined' || !selectedSounds) return;
+    selectedSounds.clear();
+    lastCheckedIndex = -1;
+    refreshSelectionUI();
+}
+
 function refreshSelectionUI() {
-    document.querySelectorAll('#soundList .sound-row, #soundList > div').forEach((row) => {
+    // 列表行：白块打勾 + 行高亮（左侧竖条走 CSS）
+    document.querySelectorAll('#soundList .sound-row').forEach((row) => {
         const checkbox = row.querySelector('.sound-checkbox');
-        if (!checkbox) return;
-        const id = checkbox.dataset.soundId || checkbox.getAttribute('data-id');
-        const checked = id ? selectedSounds.has(id) : checkbox.checked;
-        checkbox.checked = checked;
+        const id = (checkbox && checkbox.dataset.soundId) || row.dataset.id;
+        const checked = id ? selectedSounds.has(id) : false;
+        if (checkbox) checkbox.checked = checked;
         row.classList.toggle('selected', checked);
     });
-    document.querySelectorAll('#soundList .sound-checkbox').forEach((checkbox) => {
-        const id = checkbox.dataset.soundId || checkbox.getAttribute('data-id');
-        if (!id) return;
-        const checked = selectedSounds.has(id);
-        checkbox.checked = checked;
-        checkbox.closest('div[class*="border"]')?.classList.toggle('selected', checked);
+    // 卡片视图：内描边 + 角标
+    document.querySelectorAll('#soundList .sound-card').forEach((card) => {
+        card.classList.toggle('selected', !!(card.dataset.id && selectedSounds.has(card.dataset.id)));
     });
+    // 表头全选框：按「当前列表」算全选 / 半选
+    const selectAll = document.getElementById('selectAll');
+    if (selectAll) {
+        const list = Array.isArray(lastRenderedSounds) ? lastRenderedSounds : [];
+        const hit = list.filter((sound) => sound && selectedSounds.has(sound.id)).length;
+        selectAll.checked = list.length > 0 && hit === list.length;
+        selectAll.indeterminate = hit > 0 && hit < list.length;
+    }
+    updateSelectionBar();
 }
 
 // ===== 导入重复处理 =====

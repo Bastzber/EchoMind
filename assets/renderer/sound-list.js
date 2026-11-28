@@ -62,10 +62,7 @@ function renderSoundCards(container, sounds) {
         }
 
         card.addEventListener('click', (e) => {
-            if (e.target.closest('.mini-waveform')) {
-                selectAndPlaySound(sound);
-                return;
-            }
+            applyClickSelection(sound, sounds.findIndex(item => item.id === sound.id), e);
             selectAndPlaySound(sound);
         });
         card.addEventListener('contextmenu', (e) => {
@@ -230,6 +227,32 @@ function updateSoundRowTags(sound) {
     } catch (_e) { /* 忽略 */ }
     return true;
 }
+// 点行/卡片的选中规则：普通点 = 单选替换（已单独选中就保持，方便重听）；
+// Ctrl/Cmd 点 = 切换这一条；Shift 点 = 从上次点的那条到这条整段选中。
+function applyClickSelection(sound, index, event) {
+    if (!sound || sound.id === undefined || sound.id === null) return;
+    const additive = !!(event && (event.ctrlKey || event.metaKey));
+    const ranged = !!(event && event.shiftKey && typeof lastCheckedIndex === 'number'
+        && lastCheckedIndex >= 0 && index >= 0);
+    if (ranged) {
+        const list = (Array.isArray(lastRenderedSounds) && lastRenderedSounds.length) ? lastRenderedSounds : soundData;
+        const from = Math.min(lastCheckedIndex, index);
+        const to = Math.max(lastCheckedIndex, index);
+        for (let i = from; i <= to; i += 1) {
+            const item = list[i];
+            if (item && item.id !== undefined && item.id !== null) selectedSounds.add(item.id);
+        }
+    } else if (additive) {
+        if (selectedSounds.has(sound.id)) selectedSounds.delete(sound.id);
+        else selectedSounds.add(sound.id);
+    } else if (!(selectedSounds.size === 1 && selectedSounds.has(sound.id))) {
+        selectedSounds.clear();
+        selectedSounds.add(sound.id);
+    }
+    if (typeof index === 'number' && index >= 0) lastCheckedIndex = index;
+    refreshSelectionUI();
+}
+
 function renderSoundList(filter = '', sounds = soundData) {
     lastRenderArgs = { filter, sounds };
     const container = document.getElementById('soundList');
@@ -260,6 +283,7 @@ function renderSoundList(filter = '', sounds = soundData) {
     
     if (viewMode === 'card') {
         renderSoundCards(container, filteredSounds);
+        if (typeof updateSelectionBar === 'function') updateSelectionBar();
         return;
     }
 
@@ -438,13 +462,14 @@ function renderSoundList(filter = '', sounds = soundData) {
                 } else {
                     if (checkbox.checked) selectedSounds.add(sound.id);
                     else selectedSounds.delete(sound.id);
-                    row.classList.toggle('selected', checkbox.checked);
+                    refreshSelectionUI();
                 }
                 lastCheckedIndex = listIndex;
             } else if (e.target.closest('.play-sound-btn')) {
                 playSound(sound);
             } else {
-                // 单击直接播放（原来只选中，需要再按空格）
+                // 单击 = 选中这一条（并播放）；Ctrl/Cmd 切换、Shift 从上次位置整段选中
+                applyClickSelection(sound, filteredSounds.findIndex(item => item.id === sound.id), e);
                 selectAndPlaySound(sound);
             }
         });
@@ -461,6 +486,7 @@ function renderSoundList(filter = '', sounds = soundData) {
     
     lucide.createIcons();
     drawMiniWaveforms(filteredSounds);
+    if (typeof updateSelectionBar === 'function') updateSelectionBar();
 }
 
 function drawMiniWaveforms(renderedSounds = lastRenderedSounds, options = {}) {
@@ -879,6 +905,13 @@ function installSoundListShortcuts() {
         if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
 
         const key = event.key;
+        // Esc：有勾选且没有弹窗开着时清空（不抢弹窗/搜索框的 Esc）
+        if (key === 'Escape' && selectedSounds && selectedSounds.size
+            && typeof clearSoundSelection === 'function' && !anyDialogOpen()) {
+            event.preventDefault();
+            clearSoundSelection();
+            return;
+        }
         const isRename = key === 'F2';
         const isDelete = key === 'Delete';
         const isCopyFile = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey

@@ -109,9 +109,56 @@
         .sidebar-item.active { background-color: rgba(128, 128, 128, 0.2); border-left: 3px solid var(--text-primary); }
         .sidebar-item.folder-multi-selected { background-color: rgba(139, 92, 246, 0.22); box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.55); }
         
-        .sound-row { transition: all 0.15s ease; }
+        .sound-row { transition: background-color 0.15s ease, box-shadow 0.15s ease; }
         .sound-row:hover { background-color: rgba(128, 128, 128, 0.05); }
-        .sound-row.selected { background-color: rgba(128, 128, 128, 0.15); }
+        /* 选中态：左侧 3px 强调色竖条 + 微蓝背景（inset 阴影，不挤布局） */
+        .sound-row.selected { background-color: rgba(107, 138, 253, 0.10); box-shadow: inset 3px 0 0 var(--accent-color, #6b8afd); }
+        .sound-row.selected:hover { background-color: rgba(107, 138, 253, 0.16); }
+        /* 卡片视图：内描边 + 左上角勾选角标 */
+        .sound-card { position: relative; }
+        .sound-card.selected { box-shadow: inset 0 0 0 1.5px var(--accent-color, #6b8afd); }
+        .sound-card.selected::after {
+            content: ''; position: absolute; top: 8px; left: 8px; width: 14px; height: 14px;
+            border-radius: 4px; background: var(--accent-color, #6b8afd);
+        }
+        .sound-card.selected::before {
+            content: ''; position: absolute; top: 11px; left: 13px; width: 4px; height: 8px;
+            border: 2px solid #fff; border-top: 0; border-left: 0; transform: rotate(45deg); z-index: 1;
+        }
+        /* 复选框：未勾是深灰空心，勾上是强调色实心 + 白勾；半选显示横杠 */
+        .sound-checkbox, #selectAll {
+            appearance: none; -webkit-appearance: none; width: 16px; height: 16px;
+            border-radius: 4px; border: 1.5px solid #3a3a3a; background: transparent;
+            cursor: pointer; position: relative; transition: border-color .12s ease, background-color .12s ease;
+        }
+        html:not(.dark) .sound-checkbox, html:not(.dark) #selectAll { border-color: #cfcfcf; }
+        .sound-row:hover .sound-checkbox:not(:checked), #listHeader:hover #selectAll { border-color: #5a5a5a; }
+        .sound-checkbox:hover, #selectAll:hover { border-color: #6b7280; }
+        .sound-checkbox:checked, #selectAll:checked,
+        .sound-checkbox:indeterminate, #selectAll:indeterminate {
+            background: var(--accent-color, #6b8afd); border-color: var(--accent-color, #6b8afd);
+        }
+        .sound-checkbox:checked::after, #selectAll:checked::after {
+            content: ''; position: absolute; left: 3.5px; top: 0.5px; width: 4px; height: 8px;
+            border: 2px solid #fff; border-top: 0; border-left: 0; transform: rotate(45deg);
+        }
+        .sound-checkbox:indeterminate::after, #selectAll:indeterminate::after {
+            content: ''; position: absolute; left: 2.5px; top: 6px; width: 8px; height: 2px; background: #fff;
+        }
+        /* 已选 N 条：粘在列表顶部的细工具条（height:0 + sticky，不占布局） */
+        #selectionBar { position: sticky; top: 6px; height: 0; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+        #selectionBar .pill {
+            display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 6px 0 14px;
+            border-radius: 999px; font-size: 12px; pointer-events: auto;
+            background: rgba(20, 22, 28, 0.92); border: 1px solid var(--border-color);
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px);
+            color: var(--text-primary);
+        }
+        #selectionBar .pill .clear {
+            height: 22px; padding: 0 10px; border-radius: 999px; font-size: 11px;
+            background: var(--bg-tertiary); color: var(--text-secondary); border: 0; cursor: pointer;
+        }
+        #selectionBar .pill .clear:hover { background: rgba(128, 128, 128, 0.22); color: var(--text-primary); }
         
         .dropdown-menu { transform-origin: top right; transition: all 0.15s ease; }
         .dropdown-menu.hidden { opacity: 0; transform: scale(0.95); pointer-events: none; }

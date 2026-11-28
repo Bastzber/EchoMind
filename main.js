@@ -1112,7 +1112,9 @@ async function startBackend() {
     SOUNDBOT_PORT: String(backendPort),
     ECHOMIND_API_TOKEN: backendApiToken,
     SOUNDBOT_MODELS_PATH: modelStatus.path,
-    SOUNDBOT_USER_DATA_DIR: getUserDataDir(),
+    // 允许显式覆盖（README 里就是这么写的：测试/便携诊断用）。
+    // 不设置时行为不变，仍然固定 %APPDATA%\EchoMind。
+    SOUNDBOT_USER_DATA_DIR: process.env.SOUNDBOT_USER_DATA_DIR || getUserDataDir(),
     PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
     // 限制 BLAS/OpenMP 线程数：20 核机器上 torch 默认会起满线程，

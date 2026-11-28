@@ -118,7 +118,10 @@
         const rect = anchor.getBoundingClientRect();
         menu.classList.remove('hidden');
         menu.style.left = Math.max(8, Math.min(rect.right - 256, window.innerWidth - 264)) + 'px';
-        menu.style.top = (rect.bottom + 6) + 'px';
+        menu.style.top = (rect.bottom + 8) + 'px';
+        // 顶栏按钮在最上面，菜单一定往下弹；给个高度上限免得跨过整屏
+        menu.style.maxHeight = 'calc(100vh - ' + Math.round(rect.bottom + 24) + 'px)';
+        menu.style.overflowY = 'auto';
         if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
     }
 

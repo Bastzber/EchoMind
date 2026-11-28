@@ -156,11 +156,10 @@ function renderHistoryPanels() {
                 if (kind === 'play' && typeof selectAndPlaySound === 'function') selectAndPlaySound(target);
                 else if (typeof selectSound === 'function') selectSound(target);
             });
+            // 右键先出菜单：以前右键任意一行就直接弹「清空整个列表」，太容易误触
             row.addEventListener('contextmenu', (event) => {
                 event.preventDefault();
-                if (!confirm('清空「' + (kind === 'play' ? '历史播放记录' : '历史使用记录') + '」？')) return;
-                writeHistory(kind, []);
-                renderHistoryPanels();
+                openHistoryRowMenu(event, kind, entry);
             });
             listEl.appendChild(row);
         });

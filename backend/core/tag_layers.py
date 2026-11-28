@@ -54,6 +54,11 @@ def ensure_schema(cursor: sqlite3.Cursor) -> None:
     cursor.execute(
         "CREATE INDEX IF NOT EXISTS idx_file_tags_tag ON file_tags(project_id, tag_id)"
     )
+    # 统计标签用量是「按 tag_id 聚合」，上面那个索引的前缀是 project_id，
+    # 聚合时用不上；补一个 tag_id 打头的索引（388k 行的库里建一次约 1 秒）
+    cursor.execute(
+        "CREATE INDEX IF NOT EXISTS idx_file_tags_tagid ON file_tags(tag_id, project_id)"
+    )
     # origin: 'user' = 用户自己手打/新建的标签（左栏只显示这些）
     #         'ai'   = 从 files.tags 回填的 AI 标签（只用于搜索，不上左栏）
     cols = {row[1] for row in cursor.execute("PRAGMA table_info(tags)").fetchall()}
@@ -110,17 +115,26 @@ def migrate_from_files(cursor: sqlite3.Cursor, project_id: str = "default") -> i
 def list_tags(
     cursor: sqlite3.Cursor, project_id: str = "default", origin: Optional[str] = None
 ) -> List[Dict[str, Any]]:
+    # 以前是 tags LEFT JOIN file_tags 再 GROUP BY：标签一多（5000+）就是
+    # 每个标签扫一遍几十万行的 file_tags，实测 65k 文件的库上要 291 秒，
+    # 而且它跑在事件循环里，整条后端都被堵住。
+    # 改成先在 file_tags 上按 tag_id 聚合一次（小表），再和 tags join。
     sql = """
-        SELECT t.id, t.name, t.layer, t.color, t.sort_order, COUNT(ft.file_uuid)
+        SELECT t.id, t.name, t.layer, t.color, t.sort_order, COALESCE(c.n, 0) AS cnt
         FROM tags t
-        LEFT JOIN file_tags ft ON ft.tag_id = t.id AND ft.project_id = t.project_id
-        WHERE t.project_id=?
+        LEFT JOIN (
+            SELECT tag_id, COUNT(*) AS n
+            FROM file_tags
+            WHERE project_id = ?
+            GROUP BY tag_id
+        ) c ON c.tag_id = t.id
+        WHERE t.project_id = ?
         """
-    params: List[Any] = [project_id]
+    params: List[Any] = [project_id, project_id]
     if origin:
         sql += " AND t.origin=?"
         params.append(origin)
-    sql += " GROUP BY t.id ORDER BY t.layer DESC, t.sort_order, COUNT(ft.file_uuid) DESC"
+    sql += " ORDER BY t.layer DESC, t.sort_order, cnt DESC"
     rows = cursor.execute(sql, tuple(params)).fetchall()
     return [
         {

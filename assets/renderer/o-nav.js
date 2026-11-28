@@ -230,7 +230,12 @@
             title: "清空最近使用（" + list.length + " 条）？",
             icon: "eraser",
             danger: true,
-            body: "只清这个列表里的记录，不动音效库、标签和收藏；之后再播放会重新记。",
+            body: "清的是这份播放清单，不是音效。",
+            impact: [
+                { label: "会影响", value: "最近使用列表归零" },
+                { label: "音效文件", value: "一个都不删，磁盘上的源文件不动" },
+                { label: "能恢复吗", value: "10 秒内可撤销；之后再播放会重新记" },
+            ],
             note: "清空后 10 秒内还能撤销。",
             buttons: [{ id: "clear", label: "清空 " + list.length + " 条", kind: "danger" }],
         });

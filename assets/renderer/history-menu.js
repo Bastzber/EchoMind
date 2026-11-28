@@ -10,7 +10,7 @@
     var undoState = { play: null, use: null };
 
     function kindLabel(kind) {
-        return kind === "play" ? "历史播放记录" : "历史使用记录";
+        return kind === "play" ? "历史播放记录" : "历史操作记录";
     }
 
     function closeMenu() {
@@ -107,8 +107,14 @@
             title: "清空全部" + kindLabel(kind) + "（" + list.length + " 条）？",
             icon: "history",
             danger: true,
-            body: "只清这个列表里的记录，不影响音效库、标签和收藏；之后再点着听会重新记。",
-            note: "清空后 30 秒内还能点「撤销」找回来。",
+            body: "清的是这份操作清单，不是音效。",
+            impact: [
+                { label: "会影响", value: "这份清单归零，左栏这一列表变空" },
+                { label: "音效文件", value: "一个都不删，磁盘上的源文件不动" },
+                { label: "音效库", value: "库里的音效、标签、描述、收藏全都还在" },
+                { label: "能恢复吗", value: "30 秒内可撤销；之后再操作一次会重新记上来" },
+            ],
+            note: "清空只影响“谁在什么时候动过什么”的记录，不会删音效本身。",
             buttons: [{ id: "clear", label: "清空 " + list.length + " 条", kind: "danger" }],
         });
         if (pick === "cancel") return;

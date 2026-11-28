@@ -14,6 +14,7 @@
 ### Changed / 变更
 
 - 排序下拉的默认项从「最近导入」改成「匹配度」（新增项，排第一）：搜索结果按匹配百分比从高到低，整库列表保持后端下发的导入顺序；导入时间 / 文件名 / 时长 / 体积仍可手动切换 / The sort dropdown now defaults to a new Relevance (match percentage) entry, with import time, filename, duration and size still available
+- `assets/renderer/context-menu.js` 按功能拆成 5 个文件（菜单本体 / 转码 / 标签 / 文件操作 / 批量重命名），行数 1,317 → 307+135+237+97+558，全局语义不变，`index.html` 里补了 4 个 `script defer` 标签 / Split context-menu.js into five per-feature modules (menu core, transcode, tags, file ops, batch rename); all symbols stay global, four extra script tags added
 
 ## [0.3.0-beta.22-r03] - 2026-11-27 (Prerelease / 预发布)
 

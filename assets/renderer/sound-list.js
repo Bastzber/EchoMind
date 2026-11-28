@@ -98,8 +98,10 @@ function renderSoundCards(container, sounds) {
                 e.preventDefault();   // 挡住原生勾选，状态已经在 mousedown 里处理过
                 return;
             }
+            const additive = e.ctrlKey || e.metaKey;
             applyClickSelection(sound, sounds.findIndex(item => item.id === sound.id), e);
-            selectAndPlaySound(sound);
+            // 加选（Ctrl / Shift）只改选中，别把正在听的那条换掉
+            if (!additive && !e.shiftKey) selectAndPlaySound(sound);
         });
         card.addEventListener('contextmenu', (e) => {
             e.preventDefault();
@@ -485,9 +487,11 @@ function renderSoundList(filter = '', sounds = soundData) {
             } else if (e.target.closest('.play-sound-btn')) {
                 playSound(sound);
             } else {
-                // 单击 = 选中这一条（并播放）；Ctrl/Cmd 切换、Shift 从上次位置整段选中
+                // 单击 = 选中这一条并播放；
+                // Ctrl/Cmd（切换一条）和 Shift（整段选）只改选中、不切播放
+                const additive = e.ctrlKey || e.metaKey;
                 applyClickSelection(sound, filteredSounds.findIndex(item => item.id === sound.id), e);
-                selectAndPlaySound(sound);
+                if (!additive && !e.shiftKey) selectAndPlaySound(sound);
             }
         });
 

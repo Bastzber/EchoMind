@@ -382,6 +382,10 @@ function mapDbFileToSound(file, index) {
         source: file.source || 'user',
         aiDescription: file.ai_description || '',
         createdAt: file.created_at,
+        // 索引/波形状态：failed 的行在列表里标「无法索引」，别让人以为是自己搜错了
+        waveformState: file.waveform_state || '',
+        audioIndexState: file.audio_index_state || '',
+        textIndexState: file.text_index_state || '',
         folderPath: getParentPath(file.path)
     };
 }

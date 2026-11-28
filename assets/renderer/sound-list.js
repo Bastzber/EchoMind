@@ -2,6 +2,19 @@
  * 从 index.html 原样搬出，全局语义不变。
  */
 // ==================== SOUND LIST ====================
+// 索引/波形失败的文件：源文件解不开，库里照常留着记录，列表上得说清楚
+// （30 个音频向量失败、31 个波形失败就是这么来的，别让人以为是自己搜错了）
+function indexFailureBadge(sound) {
+    if (!sound) return '';
+    const failed = [];
+    if (sound.audioIndexState === 'failed') failed.push('音频向量');
+    if (sound.textIndexState === 'failed') failed.push('文本向量');
+    if (sound.waveformState === 'failed') failed.push('波形');
+    if (!failed.length) return '';
+    return '<span class="px-1.5 py-0.5 rounded text-[10px] shrink-0" style="background: rgba(239,68,68,.16); color: #f87171;"'
+        + ' title="源文件解不开（' + failed.join(' / ') + '失败），所以没有波形/索引；播放不出来就是文件本身坏了">无法索引</span>';
+}
+
 // 卡片视图渲染
 function renderSoundCards(container, sounds) {
     sounds.forEach((sound) => {
@@ -25,7 +38,7 @@ function renderSoundCards(container, sounds) {
             <div class="text-xs opacity-60 overflow-hidden" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;min-height:2.4em;">
                 ${escapeHtml(sound.aiDescription || '（暂无描述）')}
             </div>
-            <div class="flex flex-wrap gap-1 min-h-[18px]">${tags}</div>
+            <div class="flex flex-wrap items-center gap-1 min-h-[18px]">${tags}${indexFailureBadge(sound)}</div>
             <canvas class="mini-waveform w-full" height="28" data-id="${escapeHtml(String(sound.id))}"></canvas>
         `;
 
@@ -333,6 +346,7 @@ function renderSoundList(filter = '', sounds = soundData) {
                             ${sound.keywordOnly ? '<span style="color: #f59e0b;">关键词</span>' : ''}
                         </div>
                     ` : ''}
+                    ${indexFailureBadge(sound)}
                 </div>
 
             </div>

@@ -17,6 +17,8 @@
 
 ### Changed / 变更
 
+- 右键菜单按原型的 V1 版重排（用户选定）：290px 宽、按「查找 / 标签 / 文件 / 重新分析 / 移除」分组并带小标题；行高 30px、hover 圆角高亮；长括号标签砍成「重新分析 · 描述」这种短标签，原来的说明挪到右侧灰字（只重算文本向量 / 不动描述和标签 / 磁盘文件保留 / 进回收站）；移除组整体转红；窗口矮时菜单自己滚，不再顶出屏幕 / Context menu rebuilt to the chosen V1 layout: grouped section titles, 30px rows with rounded hover, long parenthetical labels split into a short label plus a muted hint on the right, removal actions coloured red, and the panel scrolls instead of overflowing short windows
+
 - 随包的 `EchoMind-描述包.json` / `EchoMind-标签包.json` 重新从库里导了一遍：65,149 条描述（18.0 MB）、65,149 条标签（17.3 MB，词表 5,141 项），旧包分别是 64,781 / 64,983 / 3,993 / Re-exported both bundled packs from the live library: 65,149 descriptions and 65,149 tag entries, vocabulary grew to 5,141 terms
 - `GET /api/v1/files/{uuid}/user-tags` 现在连 `ids` 一起回；`PATCH /api/v1/tags/{id}` 支持改 `origin`。顺带修掉一个副作用：写标签时传 `names` 会把那些标签的来源一律改成 user（左栏立刻多出一堆 AI 标签），前端改成传 `tag_ids` 就不会 / user-tags now returns tag ids too, PATCH accepts origin, and writing tags by id no longer promotes AI tags into the sidebar
 - 打包不再把 `config/forbidden-terms.json` 塞进 app.asar（禁词表自指，会让 `check_package_terms.py` 必挂）/ The forbidden-terms list is no longer packed into app.asar, which made the pre-release scan trip on itself

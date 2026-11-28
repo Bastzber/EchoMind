@@ -10,10 +10,24 @@ function closeSoundContextMenu() {
     if (menu && menu.parentNode) menu.parentNode.removeChild(menu);
 }
 
-function makeMenuItem(label, icon, action, { danger = false, disabled = false } = {}) {
+// 分组小标题：跟原型的 V1 版一致（10.5px、字距拉开、低对比）
+function makeMenuGroupTitle(text) {
+    const title = document.createElement('div');
+    title.textContent = text;
+    title.style.cssText = 'font-size:10.5px;letter-spacing:.1em;color:#6b7280;padding:9px 10px 4px';
+    return title;
+}
+
+// hint：右侧灰色小字（只写「说明」，不写快捷键——这些动作还没绑键）
+function makeMenuItem(label, icon, action, { danger = false, disabled = false, hint = '' } = {}) {
     const item = document.createElement('button');
-    item.className = `w-full px-3 py-2 text-sm text-left flex items-center gap-2 transition-colors ${disabled ? 'opacity-40 cursor-default' : 'hover:bg-white/5'} ${danger ? 'text-red-400' : ''}`;
-    item.innerHTML = `<i data-lucide="${icon}" class="w-3.5 h-3.5 opacity-70 shrink-0"></i><span>${label}</span>`;
+    item.className = 'w-full text-left flex items-center gap-2.5 rounded-md transition-colors'
+        + (disabled ? ' opacity-35 cursor-default' : ' hover:bg-white/5');
+    item.style.cssText = 'height:30px;padding:0 10px' + (danger ? ';color:#f87171' : '');
+    item.innerHTML = '<i data-lucide="' + icon + '" class="w-3.5 h-3.5 shrink-0"'
+        + ' style="color:' + (danger ? '#b45454' : '#8b93a7') + '"></i>'
+        + '<span class="flex-1 truncate text-[13px]">' + label + '</span>'
+        + (hint ? '<span class="text-[10.5px] opacity-40 shrink-0 ml-2">' + hint + '</span>' : '');
     if (!disabled) item.addEventListener('click', (e) => { e.stopPropagation(); closeSoundContextMenu(); action(); });
     return item;
 }
@@ -60,7 +74,12 @@ function showSoundContextMenu(event, sound) {
     closeSoundContextMenu();
     const menu = document.createElement('div');
     menu.id = 'soundContextMenu';
-    menu.className = 'fixed z-[200] rounded-lg shadow-xl py-1 w-52';
+    menu.className = 'fixed z-[200] rounded-xl shadow-xl';
+    menu.style.width = '290px';
+    menu.style.padding = '6px';
+    // 16 项 + 5 个分组标题接近 640px 高：窗口矮的时候要能滚，别顶到屏幕外
+    menu.style.maxHeight = 'calc(100vh - 24px)';
+    menu.style.overflowY = 'auto';
     menu.style.backgroundColor = 'var(--bg-secondary)';
     menu.style.border = '1px solid var(--border-color)';
     // 先隐藏挂载、量出真实尺寸再定位：菜单项数量会变，写死 340px 会在
@@ -70,72 +89,51 @@ function showSoundContextMenu(event, sound) {
     menu.style.visibility = 'hidden';
 
     const multi = selectedSounds.size > 0 && selectedSounds.has(sound.id);
+    const targetsForAction = () => (selectedSounds.size > 0 && selectedSounds.has(sound.id))
+        ? soundData.filter(item => selectedSounds.has(item.id))
+        : [sound];
 
-    // 找相似：排在最前——右键一条音效，第一反应往往是「还有哪些跟它像」
+    // ---- 查找 ----
+    menu.appendChild(makeMenuGroupTitle('查找'));
     menu.appendChild(makeMenuItem('找相似', 'search', () => findSimilarForSound(sound)));
 
-    // 标签：一个入口。底层仍是两套存储（预设词走 files.tags，自定义走 tags/file_tags），
+    // ---- 标签 ----
+    // 一个入口。底层仍是两套存储（预设词走 files.tags，自定义走 tags/file_tags），
     // 但用户不用知道——弹窗里选/输入的都是「标签」，保存时按是不是预设词自动分流。
+    menu.appendChild(makeMenuGroupTitle('标签'));
     menu.appendChild(makeMenuItem('编辑标签…', 'tag', () => showTagModal(sound)));
     // 另一条路：只往左侧「我的标签」（tags/file_tags）里加已有分类，不动系统标签
-    menu.appendChild(makeMenuItem('添加到我的标签…', 'bookmark-plus', () => {
-        const targets = (selectedSounds.size > 0 && selectedSounds.has(sound.id))
-            ? soundData.filter(item => selectedSounds.has(item.id))
-            : [sound];
-        showAddToMyTagsPicker(targets);
-    }));
+    menu.appendChild(makeMenuItem('添加到我的标签…', 'bookmark-plus', () => showAddToMyTagsPicker(targetsForAction())));
     menu.appendChild(makeMenuItem('复制标签', 'copy', () => {
         copiedTags = [...(sound.tags || [])];
-        showNotification(`已复制 ${copiedTags.length} 个标签`, 'success');
+        showNotification('已复制 ' + copiedTags.length + ' 个标签', 'success');
     }));
-    menu.appendChild(makeMenuItem(`粘贴标签${copiedTags && copiedTags.length ? ` (${copiedTags.length}个)` : ''}`, 'clipboard', () => pasteTagsToSounds(multi ? [...selectedSounds] : [sound.id]), { disabled: !(copiedTags && copiedTags.length) }));
+    menu.appendChild(makeMenuItem('粘贴标签' + (copiedTags && copiedTags.length ? ' (' + copiedTags.length + '个)' : ''), 'clipboard',
+        () => pasteTagsToSounds(multi ? [...selectedSounds] : [sound.id]),
+        { disabled: !(copiedTags && copiedTags.length) }));
     menu.appendChild(makeMenuItem('标签管理', 'tags', () => showTagManagerModal()));
-    menu.appendChild(makeMenuItem('转码为 WAV / MP3…', 'repeat', () => {
-        const targets = (selectedSounds.size > 0 && selectedSounds.has(sound.id))
-            ? soundData.filter(item => selectedSounds.has(item.id))
-            : [sound];
-        showTranscodeModal(targets);
-    }));
+    // 批量给多条挂同一个标签（左侧栏那套的复用入口，单条不需要它）
+    if (selectedSounds.size > 1) {
+        menu.appendChild(makeMenuItem('批量设置标签…', 'tags', () => showTagPicker([...selectedSounds])));
+    }
 
+    // ---- 文件 ----
+    menu.appendChild(makeMenuGroupTitle('文件'));
+    menu.appendChild(makeMenuItem('转码为 WAV / MP3…', 'repeat', () => showTranscodeModal(targetsForAction())));
     // 磁盘上真移动：听完待归类的音效，直接归到对应分类文件夹
     menu.appendChild(makeMenuItem('移动到文件夹…', 'folder-input', () => {
-        const targets = (selectedSounds.size > 0 && selectedSounds.has(sound.id))
-            ? soundData.filter(item => selectedSounds.has(item.id))
-            : [sound];
         if (typeof showMoveToFolderDialog === 'function') {
-            showMoveToFolderDialog(targets);
+            showMoveToFolderDialog(targetsForAction());
         } else {
             showNotification('移动功能没加载，请重启软件', 'error');
         }
     }));
-
-    // 分隔线
-    const sep = document.createElement('div');
-    sep.className = 'my-1 border-t';
-    sep.style.borderColor = 'var(--border-color)';
-    menu.appendChild(sep);
-
-    // 批量给多条挂同一个标签（左侧栏那套的复用入口，单条不需要它）
-    if (selectedSounds.size > 1) {
-        menu.appendChild(makeMenuItem('批量设置标签…', 'tags', () => {
-            showTagPicker([...selectedSounds]);
-        }));
-    }
-
     // 添加到自定义文件夹（常用 / 收藏 等）
     if (Array.isArray(userFolders) && userFolders.length > 0) {
-        const sepFolder = document.createElement('div');
-        sepFolder.className = 'my-1 border-t';
-        sepFolder.style.borderColor = 'var(--border-color)';
-        menu.appendChild(sepFolder);
         menu.appendChild(makeMenuItem('添加到文件夹…', 'folder-plus', () => {
-            const targets = (selectedSounds.size > 0 && selectedSounds.has(sound.id))
-                ? [...selectedSounds]
-                : [sound];
-            showAddToUserFolderMenu(targets);
+            showAddToUserFolderMenu((selectedSounds.size > 0 && selectedSounds.has(sound.id)) ? [...selectedSounds] : [sound]);
         }));
     }
-
     // 正在「我的文件夹」视图里：给一条直接移出的入口（单选 / 多选都行）
     if (activeUserFolder && activeUserFolder.sounds === allSearchResults) {
         const removeTargets = (multi && selectedSounds.has(sound.id))
@@ -149,43 +147,31 @@ function showSoundContextMenu(event, sound) {
             ));
         }
     }
-
-    // 文件操作组（Billfish 式）
     menu.appendChild(makeMenuItem('在资源管理器中打开', 'folder-open', () => openInExplorer(sound)));
     // 多选时给「批量重命名」，单选还是原来的单文件重命名
     if (multi && selectedSounds.size > 1) {
         const batchSounds = resolveSoundsForIds([...selectedSounds]);
         if (batchSounds.length > 1) {
-            menu.appendChild(makeMenuItem(
-                '批量重命名… (' + batchSounds.length + ')',
-                'files',
-                () => showBatchRenameModal(batchSounds)
-            ));
+            menu.appendChild(makeMenuItem('批量重命名… (' + batchSounds.length + ')', 'files',
+                () => showBatchRenameModal(batchSounds)));
         }
     }
     menu.appendChild(makeMenuItem('重命名', 'edit-3', () => renameSoundFile(sound)));
     menu.appendChild(makeMenuItem('复制文件', 'file-copy', () => copySoundFile(sound)));
-    const extras = document.createElement('div');
-    extras.className = 'border-t mt-1 pt-1';
-    extras.style.borderColor = 'var(--border-color)';
-    const mkExtra = (label, danger, handler) => {
-        const item = document.createElement('button');
-        item.className = 'w-full text-left px-3 py-1.5 text-xs hover:bg-white/10';
-        if (danger) item.style.color = '#ef4444';
-        item.textContent = label;
-        item.addEventListener('click', () => { closeSoundContextMenu(); handler(); });
-        extras.appendChild(item);
-    };
-    const targetsForDelete = () => (selectedSounds.size && selectedSounds.has(sound.id))
-        ? soundData.filter(item => selectedSounds.has(item.id))
-        : [sound];
-    mkExtra('仅从软件中移除（保留文件）', false, () => batchDeleteSounds(targetsForDelete(), false));
-    mkExtra('删除源文件并从库移除（回收站）', true, () => batchDeleteSounds(targetsForDelete(), true));
-    menu.appendChild(extras);
 
-    menu.appendChild(makeMenuItem('重新分析：一句话描述（只重算文本向量）', 'file-text', () => reanalyzeSound(sound, 'description')));
-    menu.appendChild(makeMenuItem('重新分析：音频向量（不动描述/标签）', 'audio-waveform', () => reanalyzeSound(sound, 'audio')));
-    menu.appendChild(makeMenuItem('重新分析：全部', 'refresh-cw', () => reanalyzeSound(sound, 'all')));
+    // ---- 重新分析 ----
+    // 原来那三个长括号标签会在 208px 里被截成「（只重算文本向…」，现在说明挪到右侧小字
+    menu.appendChild(makeMenuGroupTitle('重新分析'));
+    menu.appendChild(makeMenuItem('重新分析 · 描述', 'file-text', () => reanalyzeSound(sound, 'description'), { hint: '只重算文本向量' }));
+    menu.appendChild(makeMenuItem('重新分析 · 音频', 'audio-waveform', () => reanalyzeSound(sound, 'audio'), { hint: '不动描述和标签' }));
+    menu.appendChild(makeMenuItem('重新分析 · 全部', 'refresh-cw', () => reanalyzeSound(sound, 'all'), { hint: '描述 + 音频 + 文本' }));
+
+    // ---- 移除 ----
+    menu.appendChild(makeMenuGroupTitle('移除'));
+    menu.appendChild(makeMenuItem('仅从软件中移除', 'trash-2',
+        () => batchDeleteSounds(targetsForAction(), false), { danger: true, hint: '磁盘文件保留' }));
+    menu.appendChild(makeMenuItem('删除源文件并移除', 'trash-2',
+        () => batchDeleteSounds(targetsForAction(), true), { danger: true, hint: '进回收站' }));
 
     // 点空白处 / 滚轮 / 窗口失焦 / Esc 都要能关掉。
     // 用 pointerdown 的**捕获阶段**：列表行、波形、播放器很多地方在 click 里

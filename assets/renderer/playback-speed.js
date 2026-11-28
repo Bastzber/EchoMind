@@ -160,12 +160,7 @@ function attachPlayerHandlers(el) {
             releaseCurrentBlobUrl();
             updatePlaybackUI();
             broadcastPlayState();
-            const searchQuery = document.getElementById('searchInput').value.trim();
-            if (allSearchResults.length > 0) {
-                renderSoundList('', allSearchResults);
-            } else {
-                renderSoundList(searchQuery);
-            }
+            if (typeof updatePlayButtonState === 'function') updatePlayButtonState();
         }
     });
     el.addEventListener('timeupdate', () => {
@@ -369,13 +364,9 @@ async function loadAndPlaySound(sound) {
         }
 
         updatePlaybackUI();
-        // 如果有搜索结果（包括AI搜索），保持显示搜索结果；否则显示正常列表
-        const searchQuery = document.getElementById('searchInput').value.trim();
-        if (allSearchResults.length > 0) {
-            renderSoundList('', allSearchResults);
-        } else {
-            renderSoundList(searchQuery);
-        }
+        // 这里以前整表重绘一次（200 行 + 全部迷你波形），点一下列表就闪一下。
+        // 播放态只需要逐行更新：按钮图标、播放脉冲、绿色竖条都在这个函数里。
+        if (typeof updatePlayButtonState === 'function') updatePlayButtonState();
 
     } catch (error) {
         console.error('[loadAndPlaySound] 总体错误:', error);

@@ -671,27 +671,13 @@ async function preloadAudioSource(sound) {
     }
 }
 
-// 仅更新选中状态，避免重绘整个列表
+// 切歌时的行级更新：只重画这两行的迷你波形。
+// 注意：不要再动 .selected —— 那个类现在代表「勾选」（selectedSounds），
+// 以前在这里加/删会让「点一下就选中」和「勾选」两套状态互相打脸。
+// 「当前在播」用 .playing 类，由 updatePlayButtonState() 逐行维护。
 function updateSelectionState(previousSound, newSound) {
-    // 移除之前的选中状态
-    if (previousSound) {
-        const prevRow = document.querySelector(`.sound-row[data-id="${previousSound.id}"]`);
-        if (prevRow) {
-            prevRow.classList.remove('selected');
-            // 重绘之前选中的波形（恢复非高亮状态）
-            drawSingleMiniWaveform(previousSound.id);
-        }
-    }
-    
-    // 添加新的选中状态
-    if (newSound) {
-        const newRow = document.querySelector(`.sound-row[data-id="${newSound.id}"]`);
-        if (newRow) {
-            newRow.classList.add('selected');
-            // 重绘新选中的波形（高亮状态）
-            drawSingleMiniWaveform(newSound.id);
-        }
-    }
+    if (previousSound) drawSingleMiniWaveform(previousSound.id);
+    if (newSound) drawSingleMiniWaveform(newSound.id);
 }
 
 // 从后端加载波形数据

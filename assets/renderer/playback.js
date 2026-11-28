@@ -130,7 +130,7 @@ function stopPlayback() {
     playbackProgress = 0;
     stopPlaybackAnimation(); // 停止动画更新
     updatePlaybackUI();
-    renderSoundList(document.getElementById('searchInput').value);
+    if (typeof updatePlayButtonState === 'function') updatePlayButtonState();
 }
 
 // 播放头用哪条时长来换算：优先用 <audio> 自己报的时长（真实播的那条），

@@ -97,6 +97,9 @@ def build_asar() -> Path:
         src = REPO / folder
         if src.exists():
             shutil.copytree(src, stage / folder)
+    # 禁词表只是打包前的检查工具，别打进 asar：check_package_terms.py 扫 asar
+    # 时会读到这张表本身，自指命中「大羽」，整条发版流程卡在这一步。
+    (stage / 'config' / 'forbidden-terms.json').unlink(missing_ok=True)
     # 运行时依赖：lib/updater-apply.py 用 yauzl 解压更新包，它自己又依赖这两个。
     # 少打这 4 个包，asar 能打出来但一启动就崩（dev 模式发现不了，因为 dev 直接读仓库）。
     runtime_packages = ['yauzl', 'buffer-crc32', 'fd-slicer', 'pend']

@@ -731,13 +731,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // 空格键播放/暂停控制
     document.addEventListener('keydown', (e) => {
-        // 如果焦点在输入框中，不响应空格键
+        // 只有「真的在打字」才让空格留给输入框。以前是任何 input 都挡，
+        // 于是点过白块（焦点落在 checkbox 上）再按空格，空格会被浏览器拿去掉勾选、
+        // 弹出一圈橙色焦点框——用户看到的就是「按空格把最后一条取消了」。
         const active = document.activeElement;
-        // range（倍速滑条）不该挡住空格键；文本框才需要保护
-        if (active && (active.tagName === 'TEXTAREA' ||
-            (active.tagName === 'INPUT' && active.type !== 'range'))) {
-            return;
-        }
+        const NOT_TYPING = ['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file'];
+        const isTyping = !!active && (active.tagName === 'TEXTAREA'
+            || (active.tagName === 'INPUT' && !NOT_TYPING.includes(String(active.type || '').toLowerCase())));
+        if (isTyping) return;
 
         if (e.code === 'Space') {
             e.preventDefault();
@@ -746,7 +747,15 @@ document.addEventListener('DOMContentLoaded', () => {
                 // 正在播放 -> 暂停
                 pausePlayback();
             } else {
-                // 暂停中 -> 继续播放
+                // 暂停中 -> 继续播放。
+                // 有勾选时先把目标对准「选中的那一批」：勾了 4 条却去播别的行很莫名其妙。
+                // 当前这条如果在勾选里，就照旧续播当前这条。
+                const picked = (typeof soundShortcutTargets === 'function') ? soundShortcutTargets() : [];
+                const currentPicked = picked.some(item => item && currentSound && String(item.id) === String(currentSound.id));
+                if (picked.length && !currentPicked) {
+                    selectAndPlaySound(picked[0]);
+                    return;
+                }
                 if (audioPlayer && audioPlayer.src) {
                     // 有选区时智能判断播放范围
                     if (selectionStart !== null && selectionEnd !== null && currentSound) {

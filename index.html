@@ -151,6 +151,11 @@
         .sound-checkbox:indeterminate::after, #selectAll:indeterminate::after {
             content: ''; position: absolute; left: 2.5px; top: 6px; width: 8px; height: 2px; background: #fff;
         }
+        /* 去掉浏览器默认焦点框（Windows 下是一圈橙色），键盘操作时给一圈低调的强调色 */
+        .sound-checkbox:focus, #selectAll:focus { outline: none; }
+        .sound-checkbox:focus-visible, #selectAll:focus-visible {
+            outline: 2px solid rgba(107, 138, 253, 0.55); outline-offset: 1px;
+        }
         /* 已选 N 条：粘在列表顶部的细工具条（height:0 + sticky，不占布局） */
         #selectionBar { position: sticky; top: 6px; height: 0; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
         #selectionBar .pill {

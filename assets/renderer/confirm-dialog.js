@@ -24,10 +24,11 @@
 
     var CANCEL_HINT = 'Esc';
 
-    function svgIcon(danger) {
+    function svgIcon(danger, iconName) {
         // 方形图标底座 + lucide 图标（跟列表里的图标同一套）
+        const name = iconName || (danger ? 'trash-2' : 'info');
         return '<div class="ac-ico' + (danger ? ' is-danger' : ' is-info') + '">'
-            + '<i data-lucide="' + (danger ? 'trash-2' : 'info') + '" class="w-4 h-4"></i></div>';
+            + '<i data-lucide="' + name + '" class="w-4 h-4"></i></div>';
     }
 
     function buttonHtml(btn, isDefault) {
@@ -86,16 +87,28 @@
                 }).join('')
                 + (extraCount > 0 ? '<div class="ac-li ac-more">…另有 ' + extraCount + ' 条</div>' : '')
                 + '</div>'
+                + (opts.path ? '<div class="ac-path">' + opts.path + '</div>' : '')
+                + (Array.isArray(opts.steps) && opts.steps.length
+                    ? '<div class="ac-steps">' + opts.steps.map(function (step, index) {
+                        return '<div class="ac-step"><span class="ac-step-n">' + (index + 1) + '</span><span>' + step + '</span></div>';
+                    }).join('') + '</div>'
+                    : '')
                 + (opts.warn ? '<div class="ac-warn"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i><span>' + opts.warn + '</span></div>' : '')
                 + (opts.note ? '<div class="ac-note">' + opts.note + '</div>' : '')
                 + '</div>';
         } else {
             // V1：图标 + 标题 + 说明 [+ 提示条] [+ 脚注]
-            panel = '<div class="ac-row">' + svgIcon(!!opts.danger)
+            panel = '<div class="ac-row">' + svgIcon(!!opts.danger, opts.icon)
                 + '<div class="ac-copy">'
                 + '<div class="ac-title">' + (opts.title || '确认') + helpDot + '</div>'
                 + (opts.body ? '<div class="ac-body-text">' + opts.body + '</div>' : '')
                 + '</div></div>'
+                + (opts.path ? '<div class="ac-path">' + opts.path + '</div>' : '')
+                + (Array.isArray(opts.steps) && opts.steps.length
+                    ? '<div class="ac-steps">' + opts.steps.map(function (step, index) {
+                        return '<div class="ac-step"><span class="ac-step-n">' + (index + 1) + '</span><span>' + step + '</span></div>';
+                    }).join('') + '</div>'
+                    : '')
                 + (opts.warn ? '<div class="ac-warn"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i><span>' + opts.warn + '</span></div>' : '')
                 + (opts.note ? '<div class="ac-note">' + opts.note + '</div>' : '');
         }

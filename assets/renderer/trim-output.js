@@ -146,4 +146,68 @@
         // 设置里改过目录也要跟着变
         window.addEventListener('focus', () => { refresh(); });
     });
+
+/* ------------------------------------------------------------------
+ * 目录写不进去的诊断卡（替代原来的裸 confirm）
+ *   - Windows：常见于 Program Files、根目录、只读盘、网络盘
+ *   - macOS：TCC 会拦「桌面/文稿/下载/外接盘」以外的地方，要在系统设置里授权
+ * 用法：await showDirUnwritableDialog({ path, reason })
+ * ------------------------------------------------------------------ */
+window.showDirUnwritableDialog = async function showDirUnwritableDialog(options) {
+    const opts = options || {};
+    const target = String(opts.path || '');
+    const isMac = (window.electronAPI && window.electronAPI.platform === 'darwin')
+        || /^\/|^~\//.test(target);
+    const reason = String(opts.reason || '').trim();
+
+    const steps = isMac
+        ? [
+            '点「打开系统设置」，在「隐私与安全性 → 完全磁盘访问权限」里把回声勾上',
+            '授权之后回来再选一次目录（授权通常要重开软件才完全生效）',
+            '嫌麻烦就直接换成「文稿/回声裁剪」这类不需要授权的位置',
+        ]
+        : [
+            '换一个你自己的文件夹，比如「文档\\回声裁剪」—— 最省事',
+            '如果是移动硬盘或网络盘，先在资源管理器里试着往里拖一个文件，确认真的能写',
+            '一定要用受保护的位置：右键以管理员身份运行回声（不推荐，以后每次都要提权）',
+        ];
+
+    const buttons = [{ id: 'cancel', label: '取消' }];
+    if (isMac) {
+        buttons.push({ id: 'settings', label: '打开系统设置' });
+    } else {
+        buttons.push({ id: 'reveal', label: '打开文件夹' });
+    }
+    buttons.push({ id: 'pick', label: '选别的文件夹', kind: 'primary', default: true });
+
+    const pick = await appConfirm({
+        title: isMac ? '这个文件夹需要磁盘访问权限' : '这个文件夹写不进去',
+        icon: 'shield-alert',
+        danger: true,
+        body: reason || (isMac
+            ? 'macOS 会拦下程序往「桌面 / 文稿 / 下载 / 外接盘」以外的地方写入，直到你在这里授权。'
+            : '系统不让普通程序往这里写文件（常见于 Program Files、根目录、只读盘或网络盘）。'),
+        path: target,
+        steps: steps,
+        help: '换目录不影响已经裁好的片段。&#10;&#10;清理临时文件只删软件自己生成的 clip_*.wav，你目录里的其它文件不会被碰。',
+        note: '设置没有改动 —— 你现在能用的目录还在。',
+        buttons: buttons,
+    });
+
+    if (pick === 'settings') {
+        try { await window.electronAPI.openPrivacySettings?.(); }
+        catch (_e) { showNotification?.('打开系统设置失败，可以手动到「隐私与安全性」里找', 'warning'); }
+        return 'settings';
+    }
+    if (pick === 'reveal') {
+        try { await window.electronAPI?.fileImport?.revealInExplorer?.(target); }
+        catch (_e) { showNotification?.('打开文件夹失败', 'error'); }
+        return 'reveal';
+    }
+    if (pick === 'pick') {
+        await selectTempDir();
+        return 'pick';
+    }
+    return 'cancel';
+};
 })();

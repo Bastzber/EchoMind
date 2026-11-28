@@ -445,10 +445,12 @@ async function selectTempDir() {
             if (window.electronAPI.platform === 'darwin') {
                 const hasPermission = await window.electronAPI.checkFullDiskAccess?.();
                 if (hasPermission === false) {
-                    const grant = confirm('选择非应用目录需要完全磁盘访问权限。是否打开系统设置授权？');
-                    if (grant) {
-                        await window.electronAPI.openPrivacySettings?.();
-                    }
+                    // 以前是个裸 confirm（只有「要不要去系统设置」），现在给完整的诊断卡：
+                    // 说清为什么、给三条出路、按钮能直接去授权或换个目录
+                    await showDirUnwritableDialog({
+                        path: '（还没选目录 · 现在无法写入非应用目录）',
+                        reason: 'macOS 还没给回声「完全磁盘访问权限」，所以选应用目录以外的位置会写不进去。',
+                    });
                 }
             }
                     
@@ -488,15 +490,11 @@ async function selectTempDir() {
                             showNotification(`临时文件目录已设置为: ${selectedPath}`, 'success');
                         }
                     } else {
-                        // 保存失败，可能是权限问题
-                        if (!isAppDir && window.electronAPI.platform === 'darwin') {
-                            const retry = confirm('设置失败，可能是 macOS 磁盘访问权限限制。是否打开系统设置授权？');
-                            if (retry) {
-                                await window.electronAPI.openPrivacySettings?.();
-                            }
-                        } else {
-                            showNotification('设置临时文件目录失败: ' + (saveResult.detail || saveResult.error || '未知错误'), 'error');
-                        }
+                        // 保存失败：不再只丢一句红 toast，给诊断卡（按平台给不同出路）
+                        await showDirUnwritableDialog({
+                            path: selectedPath,
+                            reason: saveResult.detail || saveResult.error || '',
+                        });
                     }
                 }
             }

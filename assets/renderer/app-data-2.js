@@ -748,13 +748,16 @@ document.addEventListener('DOMContentLoaded', () => {
                 pausePlayback();
             } else {
                 // 暂停中 -> 继续播放。
-                // 有勾选时先把目标对准「选中的那一批」：勾了 4 条却去播别的行很莫名其妙。
-                // 当前这条如果在勾选里，就照旧续播当前这条。
+                // 有勾选就统一播「选中的第一条」（不是最后点的那条、也不是当前别的那条）；
+                // 如果那条正是当前这条，才走下面的续播逻辑（选区/暂停位置都在）。
                 const picked = (typeof soundShortcutTargets === 'function') ? soundShortcutTargets() : [];
-                const currentPicked = picked.some(item => item && currentSound && String(item.id) === String(currentSound.id));
-                if (picked.length && !currentPicked) {
-                    selectAndPlaySound(picked[0]);
-                    return;
+                if (picked.length) {
+                    const first = picked[0];
+                    const isFirstCurrent = currentSound && String(currentSound.id) === String(first.id);
+                    if (!isFirstCurrent) {
+                        selectAndPlaySound(first);
+                        return;
+                    }
                 }
                 if (audioPlayer && audioPlayer.src) {
                     // 有选区时智能判断播放范围

@@ -34,7 +34,7 @@ function renderSoundCards(container, sounds) {
         card.innerHTML = `
             <div class="flex items-start justify-between gap-2" data-card-head>
                 <input type="checkbox" class="w-4 h-4 rounded sound-card-checkbox shrink-0 mt-0.5" data-sound-id="${escapeHtml(String(sound.id))}"${selectedSounds.has(sound.id) ? ' checked' : ''}>
-                ${cardPlaying ? '<div class="playing-indicator"><span></span><span></span><span></span><span></span></div>' : ''}
+
                 <div class="text-sm font-medium truncate flex-1 min-w-0">${escapeHtml(sound.name || '')}</div>
                 <button class="card-fav shrink-0" title="${sound.favorite ? '取消收藏' : '收藏'}"
                         style="color: ${sound.favorite ? '#f59e0b' : 'var(--text-secondary)'}; opacity: ${sound.favorite ? 1 : 0.35}; font-size: 14px;">${sound.favorite ? '★' : '☆'}</button>
@@ -391,11 +391,7 @@ function renderSoundList(filter = '', sounds = soundData) {
                     ${sound.source === 'ai' ? '<span class="px-1 py-0.5 rounded text-[10px] shrink-0" style="background:rgba(139,92,246,.2);color:#a78bfa;">AI</span>' : ''}
                     ${sound.source === 'ai' ? '<span class="px-1 py-0.5 rounded text-[10px] shrink-0" style="background:rgba(139,92,246,.2);color:#a78bfa;">AI</span>' : ''}
                     ${sound.aiDescription ? `<span class="text-xs truncate opacity-50 shrink-0 max-w-[38%]" style="color: var(--text-secondary);" title="${escapeHtml(sound.aiDescription.replace(/^\[auto\]/,''))}">${escapeHtml(sound.aiDescription.replace(/^\[auto\]/,''))}</span>` : ''}
-                    ${isCurrent && isPlaying ? `
-                        <div class="playing-indicator">
-                            <span></span><span></span><span></span><span></span>
-                        </div>
-                    ` : ''}
+
                     ${sound.similarity !== undefined ? `
                         <div class="flex items-center gap-1 text-xs opacity-60" title="语义: ${(sound.semanticScore || 0).toFixed(2)}, 关键词: ${(sound.keywordScore || 0).toFixed(2)}">
                             <span class="px-1.5 py-0.5 rounded" style="background: ${sound.keywordOnly ? '#f59e0b' : (sound.keywordScore >= 0.7 ? '#22c55e' : '#3b82f6')}; color: white; font-size: 10px;">
@@ -877,10 +873,19 @@ function selectAndPlaySound(sound) {
 // F2 重命名 / Ctrl+C 复制文件 / Del 移除（保留文件）/ Shift+Del 删源文件（回收站）
 // 只在「没在输入、没弹窗盖着、有目标音效」时响应；删除两个动作仍然会弹确认框。
 function soundShortcutTargets() {
-    const picked = (typeof selectedSounds !== 'undefined' && selectedSounds && selectedSounds.size)
-        ? (Array.isArray(soundData) ? soundData.filter((s) => selectedSounds.has(s.id)) : [])
-        : [];
-    if (picked.length) return picked;
+    if (typeof selectedSounds !== 'undefined' && selectedSounds && selectedSounds.size) {
+        // 顺序按「屏幕上看到的这一列」来：以前按 soundData（导入顺序）取，
+        // 搜索结果/排序切换后 first 和眼睛看到的 first 不是同一条
+        const visible = Array.isArray(lastRenderedSounds) ? lastRenderedSounds : [];
+        const picked = visible.filter((s) => s && selectedSounds.has(s.id));
+        if (Array.isArray(soundData)) {
+            soundData.forEach((s) => {
+                if (!s || !selectedSounds.has(s.id)) return;
+                if (!picked.some((p) => String(p.id) === String(s.id))) picked.push(s);
+            });
+        }
+        if (picked.length) return picked;
+    }
     if (typeof currentSound !== 'undefined' && currentSound) return [currentSound];
     return [];
 }

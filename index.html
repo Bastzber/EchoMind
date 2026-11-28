@@ -100,12 +100,8 @@
             from { transform: scaleY(0.3); }
             to { transform: scaleY(1); }
         }
-        /* 播放脉冲：4 根小绿柱（以前只写了动画、没写尺寸和颜色，实际一直是隐形的） */
-        .playing-indicator { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; flex: 0 0 auto; }
-        .playing-indicator span {
-            width: 2px; height: 11px; border-radius: 1px; background: #22c55e;
-            transform-origin: bottom; animation: sound-bar 0.5s ease-in-out infinite alternate;
-        }
+        /* 播放态不再画脉冲柱子：列表靠绿色左竖条、卡片靠绿色描边，够了 */
+        .playing-indicator { display: none; }
         .playing-indicator span:nth-child(1) { animation-delay: 0s; }
         .playing-indicator span:nth-child(2) { animation-delay: 0.1s; }
         .playing-indicator span:nth-child(3) { animation-delay: 0.2s; }

@@ -78,46 +78,14 @@ function updatePlayButtonState() {
         if (icon) {
             icon.setAttribute('data-lucide', isCurrent && isPlaying ? 'pause' : 'play');
         }
-        // 更新播放指示器
+        // 竖条：正在播 -> 绿；没在播 -> 退回选中态（蓝）或空
         const row = btn.closest('.sound-row');
-        if (row) {
-            // 竖条：正在播 -> 绿；没在播 -> 退回选中态（蓝）或空
-            row.classList.toggle('playing', Boolean(isCurrent && isPlaying));
-            const nameDiv = row.querySelector('.flex-1');
-            if (nameDiv) {
-                let indicator = nameDiv.querySelector('.playing-indicator');
-                if (isCurrent && isPlaying) {
-                    if (!indicator) {
-                        indicator = document.createElement('div');
-                        indicator.className = 'playing-indicator';
-                        indicator.innerHTML = '<span></span><span></span><span></span><span></span>';
-                        nameDiv.appendChild(indicator);
-                    }
-                } else if (indicator) {
-                    indicator.remove();
-                }
-            }
-        }
+        if (row) row.classList.toggle('playing', Boolean(isCurrent && isPlaying));
     });
-    // 卡片视图：描边转绿 + 头部（勾选框右边）出现播放脉冲
+    // 卡片视图：只把描边转绿，不加任何脉冲
     document.querySelectorAll('#soundList .sound-card').forEach((card) => {
         const active = Boolean(currentSound && String(card.dataset.id) === String(currentSound.id) && isPlaying);
         card.classList.toggle('playing', active);
-        const head = card.querySelector('[data-card-head]') || card.firstElementChild;
-        if (!head) return;
-        let indicator = head.querySelector('.playing-indicator');
-        if (active) {
-            if (!indicator) {
-                indicator = document.createElement('div');
-                indicator.className = 'playing-indicator';
-                indicator.innerHTML = '<span></span><span></span><span></span><span></span>';
-                const box = head.querySelector('.sound-card-checkbox');
-                if (box && box.nextSibling) head.insertBefore(indicator, box.nextSibling);
-                else head.insertBefore(indicator, head.firstChild);
-            }
-        } else if (indicator) {
-            indicator.remove();
-        }
     });
 
     // 普通列表行的播放按钮（data-path 标识）同步播放/暂停视觉

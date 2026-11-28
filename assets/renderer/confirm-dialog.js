@@ -55,12 +55,17 @@
         var shown = list.slice(0, MAX_ROWS);
         var extraCount = list.length - shown.length;
 
+        var helpDot = opts.help
+            ? '<span class="help-dot ac-help" data-help="' + opts.help + '">?</span>'
+            : '';
+
         var panel;
         if (opts.danger && list.length) {
             // V2：红色头部 + 清单
             panel = '<div class="ac-head">'
                 + '<i data-lucide="alert-triangle" class="w-4 h-4"></i>'
-                + '<span>' + (opts.title || '确认') + '</span></div>'
+                + '<span>' + (opts.title || '确认') + '</span>'
+                + helpDot + '</div>'
                 + '<div class="ac-body">'
                 + (opts.body ? '<div class="ac-lead">' + opts.body + '</div>' : '')
                 + '<div class="ac-list">'
@@ -75,7 +80,7 @@
             // V1：图标 + 标题 + 说明
             panel = '<div class="ac-row">' + svgIcon(!!opts.danger)
                 + '<div class="ac-copy">'
-                + '<div class="ac-title">' + (opts.title || '确认') + '</div>'
+                + '<div class="ac-title">' + (opts.title || '确认') + helpDot + '</div>'
                 + (opts.body ? '<div class="ac-body-text">' + opts.body + '</div>' : '')
                 + '</div></div>';
         }

@@ -46,6 +46,9 @@ async function batchDeleteSounds(targets, deleteSource) {
             : '磁盘上的文件会保留，只是从库里移除记录。下次导入还能找回来。',
         list: deleteSource ? names : null,
         note: deleteSource ? '回收站清空之后不可恢复。' : '',
+        help: deleteSource
+            ? '「仅移除记录」：只把这条从库里去掉，硬盘上的音频文件原样保留，以后还能重新导入。&#10;&#10;「删除 N 个文件」：把源文件送进回收站，库里的记录一起删掉；回收站清空之后就真没了。&#10;&#10;拿不准就选「仅移除记录」。'
+            : '只删库里的记录，硬盘上的音频文件原样保留，以后还能重新导入。',
         danger: !!deleteSource,
         buttons: deleteSource
             ? [

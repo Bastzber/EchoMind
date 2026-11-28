@@ -445,27 +445,11 @@ function renderSoundList(filter = '', sounds = soundData) {
         }
 
         row.addEventListener('click', (e) => {
+            if (Date.now() < suppressRowClickUntil) return;   // 刚拖选完，别把选区打回单选
             if (e.target.closest('.sound-checkbox')) {
-                const checkbox = e.target.closest('.sound-checkbox');
-                const listIndex = filteredSounds.findIndex(item => item.id === sound.id);
-                if (e.shiftKey && lastCheckedIndex >= 0 && listIndex >= 0) {
-                    // Shift：从上次位置到当前位置整段选中/取消
-                    const [from, to] = lastCheckedIndex < listIndex
-                        ? [lastCheckedIndex, listIndex]
-                        : [listIndex, lastCheckedIndex];
-                    for (let idx = from; idx <= to; idx += 1) {
-                        const target = filteredSounds[idx];
-                        if (!target) continue;
-                        if (checkbox.checked) selectedSounds.add(target.id);
-                        else selectedSounds.delete(target.id);
-                    }
-                    refreshSelectionUI();
-                } else {
-                    if (checkbox.checked) selectedSounds.add(sound.id);
-                    else selectedSounds.delete(sound.id);
-                    refreshSelectionUI();
-                }
-                lastCheckedIndex = listIndex;
+                // 白块的勾选状态由 mousedown（含拖选 / Shift 整段）维护好了，
+                // 这里再按 checkbox.checked 去算会读到过期值（曾经把单击变成「没选中」）
+                refreshSelectionUI();
             } else if (e.target.closest('.play-sound-btn')) {
                 playSound(sound);
             } else {
@@ -933,3 +917,108 @@ function installSoundListShortcuts() {
 }
 
 installSoundListShortcuts();
+
+// ==================== 勾选框拖选 ====================
+// 按住左键在勾选框上往下拖 = 批量选中（像资源管理器）。按住时是没勾 -> 这一拖全是「选中」；
+// 按住时已勾 -> 这一拖全是「取消」。行的 draggable（拖文件出去）会在 mousedown 里被挡掉。
+let checkboxDrag = null;          // { anchorIndex, currentIndex, mode, before:Set, moved }
+let suppressRowClickUntil = 0;    // 拖完松手会补一个 click，别让它把选区打回单选
+let dragFrame = 0;
+
+function rowIndexOfSoundId(id) {
+    if (!Array.isArray(lastRenderedSounds)) return -1;
+    return lastRenderedSounds.findIndex((s) => s && String(s.id) === String(id));
+}
+
+function applyCheckboxDragRange(currentIndex) {
+    if (!checkboxDrag || currentIndex < 0) return;
+    const { anchorIndex, mode, before } = checkboxDrag;
+    const from = Math.min(anchorIndex, currentIndex);
+    const to = Math.max(anchorIndex, currentIndex);
+    selectedSounds.clear();
+    before.forEach((id) => selectedSounds.add(id));
+    for (let i = from; i <= to; i += 1) {
+        const item = lastRenderedSounds[i];
+        if (!item || item.id === undefined || item.id === null) continue;
+        if (mode) selectedSounds.add(item.id);
+        else selectedSounds.delete(item.id);
+    }
+    checkboxDrag.currentIndex = currentIndex;
+    // 一帧一次就够：鼠标移动事件比屏幕刷新快，逐次重排 200 行会卡
+    if (dragFrame) return;
+    dragFrame = requestAnimationFrame(() => {
+        dragFrame = 0;
+        refreshSelectionUI();
+    });
+}
+
+function installCheckboxDragSelection() {
+    const list = document.getElementById('soundList');
+    if (!list || list.dataset.dragSelectReady === '1') return;
+    list.dataset.dragSelectReady = '1';
+
+    // 勾选框自己管状态，别让浏览器再toggle一次
+    list.addEventListener('click', (event) => {
+        if (event.target.closest && event.target.closest('.sound-checkbox')) event.preventDefault();
+    }, true);
+
+    list.addEventListener('mousedown', (event) => {
+        if (event.button !== 0) return;
+        const checkbox = event.target.closest && event.target.closest('.sound-checkbox');
+        if (!checkbox) return;
+        const row = checkbox.closest('.sound-row');
+        const index = rowIndexOfSoundId(row && row.dataset.id);
+        if (index < 0) return;
+        event.preventDefault();   // 挡掉原生勾选 + 整行拖拽
+        const shiftRange = event.shiftKey && lastCheckedIndex >= 0 && lastCheckedIndex !== index;
+        checkboxDrag = {
+            anchorIndex: shiftRange ? lastCheckedIndex : index,
+            currentIndex: index,
+            mode: shiftRange ? true : !selectedSounds.has(row.dataset.id),
+            before: new Set(selectedSounds),
+            moved: shiftRange,
+        };
+        applyCheckboxDragRange(index);
+        lastCheckedIndex = index;
+        refreshSelectionUI();   // 立刻同步，别等 rAF（否则随后的 click 会读到过期的 checked）
+    });
+
+    list.addEventListener('mousemove', (event) => {
+        if (!checkboxDrag) return;
+        // 鼠标可能已经滑出勾选框，按「指针下面那一行」算就行
+        const hit = document.elementFromPoint(event.clientX, event.clientY);
+        const row = hit && hit.closest && hit.closest('.sound-row');
+        if (row) {
+            const index = rowIndexOfSoundId(row.dataset.id);
+            if (index >= 0) {
+                if (index !== checkboxDrag.anchorIndex) checkboxDrag.moved = true;
+                if (index !== checkboxDrag.currentIndex) applyCheckboxDragRange(index);
+            }
+        }
+        // 拖到列表上下边缘时自动滚
+        const rect = list.getBoundingClientRect();
+        const edge = 28;
+        if (event.clientY > rect.bottom - edge) list.scrollTop += 14;
+        else if (event.clientY < rect.top + edge) list.scrollTop -= 14;
+    });
+
+    document.addEventListener('mouseup', () => {
+        if (!checkboxDrag) return;
+        const moved = checkboxDrag.moved;
+        lastCheckedIndex = checkboxDrag.currentIndex;
+        checkboxDrag = null;
+        if (moved) suppressRowClickUntil = Date.now() + 300;
+        refreshSelectionUI();
+    });
+
+    // 拖选松手后浏览器只补一个 click 给行，会把整批打回单选 —— 捕获阶段吞掉它
+    document.addEventListener('click', (event) => {
+        if (Date.now() >= suppressRowClickUntil) return;
+        const onCheckbox = event.target.closest && event.target.closest('.sound-checkbox');
+        if (onCheckbox) return;
+        event.stopPropagation();
+        event.preventDefault();
+    }, true);
+}
+
+installCheckboxDragSelection();

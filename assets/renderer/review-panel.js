@@ -184,7 +184,14 @@ async function showUnclassifiedInList() {
         if (typeof setSidebarView === 'function') setSidebarView(null);
         if (typeof allSearchResults !== 'undefined') allSearchResults = sounds;
         soundData = sounds;
+        // 标记「当前列表是待归类」：滚动到底时别再去拉整库分页
+        // （否则会往这个列表里追加库里的文件，看起来就像"点了没生效"）
+        window.__unclassifiedSounds = sounds;
+        window.__unclassifiedMode = true;
         renderSoundList('', sounds);
+        // 回到顶部：以前保留上一个列表的滚动位置，切过来看不到开头
+        const listEl = document.getElementById('soundList');
+        if (listEl) listEl.scrollTop = 0;
         showNotification('待归类 ' + total + ' 条' + (total > sounds.length ? '，列表先显示前 ' + sounds.length + ' 条' : ''), 'info');
     } catch (error) {
         showNotification('读取待归类失败: ' + (error?.message || error), 'error');

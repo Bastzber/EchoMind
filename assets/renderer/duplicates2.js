@@ -544,6 +544,11 @@ async function loadFilesFromDatabase({ reset = true, tag = null } = {}) {
         }
         updateCategoryData();
         renderSoundList();
+        // 换数据源（reset）要回到顶部；往下翻页（append）不能动滚动位置
+        if (reset) {
+            const listEl = document.getElementById('soundList');
+            if (listEl) listEl.scrollTop = 0;
+        }
         console.log('[Library] 文件页加载完成:', {
             loaded: mapped.length,
             visible: soundData.length,

@@ -292,6 +292,10 @@ function applyClickSelection(sound, index, event) {
 }
 
 function renderSoundList(filter = '', sounds = soundData) {
+    // 换数据源就退出「待归类」模式（同一份数组重绘则保持不变）
+    if (typeof window !== 'undefined' && sounds !== window.__unclassifiedSounds) {
+        window.__unclassifiedMode = false;
+    }
     lastRenderArgs = { filter, sounds };
     const container = document.getElementById('soundList');
     container.innerHTML = '';

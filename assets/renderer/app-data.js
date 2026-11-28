@@ -895,6 +895,8 @@ document.addEventListener('DOMContentLoaded', async () => {
             }
             return;
         }
+        // 待归类列表：一次性铺 1000 条，滚到底也不去拉整库分页
+        if (window.__unclassifiedMode) return;
         if (folderFilter.path) {
             if (nearBottom) loadMoreFolderFiles();
             return;

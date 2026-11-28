@@ -295,6 +295,7 @@ function renderSoundList(filter = '', sounds = soundData) {
         row.draggable = true;
         
         const isCurrent = currentSound && currentSound.id === sound.id;
+        if (isCurrent && isPlaying) row.classList.add('playing');
         
         // 拖拽事件
         row.addEventListener('dragstart', (e) => {

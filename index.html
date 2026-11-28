@@ -114,6 +114,12 @@
         /* 选中态：左侧 3px 强调色竖条 + 微蓝背景（inset 阴影，不挤布局） */
         .sound-row.selected { background-color: rgba(107, 138, 253, 0.10); box-shadow: inset 3px 0 0 var(--accent-color, #6b8afd); }
         .sound-row.selected:hover { background-color: rgba(107, 138, 253, 0.16); }
+        /* 正在播放：竖条转绿（播放是「现在正在发生」，比选中更抢眼；勾选状态看白块） */
+        .sound-row.playing { box-shadow: inset 3px 0 0 #22c55e; }
+        .sound-row.playing:not(.selected) { background-color: rgba(34, 197, 94, 0.06); }
+        .sound-row.playing:not(.selected):hover { background-color: rgba(34, 197, 94, 0.11); }
+        .sound-row.selected.playing { background-color: rgba(34, 197, 94, 0.10); }
+        .sound-row.selected.playing:hover { background-color: rgba(34, 197, 94, 0.15); }
         /* 卡片视图：内描边 + 左上角勾选角标 */
         .sound-card { position: relative; }
         .sound-card.selected { box-shadow: inset 0 0 0 1.5px var(--accent-color, #6b8afd); }

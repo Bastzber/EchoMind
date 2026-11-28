@@ -15,6 +15,7 @@
 
 - **选中效果重做**（用户反馈「看不出选了哪条」）：点行 = 勾选，白块打勾、行高亮、批量操作三者对齐；选中行 = 左侧 3px 强调色竖条 + 微蓝背景；未勾的白块从纯白方改成深灰空心，勾上是强调色实心 + 白勾；勾 ≥2 条时列表顶部浮出「已选 N 条 · 清空」（sticky + height:0，不占布局）；表头全选框只勾「当前列表」并支持半选横杠；卡片视图加内描边 + 角标；Esc 清空；换搜索 / 文件夹 / 收藏夹 / 找相似时自动清空勾选 / Selection visuals rebuilt: clicking a row now checks it (row, checkbox and batch actions finally agree), selected rows get a 3px accent bar plus a light tint, the default white checkbox became a dark outline that fills with the accent colour when checked, a floating “N selected · clear” pill appears at two or more, the header select-all now scopes to the visible list with an indeterminate state, cards got an inset ring and badge, Esc clears, and switching data source clears stale selections
 
+- 正在播放的那一行竖条改成**绿色**（`#22c55e`，绿底微光），选中但没在播的仍是蓝色竖条；播放/暂停即时切换，勾选状态看白块不受影响 / The currently playing row now gets a green bar instead of blue, switching live on play/pause; selected-but-paused rows stay blue
 - 列表快捷键：**F2 重命名 / Ctrl+C 复制文件 / Del 只移除记录 / Shift+Del 连源文件一起删**（两条删除路径都还弹确认框）；输入框聚焦、弹窗或右键菜单开着时不抢键，没选中目标时提示「先在列表里点一条音效」。右键菜单对应条目右侧也补上了这四组键 / List shortcuts: F2 rename, Ctrl+C copy file, Del remove record, Shift+Del delete source to recycle bin; both deletes still confirm, and the keys stay quiet while typing or with a dialog/menu open
 
 - 右键菜单新增 **「添加到我的标签…」**：列出左侧「我的标签」里已有的分类（场景单选 / 属性多选），勾一个就给选中的音效挂上；只加不删，原有的标签都留着，换场景会替换旧场景 / New context-menu entry **Add to My Tags**: lists the tags already in the left sidebar (scene = single, attr = multi) and attaches them to the selected sounds without dropping existing ones

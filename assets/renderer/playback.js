@@ -81,6 +81,8 @@ function updatePlayButtonState() {
         // 更新播放指示器
         const row = btn.closest('.sound-row');
         if (row) {
+            // 竖条：正在播 -> 绿；没在播 -> 退回选中态（蓝）或空
+            row.classList.toggle('playing', Boolean(isCurrent && isPlaying));
             const nameDiv = row.querySelector('.flex-1');
             if (nameDiv) {
                 let indicator = nameDiv.querySelector('.playing-indicator');

@@ -589,9 +589,12 @@ function refreshSelectionUI() {
         if (checkbox) checkbox.checked = checked;
         row.classList.toggle('selected', checked);
     });
-    // 卡片视图：内描边 + 角标
+    // 卡片视图：内描边 + 卡片头部那个勾选框
     document.querySelectorAll('#soundList .sound-card').forEach((card) => {
-        card.classList.toggle('selected', !!(card.dataset.id && selectedSounds.has(card.dataset.id)));
+        const checked = !!(card.dataset.id && selectedSounds.has(card.dataset.id));
+        card.classList.toggle('selected', checked);
+        const box = card.querySelector('.sound-card-checkbox');
+        if (box) box.checked = checked;
     });
     // 表头全选框：按「当前列表」算全选 / 半选
     const selectAll = document.getElementById('selectAll');

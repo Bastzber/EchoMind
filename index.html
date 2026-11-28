@@ -127,31 +127,27 @@
         .sound-row.playing:not(.selected):hover { background-color: rgba(34, 197, 94, 0.11); }
         .sound-row.selected.playing { background-color: rgba(34, 197, 94, 0.10); }
         .sound-row.selected.playing:hover { background-color: rgba(34, 197, 94, 0.15); }
-        /* 卡片视图：内描边 + 左上角勾选角标 */
+        /* 卡片视图：只留内描边，勾选状态看卡片头部那个真勾选框
+           （原来左上角画了个角标，正好压在文件名上） */
         .sound-card { position: relative; }
         .sound-card.selected { box-shadow: inset 0 0 0 1.5px var(--accent-color, #6b8afd); }
-        .sound-card.selected::after {
-            content: ''; position: absolute; top: 8px; left: 8px; width: 14px; height: 14px;
-            border-radius: 4px; background: var(--accent-color, #6b8afd);
-        }
-        .sound-card.selected::before {
-            content: ''; position: absolute; top: 11px; left: 13px; width: 4px; height: 8px;
-            border: 2px solid #fff; border-top: 0; border-left: 0; transform: rotate(45deg); z-index: 1;
-        }
+        /* 列表/卡片里禁止选中文字：Shift 连选时浏览器会去拉 DOM 选区，
+           文字和图标后面就出现一层蓝底，很难看 */
+        #soundList .sound-row, #soundList .sound-card { user-select: none; -webkit-user-select: none; }
         /* 复选框：未勾是深灰空心，勾上是强调色实心 + 白勾；半选显示横杠 */
-        .sound-checkbox, #selectAll {
+        .sound-checkbox, .sound-card-checkbox, #selectAll {
             appearance: none; -webkit-appearance: none; width: 16px; height: 16px;
             border-radius: 4px; border: 1.5px solid #3a3a3a; background: transparent;
             cursor: pointer; position: relative; transition: border-color .12s ease, background-color .12s ease;
         }
-        html:not(.dark) .sound-checkbox, html:not(.dark) #selectAll { border-color: #cfcfcf; }
+        html:not(.dark) .sound-checkbox, html:not(.dark) .sound-card-checkbox, html:not(.dark) #selectAll { border-color: #cfcfcf; }
         .sound-row:hover .sound-checkbox:not(:checked), #listHeader:hover #selectAll { border-color: #5a5a5a; }
-        .sound-checkbox:hover, #selectAll:hover { border-color: #6b7280; }
-        .sound-checkbox:checked, #selectAll:checked,
+        .sound-checkbox:hover, .sound-card-checkbox:hover, #selectAll:hover { border-color: #6b7280; }
+        .sound-checkbox:checked, .sound-card-checkbox:checked, #selectAll:checked,
         .sound-checkbox:indeterminate, #selectAll:indeterminate {
             background: var(--accent-color, #6b8afd); border-color: var(--accent-color, #6b8afd);
         }
-        .sound-checkbox:checked::after, #selectAll:checked::after {
+        .sound-checkbox:checked::after, .sound-card-checkbox:checked::after, #selectAll:checked::after {
             content: ''; position: absolute; left: 3.5px; top: 0.5px; width: 4px; height: 8px;
             border: 2px solid #fff; border-top: 0; border-left: 0; transform: rotate(45deg);
         }
@@ -159,8 +155,8 @@
             content: ''; position: absolute; left: 2.5px; top: 6px; width: 8px; height: 2px; background: #fff;
         }
         /* 去掉浏览器默认焦点框（Windows 下是一圈橙色），键盘操作时给一圈低调的强调色 */
-        .sound-checkbox:focus, #selectAll:focus { outline: none; }
-        .sound-checkbox:focus-visible, #selectAll:focus-visible {
+        .sound-checkbox:focus, .sound-card-checkbox:focus, #selectAll:focus { outline: none; }
+        .sound-checkbox:focus-visible, .sound-card-checkbox:focus-visible, #selectAll:focus-visible {
             outline: 2px solid rgba(107, 138, 253, 0.55); outline-offset: 1px;
         }
         /* 已选 N 条：粘在列表顶部的细工具条（height:0 + sticky，不占布局） */

@@ -30,6 +30,7 @@ function renderSoundCards(container, sounds) {
 
         card.innerHTML = `
             <div class="flex items-start justify-between gap-2">
+                <input type="checkbox" class="w-4 h-4 rounded sound-card-checkbox shrink-0 mt-0.5" data-sound-id="${escapeHtml(String(sound.id))}"${selectedSounds.has(sound.id) ? ' checked' : ''}>
                 <div class="text-sm font-medium truncate flex-1 min-w-0">${escapeHtml(sound.name || '')}</div>
                 <button class="card-fav shrink-0" title="${sound.favorite ? '取消收藏' : '收藏'}"
                         style="color: ${sound.favorite ? '#f59e0b' : 'var(--text-secondary)'}; opacity: ${sound.favorite ? 1 : 0.35}; font-size: 14px;">${sound.favorite ? '★' : '☆'}</button>
@@ -61,7 +62,35 @@ function renderSoundCards(container, sounds) {
             });
         }
 
+        // 勾选框状态在 mousedown 里改（和列表行同一个套路）：
+        // 放到 click 里改，浏览器原生激活会在我们之后把 checked 又翻回去
+        const applyCardCheckbox = (event) => {
+            const index = sounds.findIndex(item => item.id === sound.id);
+            if (event.shiftKey && lastCheckedIndex >= 0 && index >= 0) {
+                const from = Math.min(lastCheckedIndex, index);
+                const to = Math.max(lastCheckedIndex, index);
+                for (let i = from; i <= to; i += 1) {
+                    const item = sounds[i];
+                    if (item && item.id !== undefined) selectedSounds.add(item.id);
+                }
+            } else if (selectedSounds.has(sound.id)) {
+                selectedSounds.delete(sound.id);
+            } else {
+                selectedSounds.add(sound.id);
+            }
+            if (index >= 0) lastCheckedIndex = index;
+            refreshSelectionUI();
+        };
+        card.addEventListener('mousedown', (e) => {
+            if (e.button !== 0 || !e.target.closest('.sound-card-checkbox')) return;
+            e.preventDefault();
+            applyCardCheckbox(e);
+        });
         card.addEventListener('click', (e) => {
+            if (e.target.closest('.sound-card-checkbox')) {
+                e.preventDefault();   // 挡住原生勾选，状态已经在 mousedown 里处理过
+                return;
+            }
             applyClickSelection(sound, sounds.findIndex(item => item.id === sound.id), e);
             selectAndPlaySound(sound);
         });
@@ -964,6 +993,8 @@ function installCheckboxDragSelection() {
 
     list.addEventListener('mousedown', (event) => {
         if (event.button !== 0) return;
+        // Shift 连选时浏览器会顺手拉一段 DOM 选区（文字后面一层蓝底），先清掉
+        try { window.getSelection()?.removeAllRanges(); } catch (_e) { /* 忽略 */ }
         const checkbox = event.target.closest && event.target.closest('.sound-checkbox');
         if (!checkbox) return;
         const row = checkbox.closest('.sound-row');

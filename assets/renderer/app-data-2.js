@@ -155,6 +155,14 @@ document.addEventListener('DOMContentLoaded', () => {
         loadSfxConfigStatus();
     });
 
+    // 只改按钮文字，别把里面的图标一起被 textContent 冲掉
+    function setOmBtnLabel(btn, text) {
+        if (!btn) return;
+        const label = btn.querySelector('.om-btn-txt');
+        if (label) label.textContent = text;
+        else btn.textContent = text;
+    }
+
     // ========== AI 一句话描述 ==========
     // 缺标签状态：以前这个按钮永远可点，现在按真实缺口显示，0 条就灰掉
     async function loadTagStatus() {
@@ -253,7 +261,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const status = document.getElementById('batchTagsStatus');
         if (!btn || btn.disabled) return;
         btn.disabled = true;
-        btn.textContent = '补齐中…';
+        setOmBtnLabel(btn, '补齐中…');
         let done = 0;
         try {
             for (let round = 0; round < 200; round++) {
@@ -274,7 +282,7 @@ document.addEventListener('DOMContentLoaded', () => {
             if (status) status.textContent = '失败：' + (e.message || e);
         } finally {
             btn.disabled = false;
-            btn.textContent = '补齐缺失的标签';
+            setOmBtnLabel(btn, '补齐');
         }
     });
 
@@ -287,7 +295,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const ptext = document.getElementById('descProgressText');
         const log = document.getElementById('descLog');
         btn.disabled = true;
-        btn.textContent = '生成中...';
+        setOmBtnLabel(btn, '生成中…');
         wrap.classList.remove('hidden');
         let totalDone = 0;
         try {
@@ -321,7 +329,7 @@ document.addEventListener('DOMContentLoaded', () => {
         } finally {
             descBatchRunning = false;
             btn.disabled = false;
-            btn.textContent = '继续批量生成';
+            setOmBtnLabel(btn, '继续批量生成');
             await loadDescStats();
         }
     });

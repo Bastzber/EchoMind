@@ -79,6 +79,67 @@
         });
     }
 
+    // 「清空最近使用」：最近使用读的就是历史播放记录，所以清掉它。
+    // 走跟历史面板同一个流程（确认卡 + 30 秒撤销），清完回到整库列表。
+    function bindClearRecent() {
+        const btn = document.getElementById('clearRecentBtn');
+        if (!btn || btn.dataset.bound === '1') return;
+        btn.dataset.bound = '1';
+        btn.addEventListener('click', async (event) => {
+            event.stopPropagation();
+            const list = (typeof readHistory === 'function') ? readHistory('play') : [];
+            if (!list.length) {
+                showNotification('最近使用是空的', 'info');
+                return;
+            }
+            const pick = await appConfirm({
+                title: '清空最近使用（' + list.length + ' 条）？',
+                icon: 'eraser',
+                danger: true,
+                body: '只清这个列表里的记录，不动音效库、标签和收藏；之后再播放会重新记。',
+                note: '清空后 30 秒内还能撤销。',
+                buttons: [{ id: 'clear', label: '清空 ' + list.length + ' 条', kind: 'danger' }],
+            });
+            if (pick === 'cancel') return;
+            const snapshot = list.slice();
+            writeHistory('play', []);
+            window.__recentMode = false;
+            window.__recentSounds = null;
+            btn.classList.add('hidden');
+            btn.classList.remove('flex');
+            if (typeof loadFilesFromDatabase === 'function') {
+                await loadFilesFromDatabase({ reset: true });
+            }
+            // 复用历史面板的撤销条（放左栏那个块里；那块藏着也无所谓，先给全局撤销入口）
+            showRecentUndo(snapshot.length, snapshot);
+        });
+    }
+
+    function showRecentUndo(count, snapshot) {
+        document.getElementById('recentUndoBar')?.remove();
+        const bar = document.createElement('div');
+        bar.id = 'recentUndoBar';
+        bar.className = 'fixed left-1/2 -translate-x-1/2 bottom-6 z-[600] flex items-center gap-3 px-3 py-2 rounded-lg text-[12px]';
+        bar.style.cssText = 'background:rgba(20,22,28,.97);border:1px solid rgba(74,222,128,.35);color:#4ade80;box-shadow:0 18px 48px rgba(0,0,0,.55)';
+        const text = document.createElement('span');
+        text.textContent = '已清空最近使用 ' + count + ' 条';
+        bar.appendChild(text);
+        const undo = document.createElement('button');
+        undo.type = 'button';
+        undo.className = 'px-2 py-0.5 rounded';
+        undo.style.border = '1px solid rgba(74,222,128,.45)';
+        undo.textContent = '撤销';
+        undo.addEventListener('click', function () {
+            writeHistory('play', snapshot);
+            bar.remove();
+            showNotification('已恢复 ' + snapshot.length + ' 条最近使用', 'success');
+            if (typeof showRecentUsed === 'function') showRecentUsed();
+        });
+        bar.appendChild(undo);
+        document.body.appendChild(bar);
+        setTimeout(function () { bar.remove(); }, 30000);
+    }
+
     // 「最近使用」：把主列表换成使用历史里的那些音效（按时间倒序）
     async function showRecentUsed() {
         // 主列表显示「历史播放记录」；左侧抽屉里显示的是「历史使用记录」
@@ -105,7 +166,12 @@
         }
         if (typeof renderSoundList === 'function') {
             if (typeof currentProject !== 'undefined' && currentProject) { /* 保持工程不变 */ }
+            // 标记「当前主列表是最近使用」，好让工具条出现「清空最近使用」
+            window.__recentSounds = sounds;
+            window.__recentMode = true;
             renderSoundList('', sounds);
+            const clearBtn = document.getElementById('clearRecentBtn');
+            if (clearBtn) { clearBtn.classList.remove('hidden'); clearBtn.classList.add('flex'); }
             const header = document.querySelector('#soundList')?.previousElementSibling;
             showNotification('最近播放 ' + sounds.length + ' 条', 'info');
         } else if (typeof showAllSounds === 'function') {
@@ -207,9 +273,14 @@
         setInterval(syncBadges, 2000);
     }
 
-    if (document.readyState === 'loading') {
-        document.addEventListener('DOMContentLoaded', build);
-    } else {
+    function boot() {
         build();
+        bindClearRecent();
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', boot);
+    } else {
+        boot();
     }
 })();

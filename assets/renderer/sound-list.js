@@ -296,6 +296,12 @@ function renderSoundList(filter = '', sounds = soundData) {
     if (typeof window !== 'undefined' && sounds !== window.__unclassifiedSounds) {
         window.__unclassifiedMode = false;
     }
+    // 「最近使用」同理：换数据源就藏掉「清空最近使用」
+    if (typeof window !== 'undefined' && sounds !== window.__recentSounds) {
+        window.__recentMode = false;
+        const clearBtn = document.getElementById('clearRecentBtn');
+        if (clearBtn) { clearBtn.classList.add('hidden'); clearBtn.classList.remove('flex'); }
+    }
     lastRenderArgs = { filter, sounds };
     const container = document.getElementById('soundList');
     container.innerHTML = '';

@@ -129,7 +129,9 @@
     function showUndoBar(kind, count) {
         var old = document.getElementById("historyUndoBar-" + kind);
         if (old) old.remove();
-        var block = document.querySelector('.history-block[data-kind="' + kind + '"]');
+        // 面板里的块名是 usage，传进来的 kind 是 use —— 这里做个映射
+        var blockKind = kind === "use" ? "usage" : kind;
+        var block = document.querySelector('.history-block[data-kind="' + blockKind + '"]');
         if (!block) return;
 
         var bar = document.createElement("div");

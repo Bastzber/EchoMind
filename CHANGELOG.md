@@ -20,6 +20,8 @@
 - 空格播放目标对准「勾选的那批」：勾选里没有当前这条时，空格播选中的第一条，不再去播一条没选中的 / Space now plays the first of the checked items when the current sound is not part of the selection
 - **点一下列表就闪一下**：`loadAndPlaySound` 播完、`ended`、`stopPlayback` 三处都在整表重绘（200 行 + 全部迷你波形），点一次闪一次。改成只调 `updatePlayButtonState()` 逐行更新播放态，DOM 不再被推倒重建 / The list used to fully re-render (200 rows plus every mini waveform) on every play, end and stop, which made each click flash; those three paths now only update the affected rows
 - 顺带修：`updateSelectionState()` 还在给「正在播」那行加/删 `.selected`，跟新的勾选状态互相打脸（会出现没勾选却带蓝条的幽灵行）。现在它只重画迷你波形，播放态归 `.playing` 管 / `updateSelectionState()` no longer toggles the selection class, which used to paint a blue bar on rows that were not actually selected
+- **「最近使用」终于有清空入口了**：它读的就是「历史播放记录」，而清空入口原来只在左栏历史面板的右键菜单里 —— 那个面板默认是收起的抽屉，等于没有。现在进入「最近使用」后工具条会出现「清空最近使用」按钮，点它走确认卡（带条数）+ 30 秒撤销，清完自动回到整库列表 / The recent-used view now has its own “clear” button (confirm + 30s undo)
+- 顺手修：清「使用记录」时撤销条找不到面板块（块名是 `usage`，代码按 `use` 找）
 - **两套音色库合并成一套**：原来既有常用条里的「音色库」独立弹窗（`voice-library.js`），又有「声音克隆」面板里的音色列表，两套管同一批数据。现在只留声音克隆面板这一套：
   - 行内新增「⋯」菜单，把原来弹窗里的 **改名 / 改文稿** 搬过来（云端音色只有改名）
   - 删掉 `voice-library.js` 文件、常用条入口、以及只测它的那个测试脚本

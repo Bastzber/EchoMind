@@ -144,23 +144,43 @@
                 return;
             }
             const fixable = Number(plan.fixable || 0);
+            const stuck = Number(plan.not_found || 0) + Number(plan.ambiguous || 0);
+
+            if (!fixable) {
+                // 一条都修不回来：不是「没得确认」，而是这些文件真没了。
+                // 别给死胡同，告诉他下一步能去哪。
+                body.innerHTML = ''
+                    + '<div class="fs-lead">扫完了。这 ' + fmt(stuck || Number(plan.missing || 0))
+                    + ' 个文件在磁盘上确实找不到，不是改名也不是搬走 —— 没有可修的路径。</div>'
+                    + summaryBox(plan)
+                    + '<div class="fs-note">它们现在只剩库里的记录，点了播放会失败。'
+                    + '想清理的话去「损坏文件」里逐条处理（能重新检测、也能只移除记录，磁盘文件不动）；'
+                    + '先留着也行，不影响别的音效。</div>';
+                acts.innerHTML = ''
+                    + '<button type="button" class="ac-btn" data-fs="close"><span>先留着</span></button>'
+                    + '<button type="button" class="ac-btn" data-fs="back"><span>返回改勾选</span></button>'
+                    + '<button type="button" class="ac-btn is-primary" data-fs="broken"><span>去损坏文件处理</span></button>';
+                acts.querySelector('[data-fs="close"]').addEventListener('click', close);
+                acts.querySelector('[data-fs="back"]').addEventListener('click', paintSelect);
+                acts.querySelector('[data-fs="broken"]').addEventListener('click', function () {
+                    close();
+                    try { window.openBrokenFilesModal?.(); }
+                    catch (_e) { showNotification('打不开损坏文件面板', 'error'); }
+                });
+                return;
+            }
+
             body.innerHTML = ''
                 + '<div class="fs-lead">扫完了，还没改数据库。确认之后才写。</div>'
                 + summaryBox(plan)
-                + '<div class="fs-note">'
-                + (fixable ? '能修回的 ' + fmt(fixable) + ' 个会保留标签、描述和向量；' : '')
-                + '找不到的会留在列表里，标记成「文件不存在」，之后你可以决定重新导入还是移除记录。'
+                + '<div class="fs-note">能修回的 ' + fmt(fixable) + ' 个会保留标签、描述和向量；'
+                + (stuck ? '剩下 ' + fmt(stuck) + ' 个找不到的会留在列表里，标记成「文件不存在」。' : '')
                 + '</div>';
             acts.innerHTML = ''
                 + '<button type="button" class="ac-btn" data-fs="back"><span>返回改勾选</span></button>'
-                + (fixable
-                    ? '<button type="button" class="ac-btn is-primary" data-fs="apply"><span>确认修复 ' + fmt(fixable) + ' 个</span></button>'
-                    : '<button type="button" class="ac-btn" data-fs="close"><span>关闭</span></button>');
+                + '<button type="button" class="ac-btn is-primary" data-fs="apply"><span>确认修复 ' + fmt(fixable) + ' 个</span></button>';
             acts.querySelector('[data-fs="back"]').addEventListener('click', paintSelect);
-            const applyBtn = acts.querySelector('[data-fs="apply"]');
-            if (applyBtn) applyBtn.addEventListener('click', runApply);
-            const closeBtn = acts.querySelector('[data-fs="close"]');
-            if (closeBtn) closeBtn.addEventListener('click', close);
+            acts.querySelector('[data-fs="apply"]').addEventListener('click', runApply);
         }
 
         async function runApply() {

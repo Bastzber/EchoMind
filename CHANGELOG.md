@@ -23,6 +23,7 @@
 - **目录和磁盘对不上**（清单 #6/#7，用户选的 V3+V2）：原来 `syncLibraryFolders()` 里一个裸 `confirm()`，目录名靠换行拼进正文、最多 5 条，点确定就直接扫盘改库。新增 `assets/renderer/folder-sync-dialog.js` 的三步流程 —— ① 勾选要修的目录（每行带「N 个文件」，可勾掉）② 「预演」`dry_run` 只读扫一遍，显示「受影响 / 能修回 / 找不到」③ 确认后才真写库，完成后提示修好多少、剩多少 / Folder drift repair now goes select → preview (read-only) → apply, instead of a native confirm that started rewriting paths immediately
   - 后端 `repair-paths` 新增 `only_prefixes` 参数：勾选的目录只修那些目录下的记录（不勾＝全部）
   - 顺带修：重复打开这个对话框会叠两个（同一个 id 只能删掉第一个）→ 现在按 class 清干净
+  - 预演结果是「能修回 0 个」时不再是死胡同：文案说清「这些文件确实找不到，不是改名也不是搬走」，并给出下一步「先留着 / 返回改勾选 / 去损坏文件处理」（后一个直接打开损坏文件面板） / When nothing is repairable the dialog now explains why and hands off to the broken-files view instead of dead-ending
 - **选了个写不进去的目录**（清单 #5，用户选的 V2 诊断卡）：原来两处裸 `confirm()`（macOS 专用的「需要完全磁盘访问权限」），Windows 上更常见的情况只有一句红 toast。新增 `showDirUnwritableDialog()`：说明原因 + 等宽字体显示那个路径 + 三条带编号的出路 + 「设置没有改动，你现在能用的目录还在」，按钮按平台换（Windows：打开文件夹 / 选别的文件夹；macOS：打开系统设置 / 选别的文件夹）。`appConfirm` 顺带支持 `path`（路径块）和 `steps`（编号步骤） / Directory-write failures now open a diagnosis card with the offending path and three numbered ways out, with platform-specific actions
 - `appConfirm` 两处小修：显式传 `icon` 时不再被「危险=垃圾桶」覆盖；按钮加 `white-space: nowrap`（「选别的文件夹 ↵」不再被挤成两行）
 - **裁剪输出位置 + 清理裁剪临时文件**（清单 #4，用户选的 V1+V2）：

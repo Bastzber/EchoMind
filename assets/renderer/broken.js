@@ -216,6 +216,9 @@
         document.getElementById('brokenFilesModal').classList.add('flex');
         refresh();
     }
+    // 别的模块（目录同步修复之类的死胡同提示）可以直接打开它
+    window.openBrokenFilesModal = openModal;
+
     function closeModal() {
         document.getElementById('brokenFilesModal').classList.add('hidden');
         document.getElementById('brokenFilesModal').classList.remove('flex');

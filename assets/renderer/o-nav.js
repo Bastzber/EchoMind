@@ -207,7 +207,7 @@
             icon: "eraser",
             danger: true,
             body: "只清这个列表里的记录，不动音效库、标签和收藏；之后再播放会重新记。",
-            note: "清空后 30 秒内还能撤销。",
+            note: "清空后 10 秒内还能撤销。",
             buttons: [{ id: "clear", label: "清空 " + list.length + " 条", kind: "danger" }],
         });
         if (pick === "cancel") return;
@@ -245,7 +245,8 @@
         });
         bar.appendChild(undo);
         document.body.appendChild(bar);
-        setTimeout(function () { bar.remove(); }, 30000);
+        // 提示别杵太久，10 秒够了（用户反馈 30 秒太久）
+        setTimeout(function () { bar.remove(); }, 10000);
     }
 
     function build() {

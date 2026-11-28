@@ -235,3 +235,173 @@ async function pasteTagsToSounds(ids) {
         showNotification('粘贴标签失败: ' + (err.message || err), 'error');
     }
 }
+
+// ---- 添加到我的标签（只加不删） ----
+// 左侧「我的标签」= tags/file_tags 里的用户标签（origin=user），和音效自带的
+// 6 维系统标签是两套。这里只往 file_tags 里加，不清原有的。
+function myTagIndex() {
+    const layered = window.__tagLayers || { scene: [], attr: [] };
+    const index = new Map();
+    [...(layered.scene || []), ...(layered.attr || [])].forEach((tag) => {
+        if (tag && tag.id) index.set(String(tag.id), tag);
+    });
+    return index;
+}
+
+async function fetchSoundMyTags(sound) {
+    try {
+        const res = await rendererApi.get('/api/v1/files/' + encodeURIComponent(sound.id) + '/user-tags');
+        return { names: (res && res.names) || [], ids: (res && res.ids) || [] };
+    } catch (_e) {
+        return { names: [], ids: [] };
+    }
+}
+
+async function addSoundsToMyTags(sounds, picked) {
+    const adds = (picked || []).filter(Boolean);
+    const list = (sounds || []).filter(Boolean);
+    if (!adds.length || !list.length) return { ok: 0, failed: 0 };
+    const index = myTagIndex();
+    const layerOf = (tagId) => {
+        const tag = index.get(String(tagId));
+        return tag ? (tag.layer || 'attr') : '';
+    };
+    const pickedScene = adds.find((tag) => (tag.layer || layerOf(tag.id)) === 'scene') || null;
+    let ok = 0;
+    let failed = 0;
+    for (const sound of list) {
+        try {
+            const current = await fetchSoundMyTags(sound);
+            let ids = current.ids.slice();
+            // 场景层互斥：换了场景就把旧的替换掉；属性层只加不减
+            if (pickedScene) ids = ids.filter((tagId) => layerOf(tagId) !== 'scene');
+            const merged = Array.from(new Set(ids.concat(adds.map((tag) => String(tag.id)))));
+            // 用 tag_ids 而不是 names：传名字会把这些标签的来源改成 user，
+            // 顺带把文件身上的 AI 标签全搬进左栏「我的标签」
+            await rendererApi.post(
+                '/api/v1/files/' + encodeURIComponent(sound.id) + '/tags',
+                { tag_ids: merged },
+                { timeoutMs: 30000 }
+            );
+            ok += 1;
+        } catch (error) {
+            failed += 1;
+            console.warn('[MyTags] 添加失败:', sound && sound.name, error);
+        }
+    }
+    return { ok, failed };
+}
+
+function showAddToMyTagsPicker(sounds) {
+    const list = (sounds || []).filter(Boolean);
+    if (!list.length) return;
+    const layered = window.__tagLayers || { scene: [], attr: [] };
+    const sceneTags = layered.scene || [];
+    const attrTags = layered.attr || [];
+
+    document.getElementById('addToMyTagPicker')?.remove();
+    const box = document.createElement('div');
+    box.id = 'addToMyTagPicker';
+    box.className = 'fixed z-[320] rounded-lg shadow-xl p-3 w-[340px] max-h-[70vh] overflow-y-auto';
+    box.style.background = 'var(--bg-secondary)';
+    box.style.border = '1px solid var(--border-color)';
+    box.style.left = Math.round(window.innerWidth / 2 - 170) + 'px';
+    box.style.top = '120px';
+
+    const head = document.createElement('div');
+    head.className = 'mb-1';
+    head.innerHTML = '<div class="text-sm font-medium">添加到我的标签</div>'
+        + '<div class="text-[11px] opacity-50 mt-0.5">给 ' + list.length + ' 个音效挂上左侧栏的分类。只加不删，原来的标签都留着。</div>';
+    box.appendChild(head);
+
+    if (!sceneTags.length && !attrTags.length) {
+        const empty = document.createElement('div');
+        empty.className = 'text-xs opacity-60 py-3';
+        empty.textContent = '左侧「我的标签」还没有标签，先在左边标签栏新建一个。';
+        box.appendChild(empty);
+        const onlyClose = document.createElement('button');
+        onlyClose.className = 'w-full px-3 py-1.5 rounded-md text-xs mt-1';
+        onlyClose.style.background = 'var(--bg-tertiary)';
+        onlyClose.textContent = '知道了';
+        onlyClose.addEventListener('click', () => box.remove());
+        box.appendChild(onlyClose);
+        document.body.appendChild(box);
+        return;
+    }
+
+    if (list.length === 1) {
+        const current = document.createElement('div');
+        current.className = 'text-[11px] opacity-45 mb-1';
+        current.textContent = '正在读取当前标签…';
+        box.appendChild(current);
+        void fetchSoundMyTags(list[0]).then((res) => {
+            current.textContent = '当前挂着：' + (res.names.length ? res.names.join('、') : '（没有标签）');
+        });
+    }
+
+    const section = (title, tags, multiple) => tags.map((tag) => {
+        const label = document.createElement('label');
+        label.className = 'flex items-center gap-2 px-1 py-1 rounded hover:bg-white/5 cursor-pointer text-xs';
+        const input = document.createElement('input');
+        input.type = multiple ? 'checkbox' : 'radio';
+        input.name = multiple ? 'my-attr' : 'my-scene';
+        input.value = String(tag.id);
+        const span = document.createElement('span');
+        span.textContent = tag.name;
+        label.append(input, span);
+        box.appendChild(label);
+        return { input, tag };
+    });
+
+    if (sceneTags.length) {
+        const caption = document.createElement('div');
+        caption.className = 'text-[11px] uppercase tracking-wider opacity-50 mt-2 mb-1';
+        caption.textContent = '场景（单选，会替换原场景）';
+        box.appendChild(caption);
+    }
+    const sceneInputs = section('场景', sceneTags, false);
+    if (attrTags.length) {
+        const caption = document.createElement('div');
+        caption.className = 'text-[11px] uppercase tracking-wider opacity-50 mt-2 mb-1';
+        caption.textContent = '属性（可多选）';
+        box.appendChild(caption);
+    }
+    const attrInputs = section('属性', attrTags, true);
+
+    const actions = document.createElement('div');
+    actions.className = 'flex justify-end gap-2 mt-3';
+    const cancel = document.createElement('button');
+    cancel.className = 'px-3 py-1.5 rounded-md text-xs';
+    cancel.style.background = 'var(--bg-tertiary)';
+    cancel.textContent = '取消';
+    cancel.addEventListener('click', () => box.remove());
+
+    const ok = document.createElement('button');
+    ok.className = 'px-3 py-1.5 rounded-md text-xs text-white';
+    ok.style.background = '#8b5cf6';
+    ok.textContent = '添加';
+    ok.addEventListener('click', async () => {
+        const picked = [];
+        sceneInputs.concat(attrInputs).forEach((item) => {
+            if (item.input.checked) picked.push(item.tag);
+        });
+        if (!picked.length) {
+            showNotification('先勾一个标签', 'info');
+            return;
+        }
+        box.remove();
+        const result = await addSoundsToMyTags(list, picked);
+        if (typeof refreshTagTree === 'function') await refreshTagTree();
+        if (result.ok) {
+            showNotification('已把「' + picked.map((tag) => tag.name).join('、') + '」加到 '
+                + result.ok + ' 个音效的我的标签' + (result.failed ? '，' + result.failed + ' 个失败' : ''),
+                result.failed ? 'warning' : 'success');
+        } else {
+            showNotification('添加失败，看控制台日志', 'error');
+        }
+    });
+
+    actions.append(cancel, ok);
+    box.appendChild(actions);
+    document.body.appendChild(box);
+}

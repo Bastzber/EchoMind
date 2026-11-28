@@ -11,9 +11,14 @@
 - 排序下拉切换时用最近一次渲染的数据源重画，不再拿搜索框文本重画（原来在搜索结果页换排序会掉回整库）/ Changing the sort now re-renders the current data source instead of falling back to the whole library
 - 「最近导入」排序其实一直是乱序：`sortSounds` 拿 `id` 比大小，而 `id` 是 file_uuid（UUID 字符串），比出来等于随机。现在按 `createdAt` 排，后端 `get_files_cursor_page` 补回 `created_at` 字段 / "Recently imported" sorting never worked (it compared UUID strings); it now uses the real `created_at`, which the files cursor endpoint now returns
 
+### Added / 新增
+
+- 右键菜单新增 **「添加到我的标签…」**：列出左侧「我的标签」里已有的分类（场景单选 / 属性多选），勾一个就给选中的音效挂上；只加不删，原有的标签都留着，换场景会替换旧场景 / New context-menu entry **Add to My Tags**: lists the tags already in the left sidebar (scene = single, attr = multi) and attaches them to the selected sounds without dropping existing ones
+
 ### Changed / 变更
 
 - 随包的 `EchoMind-描述包.json` / `EchoMind-标签包.json` 重新从库里导了一遍：65,149 条描述（18.0 MB）、65,149 条标签（17.3 MB，词表 5,141 项），旧包分别是 64,781 / 64,983 / 3,993 / Re-exported both bundled packs from the live library: 65,149 descriptions and 65,149 tag entries, vocabulary grew to 5,141 terms
+- `GET /api/v1/files/{uuid}/user-tags` 现在连 `ids` 一起回；`PATCH /api/v1/tags/{id}` 支持改 `origin`。顺带修掉一个副作用：写标签时传 `names` 会把那些标签的来源一律改成 user（左栏立刻多出一堆 AI 标签），前端改成传 `tag_ids` 就不会 / user-tags now returns tag ids too, PATCH accepts origin, and writing tags by id no longer promotes AI tags into the sidebar
 - 打包不再把 `config/forbidden-terms.json` 塞进 app.asar（禁词表自指，会让 `check_package_terms.py` 必挂）/ The forbidden-terms list is no longer packed into app.asar, which made the pre-release scan trip on itself
 - 索引/波形失败的文件在列表和卡片上标红「无法索引」（悬停说明是音频向量 / 文本向量 / 波形哪一环失败），不用再对着没波形的行猜是不是自己搜错了 / Files whose source cannot be decoded now show a red “Unable to index” badge in list and card views, with a tooltip naming the failed stage
 - 排序下拉的默认项从「最近导入」改成「匹配度」（新增项，排第一）：搜索结果按匹配百分比从高到低，整库列表保持后端下发的导入顺序；导入时间 / 文件名 / 时长 / 体积仍可手动切换 / The sort dropdown now defaults to a new Relevance (match percentage) entry, with import time, filename, duration and size still available

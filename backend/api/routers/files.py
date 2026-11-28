@@ -310,7 +310,10 @@ async def get_file_user_tags(file_uuid: str, project_id: str = Query(default="de
     db_manager = get_db_manager()
     with db_manager.get_cursor() as cursor:
         names = tag_layers.file_tag_names(cursor, project_id, file_uuid)
-    return {"success": True, "names": names}
+        ids = tag_layers.file_tag_ids(cursor, project_id, file_uuid)
+    # ids 一起给：前端按 tag_ids 写回时不会走「传名字 → 把标签提成 user」那条路，
+    # 否则给一个文件加标签会顺带把它的 AI 标签全搬进左栏「我的标签」
+    return {"success": True, "names": names, "ids": ids}
 
 
 @router.post("/api/v1/files/{file_uuid}/tags")

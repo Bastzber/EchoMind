@@ -144,6 +144,17 @@ def set_layer(cursor: sqlite3.Cursor, project_id: str, tag_id: str, layer: str) 
     return cursor.rowcount > 0
 
 
+def set_origin(cursor: sqlite3.Cursor, project_id: str, tag_id: str, origin: str) -> bool:
+    """改标签来源：'user' 上左栏「我的标签」，'ai' 只参与搜索。"""
+    if origin not in ("user", "ai"):
+        return False
+    cursor.execute(
+        "UPDATE tags SET origin=? WHERE id=? AND project_id=?",
+        (origin, tag_id, project_id),
+    )
+    return cursor.rowcount > 0
+
+
 def rename_tag(cursor: sqlite3.Cursor, project_id: str, tag_id: str, name: str) -> bool:
     name = str(name or "").strip()
     if not name:
@@ -166,10 +177,14 @@ def delete_tag(cursor: sqlite3.Cursor, project_id: str, tag_id: str) -> bool:
 
 
 def file_tag_ids(cursor: sqlite3.Cursor, project_id: str, file_uuid: str) -> List[str]:
+    """某个文件挂的标签 id；顺序跟 file_tag_names 一致（按名字排），方便前端配对。"""
     return [
         r[0]
         for r in cursor.execute(
-            "SELECT tag_id FROM file_tags WHERE project_id=? AND file_uuid=?",
+            "SELECT ft.tag_id FROM file_tags ft "
+            "JOIN tags t ON t.id = ft.tag_id AND t.project_id = ft.project_id "
+            "WHERE ft.project_id=? AND ft.file_uuid=? "
+            "ORDER BY t.name",
             (project_id, file_uuid),
         ).fetchall()
     ]

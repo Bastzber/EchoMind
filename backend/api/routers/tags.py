@@ -249,6 +249,8 @@ async def update_tag(
             ok = tag_layers.rename_tag(cursor, project_id, tag_id, payload["name"]) and ok
         if payload.get("layer") is not None:
             ok = tag_layers.set_layer(cursor, project_id, tag_id, payload["layer"]) and ok
+        if payload.get("origin") is not None:
+            ok = tag_layers.set_origin(cursor, project_id, tag_id, payload["origin"]) and ok
         cursor.connection.commit()
     if ok and named:
         # 只改「我的标签」，不动音效自带的 6 维标签

@@ -77,6 +77,13 @@ function showSoundContextMenu(event, sound) {
     // 标签：一个入口。底层仍是两套存储（预设词走 files.tags，自定义走 tags/file_tags），
     // 但用户不用知道——弹窗里选/输入的都是「标签」，保存时按是不是预设词自动分流。
     menu.appendChild(makeMenuItem('编辑标签…', 'tag', () => showTagModal(sound)));
+    // 另一条路：只往左侧「我的标签」（tags/file_tags）里加已有分类，不动系统标签
+    menu.appendChild(makeMenuItem('添加到我的标签…', 'bookmark-plus', () => {
+        const targets = (selectedSounds.size > 0 && selectedSounds.has(sound.id))
+            ? soundData.filter(item => selectedSounds.has(item.id))
+            : [sound];
+        showAddToMyTagsPicker(targets);
+    }));
     menu.appendChild(makeMenuItem('复制标签', 'copy', () => {
         copiedTags = [...(sound.tags || [])];
         showNotification(`已复制 ${copiedTags.length} 个标签`, 'success');

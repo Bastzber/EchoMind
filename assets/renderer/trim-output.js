@@ -9,8 +9,13 @@
 (function () {
     'use strict';
 
+    const REMEMBER_KEY = 'echomind.trimRemember';
     let currentDir = '';
     let stats = { count: 0, bytes: 0 };
+
+    function rememberEnabled() {
+        return localStorage.getItem(REMEMBER_KEY) !== '0';
+    }
 
     function shortName(path) {
         const parts = String(path || '').split(/[\\/]/).filter(Boolean);
@@ -79,9 +84,10 @@
         return row;
     }
 
-    function openMenu(anchor) {
+    function openMenu(anchor, keepOpen) {
         const menu = document.getElementById('trimOutputMenu');
         if (!menu) return;
+        if (keepOpen) menu.dataset.reopened = '1';
         menu.innerHTML = '';
         const isDefault = !currentDir;
 
@@ -106,6 +112,26 @@
                     catch (e) { showNotification('打开失败: ' + (e?.message || e), 'error'); }
                 }));
         }
+        // 记住这个选择（不勾的话下次打开回到默认临时区）
+        const rememberRow = document.createElement('button');
+        rememberRow.type = 'button';
+        rememberRow.className = 'w-full flex items-center gap-2 px-3 py-2 text-left text-xs hover:bg-white/5 border-t';
+        rememberRow.style.borderColor = 'var(--border-color)';
+        const on = rememberEnabled();
+        rememberRow.innerHTML = '<span class="w-[15px] h-[15px] rounded flex items-center justify-center text-[10px] border shrink-0"'
+            + ' style="border-color:' + (on ? 'var(--accent-color, #6b8afd)' : '#4b5563') + ';'
+            + 'background:' + (on ? 'var(--accent-color, #6b8afd)' : 'transparent') + ';color:#fff">' + (on ? '✓' : '') + '</span>'
+            + '<span class="flex-1">记住这个选择</span>'
+            + '<span class="opacity-50 text-[10.5px]">下次还用</span>';
+        rememberRow.addEventListener('click', (event) => {
+            event.stopPropagation();
+            localStorage.setItem(REMEMBER_KEY, rememberEnabled() ? '0' : '1');
+            closeMenu();
+            showNotification(rememberEnabled() ? '已记住，下次打开还用这个目录' : '不再记住，下次打开会回到默认临时区', 'info');
+            openMenu(anchor, true);
+        });
+        menu.appendChild(rememberRow);
+
         if (stats.count) {
             const foot = document.createElement('div');
             foot.className = 'px-3 py-2 text-[11px] opacity-50 border-t';
@@ -145,7 +171,16 @@
             closeMenu();
         });
         window.addEventListener('resize', closeMenu);
-        refresh();
+        // 上次没勾「记住这个选择」→ 这次启动先回到默认临时区，
+        // 免得上一台剪辑工程的目录一直跟着走（后端记的是持久值）
+        if (!rememberEnabled()) {
+            Promise.resolve()
+                .then(() => (typeof resetTempDirToDefault === 'function' ? resetTempDirToDefault() : null))
+                .catch(() => {})
+                .then(() => refresh());
+        } else {
+            refresh();
+        }
         // 设置里改过目录也要跟着变
         window.addEventListener('focus', () => { refresh(); });
     });

@@ -194,6 +194,12 @@
             --border-color: #262626; --text-primary: #e5e5e5; --text-secondary: #a3a3a3;
         }
         body { background-color: var(--bg-primary); color: var(--text-primary); }
+        /* 原生软件观感：整个界面默认不能拖选文字（浏览器那种蓝底高亮在桌面软件里很廉价）。
+           输入类控件照旧可选；聊天消息这类「你可能想复制」的内容显式放开。 */
+        body { user-select: none; -webkit-user-select: none; }
+        input, textarea, select, [contenteditable="true"],
+        .chat-message, .chat-message *,
+        .selectable, .selectable * { user-select: text; -webkit-user-select: text; }
 
         /* ==================== 独立浮动面板窗口（float mode） ==================== */
         body[data-float-mode] {

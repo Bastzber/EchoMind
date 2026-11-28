@@ -739,8 +739,19 @@ from api.routers import tags as _tags_router  # noqa: E402
 from api.routers import nl_search as _nl_search_router  # noqa: E402
 from api.routers import similar as _similar_router  # noqa: E402
 from api.routers import voice as _voice_router  # noqa: E402
+from api.routers import skins as _skins_router  # noqa: E402
+from api.routers import transcode as _transcode_router  # noqa: E402
+from api.routers import metadata as _metadata_router  # noqa: E402
+from api.routers import storage as _storage_router  # noqa: E402
+# 这两个 helper 搬到 metadata.py 了，但 tags.py / descriptions.py 通过 _deps 桥按名字回 main 取，
+# 所以在 main 里再导出一份保持桥可用。
+from api.routers.metadata import _detect_library_root, _relative_to_root  # noqa: E402,F401
 
 app.include_router(_voice_router.router)
+app.include_router(_skins_router.router)
+app.include_router(_transcode_router.router)
+app.include_router(_metadata_router.router)
+app.include_router(_storage_router.router)
 app.include_router(_similar_router.router)
 app.include_router(_data_admin_router.router)
 app.include_router(_tts_stream_router.router)
@@ -2770,88 +2781,6 @@ def _folder_tag_name(path: str) -> str:
 
 # ==================== 转码 / 损坏文件修复 ====================
 
-class TranscodeRequest(BaseModel):
-    paths: List[str]
-    target_format: str = "wav"
-    bitrate: Optional[str] = None
-    out_dir: Optional[str] = None
-    overwrite: bool = False
-    # 转码后用新文件替换源文件，并同步库里的路径（保留标签/索引）
-    replace_source: bool = False
-
-
-def _transcode_one(
-    source: str,
-    target_format: str,
-    bitrate: Optional[str],
-    out_dir: Optional[str],
-    overwrite: bool,
-    replace_source: bool = False,
-) -> Dict[str, Any]:
-    from core.transcode import target_extension, transcode_file
-
-    try:
-        extension = target_extension(target_format)
-    except ValueError as exc:
-        return {"source": source, "ok": False, "error": str(exc)}
-
-    source_path = Path(source)
-    if not source_path.is_file():
-        return {"source": source, "ok": False, "error": "文件不存在"}
-
-    # 替换模式：输出到源文件同级目录（同主名 + 新扩展名）
-    destination_dir = Path(out_dir) if out_dir else source_path.parent / "_转码"
-    if replace_source:
-        destination_dir = source_path.parent
-    destination = destination_dir / (source_path.stem + extension)
-    if destination.exists() and not overwrite:
-        index = 2
-        while destination.exists():
-            destination = destination_dir / f"{source_path.stem} ({index}){extension}"
-            index += 1
-
-    result = transcode_file(str(source_path), str(destination), target_format, bitrate=bitrate, tolerate_errors=True)
-    payload = {
-        "source": source,
-        "destination": str(destination),
-        "ok": bool(result.get("ok")),
-        "salvaged": bool(result.get("salvaged")),
-        "frames": int(result.get("frames") or 0),
-        "error": result.get("error") or "",
-        "replaced": False,
-    }
-
-    if payload["ok"] and replace_source and destination.resolve() != source_path.resolve():
-        # 先改库里的路径，再删源文件：顺序反了会导致记录瞬间指向不存在的文件
-        try:
-            from core.database import canonicalize_path
-
-            db_manager = get_db_manager()
-            project_id = getattr(config, "CURRENT_PROJECT_ID", "default")
-            new_canon = canonicalize_path(str(destination))
-            with db_manager.get_cursor() as cursor:
-                cursor.execute(
-                    "UPDATE files SET path=?, canonical_path=?, filename=? "
-                    "WHERE project_id=? AND canonical_path=?",
-                    (str(destination), new_canon, destination.name, project_id,
-                     canonicalize_path(str(source_path))),
-                )
-            try:
-                source_path.unlink()
-            except Exception as exc:
-                logger.warning("[转码] 删除源文件失败: %s", exc)
-            payload["replaced"] = True
-            logger.info("[转码] 已替换源文件: %s -> %s", source_path.name, destination.name)
-        except Exception as exc:
-            payload["error"] = f"替换源文件失败：{exc}"
-            payload["replaced"] = False
-
-    return payload
-
-
-
-
-
 async def _cleanup_vectors_after_delete(project_id: str, items) -> None:
     """后台清理已删除记录的向量；失败只记日志，避免影响用户体验。"""
     try:
@@ -2891,45 +2820,6 @@ async def _cleanup_vectors_after_delete(project_id: str, items) -> None:
 
 # ==================== 皮肤 / 主题包 ====================
 
-class SkinImportRequest(BaseModel):
-    path: str
-
-
-@app.get("/api/v1/skins")
-async def list_skins_endpoint():
-    """列出内置 + 用户导入的皮肤。"""
-    from core.skins import list_skins
-
-    items = await asyncio.to_thread(list_skins)
-    return {"success": True, "skins": items, "total": len(items)}
-
-
-@app.post("/api/v1/skins/import")
-async def import_skin_endpoint(payload: SkinImportRequest):
-    """把用户选的皮肤文件夹复制到 skins 目录。"""
-    from core.skins import import_skin
-
-    try:
-        skin = await asyncio.to_thread(import_skin, payload.path)
-        return {"success": True, "skin": skin}
-    except ValueError as exc:
-        raise SoundBotAPIError("invalid_skin", str(exc), status_code=400)
-    except Exception as exc:
-        logger.error("导入皮肤失败: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-@app.delete("/api/v1/skins/{skin_id}")
-async def delete_skin_endpoint(skin_id: str):
-    from core.skins import delete_skin
-
-    try:
-        removed = await asyncio.to_thread(delete_skin, skin_id)
-        if not removed:
-            raise SoundBotAPIError("skin_not_found", "皮肤不存在", status_code=404)
-        return {"success": True}
-    except ValueError as exc:
-        raise SoundBotAPIError("builtin_skin", str(exc), status_code=400)
 
 
 # ==================== 去人声（中置声道消除） ====================
@@ -2943,72 +2833,6 @@ def _stems_staging_root() -> Path:
     return root
 
 
-@app.post("/api/v1/transcode")
-async def transcode_files(payload: TranscodeRequest):
-    """把一批音频转成 WAV/MP3；坏文件尽量救回能解的部分。"""
-    if not payload.paths:
-        raise HTTPException(status_code=422, detail="paths 不能为空")
-    if len(payload.paths) > 500:
-        raise HTTPException(status_code=422, detail="单次最多 500 个文件")
-    if payload.target_format.lower() not in ("wav", "mp3"):
-        raise HTTPException(status_code=422, detail="只支持 wav / mp3")
-
-    loop = asyncio.get_running_loop()
-    results = []
-    for path in payload.paths:
-        results.append(
-            await loop.run_in_executor(
-                None,
-                _transcode_one,
-                str(path),
-                payload.target_format,
-                payload.bitrate,
-                payload.out_dir,
-                payload.overwrite,
-                bool(getattr(payload, "replace_source", False)),
-            )
-        )
-    ok = sum(1 for item in results if item["ok"])
-    salvaged = sum(1 for item in results if item.get("salvaged"))
-    return {
-        "success": True,
-        "total": len(results),
-        "ok": ok,
-        "failed": len(results) - ok,
-        "salvaged": salvaged,
-        "results": results,
-    }
-
-
-@app.post("/api/v1/transcode/scan-broken")
-async def scan_broken_files(project_id: str = Query(default="default")):
-    """列出解码失败的文件，附真实容器格式，便于判断是"格式不支持"还是"文件损坏"。"""
-    from core.transcode import probe_format
-
-    db_manager = get_db_manager()
-    with db_manager.get_cursor() as cursor:
-        rows = cursor.execute(
-            """
-            SELECT f.path, f.filename, f.file_size, a.error_message
-            FROM files f
-            JOIN file_artifacts a ON a.file_uuid = f.file_uuid AND a.project_id = f.project_id
-            WHERE f.project_id = ? AND a.kind='waveform' AND a.state='failed'
-            ORDER BY f.filename
-            """,
-            (project_id,),
-        ).fetchall()
-
-    items = []
-    for row in rows:
-        path = row[0]
-        items.append({
-            "path": path,
-            "filename": row[1],
-            "size": int(row[2] or 0),
-            "error": row[3] or "",
-            "container": probe_format(path) if os.path.exists(path) else "",
-        })
-    return {"success": True, "total": len(items), "files": items}
 
 
 
@@ -5060,110 +4884,6 @@ async def get_indexed_files(
 
 # ==================== 描述包（可移植） ====================
 
-def _detect_library_root(paths: List[str]) -> str:
-    """推断音效库根目录：按「盘符+首层」分组，取文件数最多那组的公共前缀。"""
-    parts_list = [[seg for seg in str(p).replace('/', '\\').split('\\') if seg] for p in paths]
-    if not parts_list:
-        return ""
-
-    def group_key(parts):
-        return ((parts[0] if parts else "") + "\\" + (parts[1] if len(parts) > 1 else "")).lower()
-
-    counts: Dict[str, int] = {}
-    for parts in parts_list:
-        key = group_key(parts)
-        counts[key] = counts.get(key, 0) + 1
-    if not counts:
-        return ""
-    main_key = max(counts, key=counts.get)
-    common: List[str] = []
-    for parts in parts_list:
-        if group_key(parts) != main_key:
-            continue
-        if not common:
-            common = parts[:-1]
-            continue
-        i = 0
-        while i < len(common) and i < len(parts) - 1 and common[i].lower() == parts[i].lower():
-            i += 1
-        common = common[:i]
-    return "\\".join(common)
-
-
-def _relative_to_root(path: str, root: str) -> str:
-    """把绝对路径转成相对库根的形式；不在库根下时返回原路径。"""
-    if not root:
-        return str(path)
-    norm_path = str(path).replace('/', '\\')
-    norm_root = root.replace('/', '\\').rstrip('\\')
-    if norm_path.lower().startswith(norm_root.lower() + '\\'):
-        return norm_path[len(norm_root) + 1:]
-    return norm_path
-
-
-@app.post("/api/v1/metadata/preview")
-async def metadata_preview(payload: Dict[str, Any], project_id: str = Query(default="default")):
-    """描述包导入预览：只算匹配，不写库。"""
-    from core.metadata_pack import preview as run_preview
-
-    items = payload.get("items") or []
-    if not isinstance(items, list) or not items:
-        raise SoundBotAPIError("empty_pack", "描述包为空", status_code=400)
-    try:
-        result = await asyncio.to_thread(run_preview, project_id, items)
-        if not payload.get("include_pairs"):
-            # pairs 可能很大，默认只回传样例
-            result.pop("pairs", None)
-        return {"success": True, **result}
-    except Exception as exc:
-        logger.error("描述包预览失败: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-async def _after_metadata_apply(project_id: str) -> None:
-    """描述包写入之后的收尾：标脏文本向量 + 排一次补索引。
-
-    这些操作原来挤在请求里：mark_project_artifacts 要扫全库、_schedule_project_reconcile
-    还要 list_artifacts_for_work(limit=100000)。实测提交 20 条也要 35.9 秒，渲染层
-    30 秒超时，界面必然先报失败（B7）。现在挪到响应之后做。
-    """
-    try:
-        db_manager = get_db_manager()
-        # 逐文件标脏已经在 metadata_pack.apply 里做了，这里只更新 manifest 和排队。
-        db_manager.upsert_index_manifest(
-            project_id, "text_vector", state="stale", revision_increment=1
-        )
-        await asyncio.sleep(1.0)
-        _schedule_project_reconcile(project_id, ("text_vector",), reason="metadata_apply")
-    except Exception as exc:
-        logger.debug("标记/重建文本索引失败: %s", exc)
-
-
-@app.post("/api/v1/metadata/apply")
-async def metadata_apply(
-    payload: Dict[str, Any],
-    background_tasks: BackgroundTasks,
-    project_id: str = Query(default="default"),
-):
-    """按预览结果写库：默认只补空白字段。"""
-    from core.metadata_pack import apply as run_apply
-
-    pairs = payload.get("pairs") or []
-    overwrite = bool(payload.get("overwrite"))
-    if not isinstance(pairs, list) or not pairs:
-        raise SoundBotAPIError("empty_pairs", "没有可应用的结果", status_code=400)
-    try:
-        result = await asyncio.to_thread(run_apply, project_id, pairs, overwrite)
-        if result.get("applied"):
-            background_tasks.add_task(_after_metadata_apply, project_id)
-        return {"success": True, **result}
-    except Exception as exc:
-        logger.error("描述包应用失败: %s", exc)
-        raise HTTPException(status_code=500, detail=str(exc))
-
-
-# ==================== 音频裁切 ====================
-
 def _render_audio_edit(
     source_file: Path,
     output_path: Path,
@@ -5425,197 +5145,6 @@ async def verify_clip(file_path: str = Query(..., description="临时文件路�
 
 
 # ==================== 临时文件路径配置 ====================
-
-@app.get("/api/v1/config/temp-dir", response_model=schemas.TempDirResponse)
-async def get_temp_dir():
-    """
-    获取当前临时文件存放目录
-    """
-    return schemas.TempDirResponse(
-        temp_dir=config.get_temp_clip_dir(),
-        default_dir=config.DEFAULT_TEMP_CLIP_DIR
-    )
-
-
-@app.post("/api/v1/config/temp-dir", response_model=schemas.TempDirResponse)
-async def set_temp_dir(request: schemas.TempDirRequest):
-    """
-    设置临时文件存放目录
-    
-    - **temp_dir**: 新的临时文件目录路径
-    """
-    import json
-    
-    new_dir = request.temp_dir
-    
-    # 验证路径安全性，防止路径遍历攻击
-    if not validate_path(new_dir):
-        raise HTTPException(status_code=400, detail="路径包含非法字符")
-    
-    # 验证路径是否存在
-    if not os.path.exists(new_dir):
-        raise HTTPException(status_code=400, detail="指定的目录不存在")
-    
-    if not os.path.isdir(new_dir):
-        raise HTTPException(status_code=400, detail="指定的路径不是目录")
-    
-    # 保存到用户数据目录；config.get_temp_clip_dir() 也从这里读取
-    config_path = config.get_user_data_dir() / "user_config.json"
-    
-    try:
-        # 确保配置目录存在
-        config_path.parent.mkdir(parents=True, exist_ok=True)
-        
-        # 读取现有配置或创建新配置
-        if config_path.exists():
-            with config_path.open('r', encoding='utf-8') as f:
-                current_config = json.load(f)
-        else:
-            current_config = {}
-        
-        # 更新临时文件目录
-        current_config['tempClipDir'] = new_dir
-        
-        # 保存配置
-        with config_path.open('w', encoding='utf-8') as f:
-            json.dump(current_config, f, ensure_ascii=False, indent=2)
-
-        config.TEMP_CLIP_DIR = config.get_temp_clip_dir()
-        
-        logger.info(f"临时文件目录已更新: {new_dir}")
-        
-        return schemas.TempDirResponse(
-            temp_dir=new_dir,
-            default_dir=config.DEFAULT_TEMP_CLIP_DIR,
-            message="临时文件目录设置成功"
-        )
-        
-    except Exception as e:
-        logger.error(f"设置临时文件目录失败: {e}")
-        raise HTTPException(status_code=500, detail=f"设置失败: {str(e)}")
-
-
-@app.get("/api/v1/disk-space")
-async def get_disk_space():
-    """
-    获取临时文件目录所在磁盘的空间信息
-    """
-    try:
-        import shutil
-        temp_dir = config.get_temp_clip_dir()
-        
-        # 获取磁盘使用情况
-        usage = shutil.disk_usage(temp_dir)
-        
-        return {
-            "success": True,
-            "path": temp_dir,
-            "total_bytes": usage.total,
-            "used_bytes": usage.used,
-            "free_bytes": usage.free
-        }
-    except Exception as e:
-        logger.error(f"获取磁盘空间失败: {e}")
-        raise HTTPException(status_code=500, detail=f"获取磁盘空间失败: {str(e)}")
-
-
-def _is_clip_temp_file(name: str) -> bool:
-    """裁切临时文件只认我们自己生成的 clip_<时间戳>_<随机>.wav。
-    用户如果把临时目录指到剪辑工程里，那里面还有他自己的素材，绝对不能一起删。"""
-    lower = name.lower()
-    if not lower.startswith("clip_"):
-        return False
-    return lower.endswith(".wav") or lower.endswith(".mp3")
-
-
-def _iter_clip_temp_files(temp_dir):
-    if not os.path.isdir(temp_dir):
-        return
-    for dirpath, _dirnames, filenames in os.walk(temp_dir):
-        for name in filenames:
-            if not _is_clip_temp_file(name):
-                continue
-            full = os.path.join(dirpath, name)
-            try:
-                yield full, os.path.getsize(full)
-            except OSError:
-                continue
-
-
-@app.get("/api/v1/temp-clips/stats")
-async def temp_clips_stats():
-    """临时裁切文件有多少、占多大 —— 清理前先告诉用户，别盲删。"""
-    try:
-        temp_dir = config.get_temp_clip_dir()
-        count = 0
-        total_bytes = 0
-        for _full, size in _iter_clip_temp_files(temp_dir):
-            count += 1
-            total_bytes += size
-        return {
-            "success": True,
-            "temp_dir": temp_dir,
-            "count": count,
-            "bytes": total_bytes,
-        }
-    except Exception as e:
-        logger.error(f"统计临时文件失败: {e}")
-        return {"success": False, "temp_dir": "", "count": 0, "bytes": 0, "detail": str(e)}
-
-
-@app.post("/api/v1/temp-clips/clear")
-async def clear_temp_clips():
-    """
-    清理所有临时裁切文件
-    """
-    try:
-        temp_dir = config.get_temp_clip_dir()
-        
-        if not os.path.exists(temp_dir):
-            return {
-                "success": True,
-                "deleted_count": 0,
-                "freed_space": 0,
-                "message": "临时文件目录不存在"
-            }
-        
-        deleted_count = 0
-        freed_space = 0
-        
-        # 只删我们自己生成的 clip_*.wav。
-        # 临时目录可能被用户指到剪辑工程里，那儿的其它文件一概不碰。
-        for full, file_size in list(_iter_clip_temp_files(temp_dir)):
-            try:
-                os.remove(full)
-                deleted_count += 1
-                freed_space += file_size
-            except Exception as e:
-                logger.warning(f"删除文件失败 {full}: {e}")
-        
-        logger.info(f"清理临时文件完成: 删除 {deleted_count} 项, 释放 {freed_space} 字节")
-        
-        return {
-            "success": True,
-            "deleted_count": deleted_count,
-            "freed_space": freed_space,
-            "message": f"已清理 {deleted_count} 个文件，释放 {freed_space / (1024*1024):.2f} MB"
-        }
-    except Exception as e:
-        logger.error(f"清理临时文件失败: {e}")
-        raise HTTPException(status_code=500, detail=f"清理失败: {str(e)}")
-
-
-# ==================== 工程管理 API ====================
-
-# 注意：/api/v1/projects/recent 必须在 /api/v1/projects/{project_id} 之前定义
-# 否则 FastAPI 会将 "recent" 匹配为 project_id 参数
-
-
-# ==================== 工程文件和文件夹管理 ====================
-
-# ==================== 用户自定义文件夹 API ====================
-
-# ==================== AI Chat API ====================
 
 def _text_embedding_config_signature(provider: str, provider_config: Dict[str, Any]) -> str:
     """Fingerprint only settings that can change persisted text vectors."""

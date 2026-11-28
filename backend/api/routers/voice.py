@@ -21,9 +21,16 @@ from pydantic import BaseModel
 import config
 from core.database import get_db_manager
 from core.errors import SoundBotAPIError
+from core.websocket_manager import get_ws_manager
+from api.routers import _deps as _d
 from utils.logger import logger
 
 router = APIRouter()
+
+
+async def _run_main_async(name, *args, **kwargs):
+    """把 main.py 里的异步函数通过 _deps 桥调起来（background_tasks 需要 awaitable）。"""
+    return await _d.call(name, *args, **kwargs)
 
 @router.get("/api/v1/tts/status")
 async def tts_status():
@@ -477,8 +484,10 @@ async def voice_save_to_library_endpoint(
         get_ws_manager().register_task(job_id, client_id)
     except Exception:
         pass
+    # 入库任务本体还在 main.py 里，走 _deps 桥取（不能 import main，打包后会二次执行入口）
     background_tasks.add_task(
-        _import_selected_files_task,
+        _run_main_async,
+        "_import_selected_files_task",
         job_id,
         [str(target)],
         project_id,

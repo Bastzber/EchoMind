@@ -21,6 +21,7 @@
 
 - 随包的 `EchoMind-描述包.json` / `EchoMind-标签包.json` 重新从库里导了一遍：65,149 条描述（18.0 MB）、65,149 条标签（17.3 MB，词表 5,141 项），旧包分别是 64,781 / 64,983 / 3,993 / Re-exported both bundled packs from the live library: 65,149 descriptions and 65,149 tag entries, vocabulary grew to 5,141 terms
 - `GET /api/v1/files/{uuid}/user-tags` 现在连 `ids` 一起回；`PATCH /api/v1/tags/{id}` 支持改 `origin`。顺带修掉一个副作用：写标签时传 `names` 会把那些标签的来源一律改成 user（左栏立刻多出一堆 AI 标签），前端改成传 `tag_ids` 就不会 / user-tags now returns tag ids too, PATCH accepts origin, and writing tags by id no longer promotes AI tags into the sidebar
+- 右键「复制文件」一直没有图标：lucide 里没有 `file-copy` 这个名字，换了 `clipboard-copy`（这个动作本来就是把文件丢进剪贴板）。顺手把渲染层用到的 36 个图标名全扫了一遍，只有这一个不存在，其余 35 个都在 / "Copy file" had no icon because lucide has no file-copy; it now uses clipboard-copy, which matches the action. All 36 icon names used in the renderer were checked and only that one was invalid
 - 打包不再把 `config/forbidden-terms.json` 塞进 app.asar（禁词表自指，会让 `check_package_terms.py` 必挂）/ The forbidden-terms list is no longer packed into app.asar, which made the pre-release scan trip on itself
 - 索引/波形失败的文件在列表和卡片上标红「无法索引」（悬停说明是音频向量 / 文本向量 / 波形哪一环失败），不用再对着没波形的行猜是不是自己搜错了 / Files whose source cannot be decoded now show a red “Unable to index” badge in list and card views, with a tooltip naming the failed stage
 - 排序下拉的默认项从「最近导入」改成「匹配度」（新增项，排第一）：搜索结果按匹配百分比从高到低，整库列表保持后端下发的导入顺序；导入时间 / 文件名 / 时长 / 体积仍可手动切换 / The sort dropdown now defaults to a new Relevance (match percentage) entry, with import time, filename, duration and size still available

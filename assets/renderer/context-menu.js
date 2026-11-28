@@ -157,7 +157,8 @@ function showSoundContextMenu(event, sound) {
         }
     }
     menu.appendChild(makeMenuItem('重命名', 'edit-3', () => renameSoundFile(sound)));
-    menu.appendChild(makeMenuItem('复制文件', 'file-copy', () => copySoundFile(sound)));
+    // 图标用 clipboard-copy：lucide 没有 file-copy，之前那一项是空的（用户点名要补）
+    menu.appendChild(makeMenuItem('复制文件', 'clipboard-copy', () => copySoundFile(sound)));
 
     // ---- 重新分析 ----
     // 原来那三个长括号标签会在 208px 里被截成「（只重算文本向…」，现在说明挪到右侧小字

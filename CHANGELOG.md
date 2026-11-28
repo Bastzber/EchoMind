@@ -20,6 +20,9 @@
 - 空格播放目标对准「勾选的那批」：勾选里没有当前这条时，空格播选中的第一条，不再去播一条没选中的 / Space now plays the first of the checked items when the current sound is not part of the selection
 - **点一下列表就闪一下**：`loadAndPlaySound` 播完、`ended`、`stopPlayback` 三处都在整表重绘（200 行 + 全部迷你波形），点一次闪一次。改成只调 `updatePlayButtonState()` 逐行更新播放态，DOM 不再被推倒重建 / The list used to fully re-render (200 rows plus every mini waveform) on every play, end and stop, which made each click flash; those three paths now only update the affected rows
 - 顺带修：`updateSelectionState()` 还在给「正在播」那行加/删 `.selected`，跟新的勾选状态互相打脸（会出现没勾选却带蓝条的幽灵行）。现在它只重画迷你波形，播放态归 `.playing` 管 / `updateSelectionState()` no longer toggles the selection class, which used to paint a blue bar on rows that were not actually selected
+- **目录和磁盘对不上**（清单 #6/#7，用户选的 V3+V2）：原来 `syncLibraryFolders()` 里一个裸 `confirm()`，目录名靠换行拼进正文、最多 5 条，点确定就直接扫盘改库。新增 `assets/renderer/folder-sync-dialog.js` 的三步流程 —— ① 勾选要修的目录（每行带「N 个文件」，可勾掉）② 「预演」`dry_run` 只读扫一遍，显示「受影响 / 能修回 / 找不到」③ 确认后才真写库，完成后提示修好多少、剩多少 / Folder drift repair now goes select → preview (read-only) → apply, instead of a native confirm that started rewriting paths immediately
+  - 后端 `repair-paths` 新增 `only_prefixes` 参数：勾选的目录只修那些目录下的记录（不勾＝全部）
+  - 顺带修：重复打开这个对话框会叠两个（同一个 id 只能删掉第一个）→ 现在按 class 清干净
 - **选了个写不进去的目录**（清单 #5，用户选的 V2 诊断卡）：原来两处裸 `confirm()`（macOS 专用的「需要完全磁盘访问权限」），Windows 上更常见的情况只有一句红 toast。新增 `showDirUnwritableDialog()`：说明原因 + 等宽字体显示那个路径 + 三条带编号的出路 + 「设置没有改动，你现在能用的目录还在」，按钮按平台换（Windows：打开文件夹 / 选别的文件夹；macOS：打开系统设置 / 选别的文件夹）。`appConfirm` 顺带支持 `path`（路径块）和 `steps`（编号步骤） / Directory-write failures now open a diagnosis card with the offending path and three numbered ways out, with platform-specific actions
 - `appConfirm` 两处小修：显式传 `icon` 时不再被「危险=垃圾桶」覆盖；按钮加 `white-space: nowrap`（「选别的文件夹 ↵」不再被挤成两行）
 - **裁剪输出位置 + 清理裁剪临时文件**（清单 #4，用户选的 V1+V2）：

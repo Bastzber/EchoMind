@@ -215,6 +215,39 @@
         .ac-btn.is-ghost-danger { color: #f87171; border-color: rgba(248, 113, 113, 0.45); }
         .ac-btn.is-ghost-danger:hover { background: rgba(248, 113, 113, 0.12); }
         .ac-kbd { font-size: 10px; opacity: 0.5; }
+        /* ==================== 目录同步修复（选择 → 预演 → 修复） ==================== */
+        .fs-overlay { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
+        .fs-panel { width: 520px; border-radius: 14px; background: var(--bg-secondary); border: 1px solid var(--border-color);
+                    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); overflow: hidden; }
+        .fs-head { display: flex; align-items: center; gap: 8px; padding: 13px 16px; font-size: 13px; font-weight: 600;
+                   color: #e2b354; background: rgba(216, 161, 58, 0.10); border-bottom: 1px solid rgba(216, 161, 58, 0.25); }
+        .fs-help { margin-left: 2px; color: var(--text-secondary); border-color: rgba(255, 255, 255, 0.28); }
+        .fs-body { padding: 14px 16px 4px; }
+        .fs-lead { font-size: 12px; line-height: 1.65; color: var(--text-secondary); }
+        .fs-list { margin-top: 10px; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-tertiary);
+                   max-height: 170px; overflow-y: auto; }
+        .fs-dir { display: flex; align-items: center; gap: 9px; padding: 8px 10px; font-size: 12px; cursor: pointer;
+                  border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
+        .fs-dir:last-child { border-bottom: 0; }
+        .fs-dir:hover { background: rgba(255, 255, 255, 0.04); }
+        .fs-box { width: 15px; height: 15px; flex: 0 0 auto; border-radius: 4px; border: 1px solid #4b5563;
+                  display: flex; align-items: center; justify-content: center; font-size: 10px; color: #fff; }
+        .fs-dir.is-on .fs-box { background: var(--accent-color, #6b8afd); border-color: var(--accent-color, #6b8afd); }
+        .fs-path { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+                   font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: #cfcfcf; }
+        .fs-count { flex: 0 0 auto; font-size: 11px; color: var(--text-secondary); }
+        .fs-empty { padding: 12px; font-size: 11.5px; color: var(--text-secondary); }
+        .fs-sum { display: flex; gap: 12px; margin-top: 12px; }
+        .fs-sum div { flex: 1; padding: 9px 11px; border: 1px solid var(--border-color); border-radius: 9px; background: var(--bg-tertiary); }
+        .fs-sum b { display: block; font-size: 15px; margin-bottom: 2px; }
+        .fs-sum span { font-size: 11px; color: var(--text-secondary); }
+        .fs-note { margin-top: 10px; font-size: 11.5px; line-height: 1.65; color: var(--text-secondary); }
+        .fs-acts { display: flex; justify-content: center; gap: 10px; padding: 16px 16px 18px; flex-wrap: wrap; }
+        .fs-bar { height: 6px; margin-top: 12px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+        .fs-bar i { display: block; height: 100%; width: 35%; border-radius: 99px; background: var(--accent-color, #6b8afd);
+                    animation: fsSlide 1.4s ease-in-out infinite; }
+        @keyframes fsSlide { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+
         /* ==================== 重建索引：范围选择 + 就地进度 ==================== */
         .ir-overlay { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
         .ir-panel { width: 480px; border-radius: 14px; background: var(--bg-secondary); border: 1px solid var(--border-color);
@@ -1536,6 +1569,7 @@
     <script defer src="./assets/renderer/confirm-dialog.js"></script>
   <script defer src="./assets/renderer/index-rebuild.js"></script>
   <script defer src="./assets/renderer/trim-output.js"></script>
+  <script defer src="./assets/renderer/folder-sync-dialog.js"></script>
   <script defer src="./assets/renderer/context-menu.js"></script>
   <script defer src="./assets/renderer/context-menu-transcode.js"></script>
   <script defer src="./assets/renderer/context-menu-tags.js"></script>

@@ -1245,6 +1245,8 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
 
     dry_run = bool(payload.get("dry_run", True))
     roots = payload.get("roots") or []
+    # 只修这些目录下的记录（前端勾选的范围）；为空表示全部
+    only_prefixes = [str(item) for item in (payload.get("only_prefixes") or []) if item]
     db_manager = get_db_manager()
 
     with db_manager.get_cursor() as cursor:
@@ -1259,6 +1261,10 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         if os.path.exists(path):
             by_name_size.setdefault((str(filename), int(size or 0)), []).append(path)
         else:
+            if only_prefixes:
+                path_str = str(path or '')
+                if not any(path_str.startswith(prefix) for prefix in only_prefixes):
+                    continue
             missing.append((file_uuid, path, filename, size))
 
     # 磁盘扫描：在指定根目录（或旧路径的盘符根）下找同名同大小的文件

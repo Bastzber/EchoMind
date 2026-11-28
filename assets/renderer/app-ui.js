@@ -750,22 +750,10 @@ async function syncLibraryFolders() {
             showNotification(`目录与磁盘一致（${health.total_dirs} 个目录）`, 'success');
             return;
         }
-        const sample = (health.missing || []).slice(0, 5).map(item => `${item.path}（${item.files} 个文件）`).join('\n');
-        const ok = confirm(
-            `检测到 ${health.missing_count} 个目录在磁盘上不存在，涉及 ${health.missing_files} 个文件。\n\n` +
-            sample + (health.missing_count > 5 ? '\n…' : '') +
-            '\n\n是否扫描磁盘、按「同名同大小」把路径修回来？（能修回的保留原有向量和标签）\n（只改数据库路径，不动磁盘文件）'
-        );
-        if (!ok) return;
-        const roots = health.root ? [health.root] : [];
-        showNotification('正在扫描磁盘并修复路径，大库可能需要几分钟…', 'info');
-        const result = await rendererApi.post('/api/v1/db/library/repair-paths', { dry_run: false, roots });
-        const fixed = Number(result?.updated || 0);
-        const left = Number(result?.not_found || 0) + Number(result?.ambiguous || 0);
-        showNotification(`目录同步完成：修复 ${fixed} 个文件${left ? `，${left} 个仍未找到` : ''}`, left ? 'warning' : 'success');
-        await loadFilesFromDatabase({ reset: true });
-        await loadFolderStats(true);
-        folderDriftNotified = false;
+        // 以前这里是个裸 confirm：目录名拼进正文，点确定就直接扫盘改库。
+        // 现在是「勾选目录 → 预演（只读）→ 确认修复」，改动范围和影响面都先看得见。
+        window.__folderDriftNotifiedReset = () => { folderDriftNotified = false; };
+        await showFolderSyncDialog();
     } catch (error) {
         showNotification('目录同步失败：' + (error?.message || error), 'error');
     } finally {

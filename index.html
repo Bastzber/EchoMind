@@ -37,6 +37,10 @@
         ::-webkit-scrollbar-thumb:hover { background: #525252; }
         /* 右下角那个白块是滚动条交角，默认是白的，在深色里像颗掉出来的白点 */
         ::-webkit-scrollbar-corner { background: transparent; }
+        /* 焦点框统一。浏览器默认在 Windows 上是一圈橙色（rgb(229,151,0)），
+           点完按钮再按空格就会弹出来。鼠标点过的控件不留框，Tab 走到时给低调强调色。 */
+        :focus:not(:focus-visible) { outline: none; }
+        :focus-visible { outline: 2px solid rgba(107, 138, 253, 0.55); outline-offset: 1px; }
         html:not(.dark) ::-webkit-scrollbar-thumb { background: #d4d4d4; }
         html:not(.dark) ::-webkit-scrollbar-thumb:hover { background: #a3a3a3; }
         

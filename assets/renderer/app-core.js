@@ -288,6 +288,18 @@
 
 
 
+// 鼠标点按钮不留焦点：否则点完再按空格，浏览器会把按钮标成 :focus-visible，
+// 在 Windows 上弹一圈橙色焦点框（视图切换、收藏、详情这些按钮都会中招）
+document.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return;
+    const target = event.target;
+    if (!target || !target.closest) return;
+    const clickable = target.closest('button, a, [role="button"]');
+    if (!clickable) return;
+    if (clickable.tagName === 'INPUT' || clickable.tagName === 'SELECT' || clickable.tagName === 'TEXTAREA') return;
+    event.preventDefault();
+}, true);
+
 // ==================== DATA ====================
 // 初始为空，用户导入音频后会自动添加
 let soundData = [];

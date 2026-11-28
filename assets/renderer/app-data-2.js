@@ -742,6 +742,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
         if (e.code === 'Space') {
             e.preventDefault();
+            // 焦点如果还停在按钮/下拉上（刚点过的那些），顺手挪走，别让它弹焦点框
+            if (active && active !== document.body
+                && (active.tagName === 'BUTTON' || active.tagName === 'SELECT'
+                    || active.getAttribute?.('role') === 'button')) {
+                try { active.blur(); } catch (_e) { /* 忽略 */ }
+            }
 
             if (isPlaying) {
                 // 正在播放 -> 暂停

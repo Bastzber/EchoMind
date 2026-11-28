@@ -20,6 +20,10 @@
 - 空格播放目标对准「勾选的那批」：勾选里没有当前这条时，空格播选中的第一条，不再去播一条没选中的 / Space now plays the first of the checked items when the current sound is not part of the selection
 - **点一下列表就闪一下**：`loadAndPlaySound` 播完、`ended`、`stopPlayback` 三处都在整表重绘（200 行 + 全部迷你波形），点一次闪一次。改成只调 `updatePlayButtonState()` 逐行更新播放态，DOM 不再被推倒重建 / The list used to fully re-render (200 rows plus every mini waveform) on every play, end and stop, which made each click flash; those three paths now only update the affected rows
 - 顺带修：`updateSelectionState()` 还在给「正在播」那行加/删 `.selected`，跟新的勾选状态互相打脸（会出现没勾选却带蓝条的幽灵行）。现在它只重画迷你波形，播放态归 `.playing` 管 / `updateSelectionState()` no longer toggles the selection class, which used to paint a blue bar on rows that were not actually selected
+- **损坏文件的两条确认框**（清单 #8/#9，用户选的 V1+V2）：
+  - #8 单条移除：一个 `confirm()` 塞两种模式（只删记录 / 连源文件），用户得从文案里分辨。现在是同一张卡把两条路摆出来 —— 原因 + 体积写在正文，「移除记录」是主按钮、「删源文件」是红描边，问号里讲清两者区别 / Single-record removal now shows both modes side by side instead of two different native confirms
+  - #9 一键清理：`confirm()` 把三条规则挤成一段字。现在是清单卡 —— 逐条列出「文件名 · 原因」（36 条可滚），琥珀条写明「会先重新检测，读得出来的不清」，脚注说「清理过的会被记住」
+  - 原因文字截短（`decode_error:unknown｜0.0s｜0Hz｜0ch` 这种尾巴不再塞进列表）
 - **目录和磁盘对不上**（清单 #6/#7，用户选的 V3+V2）：原来 `syncLibraryFolders()` 里一个裸 `confirm()`，目录名靠换行拼进正文、最多 5 条，点确定就直接扫盘改库。新增 `assets/renderer/folder-sync-dialog.js` 的三步流程 —— ① 勾选要修的目录（每行带「N 个文件」，可勾掉）② 「预演」`dry_run` 只读扫一遍，显示「受影响 / 能修回 / 找不到」③ 确认后才真写库，完成后提示修好多少、剩多少 / Folder drift repair now goes select → preview (read-only) → apply, instead of a native confirm that started rewriting paths immediately
   - 后端 `repair-paths` 新增 `only_prefixes` 参数：勾选的目录只修那些目录下的记录（不勾＝全部）
   - 顺带修：重复打开这个对话框会叠两个（同一个 id 只能删掉第一个）→ 现在按 class 清干净

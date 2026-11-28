@@ -105,6 +105,7 @@
                 delSrcBtn.style.color = '#fff';
                 delSrcBtn.textContent = '删除源文件';
                 delSrcBtn.title = '这个文件不足 1KB，播放不出声音，可连同磁盘文件一起删（进回收站）';
+                // 点了也走同一张卡（默认高亮「删源文件」那条路），不再直接删
                 delSrcBtn.addEventListener('click', () => removeOne(f, true));
                 row.appendChild(delSrcBtn);
             }
@@ -146,22 +147,38 @@
 
     async function removeOne(f, deleteSource) {
         const size = Number(f.file_size || 0);
-        const message = deleteSource
-            ? `确定删除「${f.filename}」的源文件？\n`
-                + `文件只有 ${size} 字节，播放不出声音，属于彻底损坏。\n`
-                + '删除后进回收站（可找回），同时从软件库移除。'
-            : `确定从软件库移除「${f.filename}」？\n磁盘上的原始文件不会被删除。`;
-        if (!confirm(message)) return;
+        const name = f.filename || String(f.path || '').split(/[\\/]/).pop();
+        const tiny = size > 0 && size < 1024;
+        // errorText 后面会拖一串（decode_error:unknown｜0.0s｜0Hz｜0ch），这里只留短码
+        const why = String(errorText(f.failed_artifacts) || '').split(/—|｜/)[0].trim() || '读不出来';
+
+        // 以前这里是个 confirm（两种模式各一套文案），用户得从文字里分辨。
+        // 现在一张卡把两种模式都摆出来：删源文件是红描边、移除记录是主按钮。
+        const pick = await appConfirm({
+            title: '从库里移除「' + name + '」？',
+            icon: 'file-x-2',
+            body: '原因：' + why + (size ? '（' + fmtSize(size) + '）' : '') + '。磁盘上的原始文件不会被删除。',
+            note: (deleteSource || tiny)
+                ? '要连磁盘上的文件一起处理，用红色的「删源文件」（进回收站，可找回）。'
+                : '这个文件有内容，不建议直接删磁盘文件，先移除记录就行。',
+            help: '移除记录 = 只删软件库里的这一条，磁盘文件原样保留，以后重新导入还能找回来。&#10;&#10;删源文件 = 送进回收站并从库里移除，回收站清空后不可恢复。',
+            buttons: [
+                { id: 'records', label: '移除记录', kind: 'primary', default: true },
+                { id: 'source', label: '删源文件', kind: 'ghost-danger' },
+            ],
+        });
+        if (pick === 'cancel') return;
+        const doDeleteSource = pick === 'source';
         const status = document.getElementById('brokenFilesStatus');
         try {
             const url = '/api/v1/db/broken/' + encodeURIComponent(f.path)
-                + (deleteSource ? '?delete_source=true' : '');
+                + (doDeleteSource ? '?delete_source=true' : '');
             const resp = await apiFetch(url, { method: 'DELETE' });
             if (!resp.ok) {
                 const data = await resp.json().catch(() => ({}));
                 throw new Error(data.detail || '移除失败');
             }
-            if (status) status.textContent = (deleteSource ? '已删除源文件并移除: ' : '已移除: ') + f.filename;
+            if (status) status.textContent = (doDeleteSource ? '已删除源文件并移除: ' : '已移除: ') + name;
             await refresh();
         } catch (e) {
             if (status) status.textContent = '移除失败: ' + e.message;
@@ -171,12 +188,23 @@
     async function cleanupAll() {
         if (cleaningAll) return;
         if (!currentList.length) return;
-        const message = `确定一键清理全部 ${currentList.length} 个损坏文件？\n\n`
-            + '· 会先**重新检测**一遍：读得出来的文件不会清理，而是退回索引队列\n'
-            + '· 其余只从软件库移除，磁盘上的原始文件不会被删除\n'
-            + '· 清理过的文件会被记住，以后「重读目录」不会再补录回来\n\n'
-            + '想先逐条确认，用每行的「重新检测」。';
-        if (!confirm(message)) return;
+        // 以前是 confirm 把三条规则挤成一段字。现在是清单卡：清的是哪些、为什么、
+        // 会先重新检测（读得出来的不清）都看得见。
+        const rows = currentList.map((f) => {
+            const name = f.filename || String(f.path || '').split(/[\\/]/).pop();
+            const shortWhy = String(errorText(f.failed_artifacts) || '').split(/—|｜/)[0].trim() || '读不出来';
+            return { label: name + ' · ' + shortWhy };
+        });
+        const pick = await appConfirm({
+            title: '清理全部 ' + currentList.length + ' 个损坏文件',
+            icon: 'trash-2',
+            danger: true,
+            list: rows,
+            warn: '会先重新检测一遍：读得出来的文件不会清，退回索引队列重建；其余只删库记录，磁盘文件不动。',
+            note: '清理过的会被记住，以后「重读目录」不会再补录回来。',
+            buttons: [{ id: 'clear', label: '清理 ' + currentList.length + ' 个', kind: 'danger' }],
+        });
+        if (pick === 'cancel') return;
         cleaningAll = true;
         const status = document.getElementById('brokenFilesStatus');
         renderList();

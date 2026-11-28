@@ -156,9 +156,9 @@ function showSoundContextMenu(event, sound) {
                 () => showBatchRenameModal(batchSounds)));
         }
     }
-    menu.appendChild(makeMenuItem('重命名', 'edit-3', () => renameSoundFile(sound)));
+    menu.appendChild(makeMenuItem('重命名', 'edit-3', () => renameSoundFile(sound), { hint: 'F2' }));
     // 图标用 clipboard-copy：lucide 没有 file-copy，之前那一项是空的（用户点名要补）
-    menu.appendChild(makeMenuItem('复制文件', 'clipboard-copy', () => copySoundFile(sound)));
+    menu.appendChild(makeMenuItem('复制文件', 'clipboard-copy', () => copySoundFile(sound), { hint: 'Ctrl+C' }));
 
     // ---- 重新分析 ----
     // 原来那三个长括号标签会在 208px 里被截成「（只重算文本向…」，现在说明挪到右侧小字
@@ -170,9 +170,9 @@ function showSoundContextMenu(event, sound) {
     // ---- 移除 ----
     menu.appendChild(makeMenuGroupTitle('移除'));
     menu.appendChild(makeMenuItem('仅从软件中移除', 'trash-2',
-        () => batchDeleteSounds(targetsForAction(), false), { danger: true, hint: '磁盘文件保留' }));
+        () => batchDeleteSounds(targetsForAction(), false), { danger: true, hint: 'Del · 只删记录' }));
     menu.appendChild(makeMenuItem('删除源文件并移除', 'trash-2',
-        () => batchDeleteSounds(targetsForAction(), true), { danger: true, hint: '进回收站' }));
+        () => batchDeleteSounds(targetsForAction(), true), { danger: true, hint: 'Shift+Del · 回收站' }));
 
     // 点空白处 / 滚轮 / 窗口失焦 / Esc 都要能关掉。
     // 用 pointerdown 的**捕获阶段**：列表行、波形、播放器很多地方在 click 里

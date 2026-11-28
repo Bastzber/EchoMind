@@ -13,6 +13,8 @@
 
 ### Added / 新增
 
+- 列表快捷键：**F2 重命名 / Ctrl+C 复制文件 / Del 只移除记录 / Shift+Del 连源文件一起删**（两条删除路径都还弹确认框）；输入框聚焦、弹窗或右键菜单开着时不抢键，没选中目标时提示「先在列表里点一条音效」。右键菜单对应条目右侧也补上了这四组键 / List shortcuts: F2 rename, Ctrl+C copy file, Del remove record, Shift+Del delete source to recycle bin; both deletes still confirm, and the keys stay quiet while typing or with a dialog/menu open
+
 - 右键菜单新增 **「添加到我的标签…」**：列出左侧「我的标签」里已有的分类（场景单选 / 属性多选），勾一个就给选中的音效挂上；只加不删，原有的标签都留着，换场景会替换旧场景 / New context-menu entry **Add to My Tags**: lists the tags already in the left sidebar (scene = single, attr = multi) and attaches them to the selected sounds without dropping existing ones
 
 ### Changed / 变更

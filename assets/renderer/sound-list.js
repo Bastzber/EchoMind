@@ -843,3 +843,73 @@ function selectAndPlaySound(sound) {
     playSound(sound, { forcePlay: true });
 }
 
+// ==================== 列表快捷键 ====================
+// F2 重命名 / Ctrl+C 复制文件 / Del 移除（保留文件）/ Shift+Del 删源文件（回收站）
+// 只在「没在输入、没弹窗盖着、有目标音效」时响应；删除两个动作仍然会弹确认框。
+function soundShortcutTargets() {
+    const picked = (typeof selectedSounds !== 'undefined' && selectedSounds && selectedSounds.size)
+        ? (Array.isArray(soundData) ? soundData.filter((s) => selectedSounds.has(s.id)) : [])
+        : [];
+    if (picked.length) return picked;
+    if (typeof currentSound !== 'undefined' && currentSound) return [currentSound];
+    return [];
+}
+
+function anyDialogOpen() {
+    // 右键菜单 / 标签弹窗 / 输入框弹窗 / 各种遮罩，只要盖着就不吃键
+    const ids = ['soundContextMenu', 'tagPickerOverlay', 'tagPicker', 'addToMyTagPicker',
+        'addToFolderMenu', 'tagSidebarMenu'];
+    if (ids.some((id) => document.getElementById(id))) return true;
+    return Array.from(document.querySelectorAll('.fixed.inset-0'))
+        .some((el) => !el.classList.contains('hidden') && el.getClientRects().length > 0);
+}
+
+function isTypingTarget(el) {
+    if (!el) return false;
+    const tag = String(el.tagName || '').toLowerCase();
+    return tag === 'input' || tag === 'textarea' || tag === 'select' || el.isContentEditable;
+}
+
+let __listShortcutsBound = false;
+function installSoundListShortcuts() {
+    if (__listShortcutsBound) return;
+    __listShortcutsBound = true;
+    document.addEventListener('keydown', (event) => {
+        if (event.defaultPrevented) return;
+        if (isTypingTarget(event.target) || isTypingTarget(document.activeElement)) return;
+
+        const key = event.key;
+        const isRename = key === 'F2';
+        const isDelete = key === 'Delete';
+        const isCopyFile = (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey
+            && String(key).toLowerCase() === 'c';
+        if (!isRename && !isDelete && !isCopyFile) return;
+        if (anyDialogOpen()) return;
+
+        const targets = soundShortcutTargets();
+        if (!targets.length) {
+            event.preventDefault();
+            showNotification('先在列表里点一条音效', 'info');
+            return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+
+        if (isRename) {
+            renameSoundFile(targets[0]);
+            return;
+        }
+        if (isCopyFile) {
+            if (targets.length > 1) {
+                showNotification('复制文件一次只支持一个，先单选一条', 'info');
+                return;
+            }
+            copySoundFile(targets[0]);
+            return;
+        }
+        // Del = 只移除记录；Shift+Del = 连源文件一起（两个都会弹确认）
+        batchDeleteSounds(targets, event.shiftKey);
+    }, false);
+}
+
+installSoundListShortcuts();

@@ -2,7 +2,7 @@
  *
  * 以前右键任意一行就直接弹「清空整个列表」，很容易误触。
  * 现在右键先出菜单：删除这一条 / 复制路径 / 在文件夹里显示 / 清空全部…
- * 清空走自绘确认卡，清完 30 秒内还能撤销。
+ * 清空走自绘确认卡，清完 10 秒内还能撤销。
  */
 (function () {
     "use strict";
@@ -112,9 +112,9 @@
                 { label: "会影响", value: "这份清单归零，左栏这一列表变空" },
                 { label: "音效文件", value: "一个都不删，磁盘上的源文件不动" },
                 { label: "音效库", value: "库里的音效、标签、描述、收藏全都还在" },
-                { label: "能恢复吗", value: "30 秒内可撤销；之后再操作一次会重新记上来" },
+                { label: "能恢复吗", value: "10 秒内可撤销；之后再操作一次会重新记上来" },
             ],
-            note: "清空只影响“谁在什么时候动过什么”的记录，不会删音效本身。",
+            note: "清空只影响“谁在什么时候动过什么”的记录，不会删音效本身；10 秒内还能撤销。",
             buttons: [{ id: "clear", label: "清空 " + list.length + " 条", kind: "danger" }],
         });
         if (pick === "cancel") return;
@@ -124,12 +124,12 @@
         renderHistoryPanels();
         showUndoBar(kind, list.length);
         setTimeout(function () {
-            if (undoState[kind] && Date.now() - undoState[kind].at >= 29000) {
+            if (undoState[kind] && Date.now() - undoState[kind].at >= 9000) {
                 undoState[kind] = null;
                 var bar = document.getElementById("historyUndoBar-" + kind);
                 if (bar) bar.remove();
             }
-        }, 30000);
+        }, 10000);
     }
 
     function showUndoBar(kind, count) {

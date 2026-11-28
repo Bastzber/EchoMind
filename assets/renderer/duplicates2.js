@@ -99,7 +99,14 @@ async function rescanLibraryInto(setBusy) {
         const moreLine = allMissing.length > shown.length
             ? '\n…还有 ' + (allMissing.length - shown.length) + ' 个'
             : '';
-        if (!confirm(`扫描了 ${preview.scanned} 个音频，其中 ${missing} 个磁盘上有、库里没有。\n\n库目录：${roots}\n\n清单（共 ${allMissing.length} 个）：\n${samples}${moreLine}\n\n要把这 ${missing} 个补录进库吗？（补录后会自动计算哈希）`)) {
+        const pick = await appConfirm({
+            title: '补录 ' + missing + ' 个磁盘上有、库里没有的文件？',
+            body: '库目录：' + roots + '<br>扫描了 ' + preview.scanned + ' 个音频，补录后会自动计算哈希。',
+            list: allMissing.slice(0, 60),
+            danger: false,
+            buttons: [{ id: 'import', label: '补录 ' + missing + ' 个', kind: 'primary', default: true }],
+        });
+        if (pick === 'cancel') {
             setBusy(false);
             return;
         }

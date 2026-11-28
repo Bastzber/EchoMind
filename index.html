@@ -31,18 +31,19 @@
         :root { font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, Roboto, sans-serif; }
         body { font-family: inherit; }
 
+        /* 滚动条：细、半透明、圆角、轨道全透明（以前是 8px 实心灰块，像贴了块砖） */
         ::-webkit-scrollbar { width: 8px; height: 8px; }
         ::-webkit-scrollbar-track { background: transparent; }
-        ::-webkit-scrollbar-thumb { background: #404040; border-radius: 4px; }
-        ::-webkit-scrollbar-thumb:hover { background: #525252; }
+        ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 99px; border: 2px solid transparent; background-clip: padding-box; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.3); background-clip: padding-box; }
         /* 右下角那个白块是滚动条交角，默认是白的，在深色里像颗掉出来的白点 */
         ::-webkit-scrollbar-corner { background: transparent; }
         /* 焦点框统一。浏览器默认在 Windows 上是一圈橙色（rgb(229,151,0)），
            点完按钮再按空格就会弹出来。鼠标点过的控件不留框，Tab 走到时给低调强调色。 */
         :focus:not(:focus-visible) { outline: none; }
         :focus-visible { outline: 2px solid rgba(107, 138, 253, 0.55); outline-offset: 1px; }
-        html:not(.dark) ::-webkit-scrollbar-thumb { background: #d4d4d4; }
-        html:not(.dark) ::-webkit-scrollbar-thumb:hover { background: #a3a3a3; }
+        html:not(.dark) ::-webkit-scrollbar-thumb { background: rgba(0, 0, 0, 0.18); background-clip: padding-box; }
+        html:not(.dark) ::-webkit-scrollbar-thumb:hover { background: rgba(0, 0, 0, 0.32); background-clip: padding-box; }
         
         .waveform-canvas { image-rendering: auto; }
         /* 助手语音高亮（B21）：句子浅底 + 当前字深底 */
@@ -167,6 +168,44 @@
         .sound-checkbox:focus-visible, .sound-card-checkbox:focus-visible, #selectAll:focus-visible {
             outline: 2px solid rgba(107, 138, 253, 0.55); outline-offset: 1px;
         }
+        /* ==================== 确认弹窗（自绘，替掉系统 confirm） ==================== */
+        .ac-overlay { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
+        .ac-panel { width: 360px; border-radius: 14px; background: var(--bg-secondary); border: 1px solid var(--border-color);
+                    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); padding: 18px 18px 14px; }
+        .ac-panel.is-wide { width: 440px; padding: 0; overflow: hidden; }
+        .ac-row { display: flex; align-items: flex-start; gap: 10px; }
+        .ac-ico { width: 30px; height: 30px; border-radius: 9px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+        .ac-ico.is-info { background: rgba(107, 138, 253, 0.16); color: var(--accent-color, #6b8afd); }
+        .ac-ico.is-danger { background: rgba(248, 113, 113, 0.14); color: #f87171; }
+        .ac-copy { flex: 1; min-width: 0; }
+        .ac-title { font-size: 14px; font-weight: 600; }
+        .ac-body-text { margin-top: 6px; font-size: 12px; line-height: 1.65; color: var(--text-secondary); }
+        .ac-head { display: flex; align-items: center; gap: 9px; padding: 13px 16px; font-size: 13px; font-weight: 600;
+                   color: #f87171; background: rgba(248, 113, 113, 0.10); border-bottom: 1px solid rgba(248, 113, 113, 0.25); }
+        .ac-panel.is-wide .ac-body { padding: 14px 16px 4px; }
+        .ac-lead { font-size: 12px; line-height: 1.65; color: var(--text-secondary); }
+        .ac-list { margin-top: 10px; max-height: 150px; overflow-y: auto; overflow-x: hidden; border: 1px solid var(--border-color);
+                   border-radius: 9px; background: var(--bg-tertiary); }
+        .ac-li { display: flex; align-items: center; gap: 8px; padding: 7px 10px; font-size: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
+        .ac-li:last-child { border-bottom: 0; }
+        .ac-dot { width: 5px; height: 5px; border-radius: 50%; background: #5c6373; flex: 0 0 auto; }
+        .ac-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .ac-li.ac-more { color: var(--text-secondary); opacity: 0.7; }
+        .ac-note { margin-top: 10px; font-size: 11.5px; color: var(--text-secondary); opacity: 0.75; }
+        .ac-acts { display: flex; justify-content: center; gap: 10px; padding: 16px 16px 0; }
+        .ac-panel.is-wide .ac-acts { padding: 16px 16px 18px; }
+        .ac-btn { height: 32px; min-width: 100px; padding: 0 14px; border-radius: 8px; font-size: 12.5px; cursor: pointer;
+                  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+                  background: transparent; border: 1px solid var(--border-color); color: var(--text-primary); }
+        .ac-btn:hover { background: rgba(128, 128, 128, 0.14); }
+        .ac-btn.is-primary { background: var(--accent-color, #6b8afd); border-color: var(--accent-color, #6b8afd); color: #fff; }
+        .ac-btn.is-primary:hover { background: #7b96ff; }
+        .ac-btn.is-danger { background: #ef4444; border-color: #ef4444; color: #fff; }
+        .ac-btn.is-danger:hover { background: #f25b5b; }
+        .ac-btn.is-ghost-danger { color: #f87171; border-color: rgba(248, 113, 113, 0.45); }
+        .ac-btn.is-ghost-danger:hover { background: rgba(248, 113, 113, 0.12); }
+        .ac-kbd { font-size: 10px; opacity: 0.5; }
+
         /* 已选 N 条：放在搜索工具条里（以前浮在列表顶部，卡片视图下会占掉一格） */
         #selectionBar { display: flex; align-items: center; flex: 0 0 auto; }
         #selectionBar .pill {
@@ -1408,7 +1447,8 @@
     <script defer src="./assets/renderer/duplicates.js"></script>
 
     <script defer src="./assets/renderer/sound-list.js"></script>
-    <script defer src="./assets/renderer/context-menu.js"></script>
+    <script defer src="./assets/renderer/confirm-dialog.js"></script>
+  <script defer src="./assets/renderer/context-menu.js"></script>
   <script defer src="./assets/renderer/context-menu-transcode.js"></script>
   <script defer src="./assets/renderer/context-menu-tags.js"></script>
   <script defer src="./assets/renderer/context-menu-files.js"></script>

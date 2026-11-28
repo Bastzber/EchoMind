@@ -291,7 +291,14 @@ async function showTagManagerModal() {
     panel.querySelector('#tagMgrDelete').addEventListener('click', async () => {
         const names = selectedNames();
         if (!names.length) { hint.textContent = '先勾选要删除的标签'; return; }
-        if (!confirm(`删除 ${names.length} 个标签？文件本身不受影响。`)) return;
+        const pick = await appConfirm({
+            title: '删除 ' + names.length + ' 个标签？',
+            body: '文件本身不受影响，只是把这些标签从音效上取消。',
+            list: names,
+            danger: true,
+            buttons: [{ id: 'del', label: '删除 ' + names.length + ' 个标签', kind: 'danger' }],
+        });
+        if (pick === 'cancel') return;
         let removed = 0;
         for (const name of names) {
             try {
@@ -337,7 +344,12 @@ async function showTagManagerModal() {
             undoBtn.style.opacity = count ? '1' : '0.4';
         } catch (_) { }
         undoBtn.addEventListener('click', async () => {
-            if (!confirm('把自动补全的标签全部还原成补全前的样子？手动添加的标签不受影响。')) return;
+            const pick = await appConfirm({
+                title: '把自动补全的标签还原回去？',
+                body: '只回滚自动补全那一批，手动添加的标签不受影响。',
+                buttons: [{ id: 'undo', label: '还原', kind: 'primary', default: true }],
+            });
+            if (pick === 'cancel') return;
             try {
                 const result = await rendererApi.post('/api/v1/tags/auto-undo', {});
                 hint.textContent = '已还原 ' + (result?.restored ?? 0) + ' 个文件的标签';

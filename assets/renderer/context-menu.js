@@ -36,32 +36,43 @@ function makeMenuItem(label, icon, action, { danger = false, disabled = false, h
 async function batchDeleteSounds(targets, deleteSource) {
     const list = (targets || []).filter(Boolean);
     if (!list.length) return;
-    const names = list.slice(0, 5).map(item => item.name).join('\n');
-    const more = list.length > 5 ? '\n… 等 ' + list.length + ' 个' : '';
-    const ok = confirm(
-        (deleteSource
-            ? '删除 ' + list.length + ' 个音效的源文件（送回收站）并从库移除？'
-            : '从软件中移除 ' + list.length + ' 条记录（磁盘文件保留）？')
-        + '\n\n' + names + more
-    );
-    if (!ok) return;
+    const names = list.map(item => item.name).filter(Boolean);
+    const pick = await appConfirm({
+        title: deleteSource
+            ? '删除 ' + list.length + ' 个音效的源文件（' + list.length + ' 条）'
+            : '从软件中移除 ' + list.length + ' 条记录？',
+        body: deleteSource
+            ? '这些文件会送进回收站，库里的记录一并移除。列表里没选的不会动。'
+            : '磁盘上的文件会保留，只是从库里移除记录。下次导入还能找回来。',
+        list: deleteSource ? names : null,
+        note: deleteSource ? '回收站清空之后不可恢复。' : '',
+        danger: !!deleteSource,
+        buttons: deleteSource
+            ? [
+                { id: 'records', label: '仅移除记录', kind: 'ghost-danger' },
+                { id: 'source', label: '删除 ' + list.length + ' 个文件', kind: 'danger' },
+            ]
+            : [{ id: 'records', label: '移除记录', kind: 'primary', default: true }],
+    });
+    if (pick === 'cancel') return;
+    const deleteSources = pick === 'source' || (pick !== 'records' && deleteSource);
 
     const paths = list.map(item => item.filePath || item.path).filter(Boolean);
     showNotification('正在处理 ' + paths.length + ' 个…', 'info');
     try {
-        if (deleteSource) {
+        if (deleteSources) {
             const trashed = await window.electronAPI?.fileImport?.trashFiles?.(paths);
             if (trashed && trashed.failed && trashed.failed.length) {
                 console.warn('[Delete] 部分文件未能送回收站:', trashed.failed.slice(0, 5));
             }
         }
-        const result = await rendererApi.post('/api/v1/db/files/delete', { paths, delete_source: deleteSource },
+        const result = await rendererApi.post('/api/v1/db/files/delete', { paths, delete_source: deleteSources },
             { timeoutMs: 600000 });
         selectedSounds.clear();
         lastCheckedIndex = -1;
         await loadFilesFromDatabase({ reset: true });
         showNotification(
-            '已' + (deleteSource ? '删除源文件并' : '') + '移除 ' + (result?.removed ?? paths.length) + ' 条记录'
+            '已' + (deleteSources ? '删除源文件并' : '') + '移除 ' + (result?.removed ?? paths.length) + ' 条记录'
             + (result?.failed ? '，失败 ' + result.failed : ''),
             result?.failed ? 'warning' : 'success'
         );

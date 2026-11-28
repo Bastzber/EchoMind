@@ -20,7 +20,13 @@ async function renameSidebarTag(oldName) {
 }
 
 async function deleteSidebarTag(name) {
-    if (!confirm('删除标签「' + name + '」？只会取消这个标签，音效本身不受影响。')) return;
+    const pick = await appConfirm({
+        title: '删除标签「' + name + '」？',
+        body: '只会取消这个标签，音效本身不受影响。',
+        danger: true,
+        buttons: [{ id: 'del', label: '删除标签', kind: 'danger' }],
+    });
+    if (pick === 'cancel') return;
     try {
         const res = await rendererApi.post('/api/v1/tags/delete' + tagProjectQuery(), { name }, { timeoutMs: 120000 });
         showNotification(res.deleted ? '已删除标签「' + name + '」，影响 ' + res.files + ' 个音效' : '标签不存在', 'success');
@@ -32,7 +38,12 @@ async function deleteSidebarTag(name) {
 
 async function mergeSidebarTag(source, target) {
     if (!source || !target || source === target) return;
-    if (!confirm('把「' + source + '」合并到「' + target + '」？\n\n所有带「' + source + '」的音效会改成「' + target + '」。')) return;
+    const pick = await appConfirm({
+        title: '把「' + source + '」合并到「' + target + '」？',
+        body: '所有带「' + source + '」的音效会改成「' + target + '」。',
+        buttons: [{ id: 'merge', label: '合并', kind: 'primary', default: true }],
+    });
+    if (pick === 'cancel') return;
     try {
         const res = await rendererApi.post('/api/v1/tags/merge' + tagProjectQuery(),
             { target, sources: [source] }, { timeoutMs: 180000 });

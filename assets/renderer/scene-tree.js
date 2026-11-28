@@ -74,7 +74,13 @@ function showTagLayerMenu(event, tag) {
     });
     item('删除标签', async () => {
         menu.remove();
-        if (!confirm(`删除标签「${tag.name}」？`)) return;
+        const pick = await appConfirm({
+            title: '删除标签「' + tag.name + '」？',
+            body: '只会取消这个标签，音效本身不受影响。',
+            danger: true,
+            buttons: [{ id: 'del', label: '删除标签', kind: 'danger' }],
+        });
+        if (pick === 'cancel') return;
         await rendererApi.delete(`/api/v1/tags/${encodeURIComponent(tag.id)}`);
         await loadTagStats();
     }, true);

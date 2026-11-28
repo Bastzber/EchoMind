@@ -1,0 +1,132 @@
+/* confirm-dialog.js —— 自绘确认弹窗，替掉系统 confirm()
+ *
+ * 系统 confirm() 是 Electron 弹的 Windows 原生对话框，样式一点改不了，
+ * 跟深色界面完全不搭（白底、系统按钮、橙色焦点框）。
+ *
+ * 用法（返回被点按钮的 id；取消/关闭返回 'cancel'）：
+ *   const pick = await appConfirm({
+ *       title: '从软件中移除 3 条记录？',
+ *       body: '磁盘上的文件会保留，只是从库里移除记录。',
+ *       list: ['a.mp3', 'b.mp3', 'c.mp3'],     // 可选，> 5 条会自动滚动
+ *       danger: false,                          // true = 红色头部 + 危险按钮
+ *       buttons: [
+ *           { id: 'records', label: '仅移除记录', kind: 'primary', default: true },
+ *           { id: 'source', label: '删除 3 个文件', kind: 'danger' }
+ *       ]
+ *   });
+ *   if (pick === 'cancel') return;
+ *
+ * kind: 'primary'（蓝实心）/ 'danger'（红实心）/ 'ghost-danger'（红描边）/ 省略（普通）
+ * 键盘：Esc = 取消；Enter = default 按钮（没有 default 时：危险弹窗不发火）
+ */
+(function () {
+    'use strict';
+
+    var CANCEL_HINT = 'Esc';
+
+    function svgIcon(danger) {
+        // 方形图标底座 + lucide 图标（跟列表里的图标同一套）
+        return '<div class="ac-ico' + (danger ? ' is-danger' : ' is-info') + '">'
+            + '<i data-lucide="' + (danger ? 'trash-2' : 'info') + '" class="w-4 h-4"></i></div>';
+    }
+
+    function buttonHtml(btn, isDefault) {
+        var kind = btn.kind ? ' is-' + btn.kind : '';
+        var hint = btn.id === 'cancel' ? CANCEL_HINT : (isDefault ? '↵' : '');
+        return '<button type="button" class="ac-btn' + kind + '" data-ac-id="' + btn.id + '">'
+            + '<span>' + (btn.label || btn.id) + '</span>'
+            + (hint ? '<span class="ac-kbd">' + hint + '</span>' : '')
+            + '</button>';
+    }
+
+    window.appConfirm = function appConfirm(options) {
+        var opts = options || {};
+        var buttons = (opts.buttons && opts.buttons.length)
+            ? opts.buttons.slice()
+            : [{ id: 'ok', label: opts.okLabel || '确定', kind: opts.danger ? 'danger' : 'primary', default: true }];
+        if (!buttons.some(function (b) { return b.id === 'cancel'; })) {
+            buttons.unshift({ id: 'cancel', label: opts.cancelLabel || '取消' });
+        }
+        // 默认按钮：显式标了 default 的优先；危险弹窗里没标就干脆不认回车
+        var defaultBtn = buttons.filter(function (b) { return b.default && b.id !== 'cancel'; })[0] || null;
+
+        var list = Array.isArray(opts.list) ? opts.list.filter(Boolean) : [];
+        var MAX_ROWS = 60;
+        var shown = list.slice(0, MAX_ROWS);
+        var extraCount = list.length - shown.length;
+
+        var panel;
+        if (opts.danger && list.length) {
+            // V2：红色头部 + 清单
+            panel = '<div class="ac-head">'
+                + '<i data-lucide="alert-triangle" class="w-4 h-4"></i>'
+                + '<span>' + (opts.title || '确认') + '</span></div>'
+                + '<div class="ac-body">'
+                + (opts.body ? '<div class="ac-lead">' + opts.body + '</div>' : '')
+                + '<div class="ac-list">'
+                + shown.map(function (name) {
+                    return '<div class="ac-li"><span class="ac-dot"></span><span class="ac-name">' + name + '</span></div>';
+                }).join('')
+                + (extraCount > 0 ? '<div class="ac-li ac-more">…另有 ' + extraCount + ' 条</div>' : '')
+                + '</div>'
+                + (opts.note ? '<div class="ac-note">' + opts.note + '</div>' : '')
+                + '</div>';
+        } else {
+            // V1：图标 + 标题 + 说明
+            panel = '<div class="ac-row">' + svgIcon(!!opts.danger)
+                + '<div class="ac-copy">'
+                + '<div class="ac-title">' + (opts.title || '确认') + '</div>'
+                + (opts.body ? '<div class="ac-body-text">' + opts.body + '</div>' : '')
+                + '</div></div>';
+        }
+
+        var html = '<div id="appConfirmOverlay" class="ac-overlay">'
+            + '<div class="ac-panel' + (opts.danger && list.length ? ' is-wide' : '') + '" role="dialog" aria-modal="true">'
+            + panel
+            + '<div class="ac-acts">' + buttons.map(function (b) { return buttonHtml(b, b === defaultBtn); }).join('') + '</div>'
+            + '</div></div>';
+
+        // 同一时间只留一个
+        var old = document.getElementById('appConfirmOverlay');
+        if (old) old.remove();
+
+        var holder = document.createElement('div');
+        holder.innerHTML = html;
+        var overlay = holder.firstElementChild;
+        document.body.appendChild(overlay);
+        if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+
+        return new Promise(function (resolve) {
+            var done = false;
+            function finish(id) {
+                if (done) return;
+                done = true;
+                document.removeEventListener('keydown', onKey, true);
+                overlay.remove();
+                resolve(id);
+            }
+            function onKey(event) {
+                if (event.key === 'Escape') {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    finish('cancel');
+                } else if (event.key === 'Enter' && defaultBtn) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    finish(defaultBtn.id);
+                }
+            }
+            overlay.querySelectorAll('.ac-btn').forEach(function (btn) {
+                btn.addEventListener('click', function (event) {
+                    event.stopPropagation();
+                    finish(btn.dataset.acId);
+                });
+            });
+            // 点遮罩 = 取消（点面板本身不算）
+            overlay.addEventListener('mousedown', function (event) {
+                if (event.target === overlay) finish('cancel');
+            });
+            document.addEventListener('keydown', onKey, true);
+        });
+    };
+})();

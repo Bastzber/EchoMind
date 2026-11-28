@@ -572,19 +572,48 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('clearTempClipsBtn').addEventListener('click', async (e) => {
         e.stopPropagation();
                 
-        // 显示确认对话框
-        const confirmed = confirm(
-            '⚠️ 警告：清理临时裁切文件\n\n' +
-            '请确保当前临时文件已经不再需要，否则会导致：\n' +
-            '• 工程无法检索到相关裁切音频\n' +
-            '• DAW 中已导入的音频链接失效\n' +
-            '• 之前的工作可能丢失\n\n' +
-            '确定要清理所有临时裁切文件吗？'
-        );
-                
-        if (!confirmed) {
+        // 先问后端有多少个、占多大，别盲删（以前只有一句「确定要清理吗」）
+        let clipStats = { count: 0, bytes: 0, temp_dir: '' };
+        try {
+            const stats = await rendererApi.get('/api/v1/temp-clips/stats');
+            if (stats) clipStats = stats;
+        } catch (_e) {
+            try {
+                const fallback = await window.electronAPI?.backendAPI?.getTempDir?.();
+                if (fallback && fallback.temp_dir) clipStats.temp_dir = String(fallback.temp_dir);
+            } catch (_e2) { /* 读不到就按无数据处理 */ }
+        }
+        const clipCount = Number(clipStats?.count || 0);
+        const clipBytes = Number(clipStats?.bytes || 0);
+        const clipDir = String(clipStats?.temp_dir || '');
+
+        if (!clipCount) {
+            showNotification('临时区是空的，没有要清理的文件', 'info');
             return;
         }
+
+        const dirTail = clipDir ? clipDir.split(/[\\/]/).filter(Boolean).pop() || clipDir : '软件临时区';
+        const pick = await appConfirm({
+            title: '清理裁剪临时文件？',
+            icon: 'trash-2',
+            danger: true,
+            body: '共有 <b>' + clipCount + '</b> 个文件，占用 <b>' + formatFileSize(clipBytes) + '</b>。'
+                + '都是裁剪 / 转码时产生的中间片段，不是你的原文件，也不是已经拷进剪辑工程的片段。',
+            warn: '清理之后如果还要用那几段，得重新裁一次（原音效不受影响）。',
+            help: '这些片段放在：' + (clipDir || '软件临时区') + '&#10;&#10;'
+                + '如果这个目录就是你的剪辑工程文件夹，清理会把里面的片段一起删掉 —— 不放心就先点「打开目录」看一眼。&#10;&#10;'
+                + '想换个存放位置？工具条上「输出」那个按钮可以选，裁完直接进剪辑工程，不用复制。',
+            buttons: [
+                { id: 'open', label: '打开目录' },
+                { id: 'clear', label: '清理 ' + clipCount + ' 个', kind: 'danger' },
+            ],
+        });
+        if (pick === 'open') {
+            try { await window.electronAPI?.fileImport?.revealInExplorer?.(clipDir); }
+            catch (_e) { showNotification('打开目录失败', 'error'); }
+            return;
+        }
+        if (pick !== 'clear') return;
                 
         try {
             showNotification('正在清理临时文件...', 'info');
@@ -602,8 +631,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     
             if (result && result.success) {
                 showNotification(`已清理 ${result.deleted_count || 0} 个临时文件，释放 ${formatFileSize(result.freed_space || 0)}`, 'success');
-                // 清理完成后更新磁盘空间显示
+                // 清理完成后更新磁盘空间显示 + 工具条上的「输出」统计
                 updateDiskSpaceDisplay();
+                window.refreshTrimOutput?.();
             } else {
                 showNotification('清理失败: ' + (result.error || '未知错误'), 'error');
             }

@@ -5984,6 +5984,50 @@ async def get_disk_space():
         raise HTTPException(status_code=500, detail=f"获取磁盘空间失败: {str(e)}")
 
 
+def _is_clip_temp_file(name: str) -> bool:
+    """裁切临时文件只认我们自己生成的 clip_<时间戳>_<随机>.wav。
+    用户如果把临时目录指到剪辑工程里，那里面还有他自己的素材，绝对不能一起删。"""
+    lower = name.lower()
+    if not lower.startswith("clip_"):
+        return False
+    return lower.endswith(".wav") or lower.endswith(".mp3")
+
+
+def _iter_clip_temp_files(temp_dir):
+    if not os.path.isdir(temp_dir):
+        return
+    for dirpath, _dirnames, filenames in os.walk(temp_dir):
+        for name in filenames:
+            if not _is_clip_temp_file(name):
+                continue
+            full = os.path.join(dirpath, name)
+            try:
+                yield full, os.path.getsize(full)
+            except OSError:
+                continue
+
+
+@app.get("/api/v1/temp-clips/stats")
+async def temp_clips_stats():
+    """临时裁切文件有多少、占多大 —— 清理前先告诉用户，别盲删。"""
+    try:
+        temp_dir = config.get_temp_clip_dir()
+        count = 0
+        total_bytes = 0
+        for _full, size in _iter_clip_temp_files(temp_dir):
+            count += 1
+            total_bytes += size
+        return {
+            "success": True,
+            "temp_dir": temp_dir,
+            "count": count,
+            "bytes": total_bytes,
+        }
+    except Exception as e:
+        logger.error(f"统计临时文件失败: {e}")
+        return {"success": False, "temp_dir": "", "count": 0, "bytes": 0, "detail": str(e)}
+
+
 @app.post("/api/v1/temp-clips/clear")
 async def clear_temp_clips():
     """
@@ -6003,26 +6047,15 @@ async def clear_temp_clips():
         deleted_count = 0
         freed_space = 0
         
-        # 遍历并删除所有文件
-        for item in os.listdir(temp_dir):
-            item_path = os.path.join(temp_dir, item)
+        # 只删我们自己生成的 clip_*.wav。
+        # 临时目录可能被用户指到剪辑工程里，那儿的其它文件一概不碰。
+        for full, file_size in list(_iter_clip_temp_files(temp_dir)):
             try:
-                if os.path.isfile(item_path):
-                    file_size = os.path.getsize(item_path)
-                    os.remove(item_path)
-                    deleted_count += 1
-                    freed_space += file_size
-                elif os.path.isdir(item_path):
-                    # 递归删除子目录
-                    import shutil
-                    dir_size = sum(os.path.getsize(os.path.join(dirpath, filename)) 
-                                  for dirpath, dirnames, filenames in os.walk(item_path) 
-                                  for filename in filenames)
-                    shutil.rmtree(item_path)
-                    deleted_count += 1
-                    freed_space += dir_size
+                os.remove(full)
+                deleted_count += 1
+                freed_space += file_size
             except Exception as e:
-                logger.warning(f"删除文件失败 {item_path}: {e}")
+                logger.warning(f"删除文件失败 {full}: {e}")
         
         logger.info(f"清理临时文件完成: 删除 {deleted_count} 项, 释放 {freed_space} 字节")
         

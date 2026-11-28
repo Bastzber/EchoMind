@@ -35,6 +35,8 @@
         ::-webkit-scrollbar-track { background: transparent; }
         ::-webkit-scrollbar-thumb { background: #404040; border-radius: 4px; }
         ::-webkit-scrollbar-thumb:hover { background: #525252; }
+        /* 右下角那个白块是滚动条交角，默认是白的，在深色里像颗掉出来的白点 */
+        ::-webkit-scrollbar-corner { background: transparent; }
         html:not(.dark) ::-webkit-scrollbar-thumb { background: #d4d4d4; }
         html:not(.dark) ::-webkit-scrollbar-thumb:hover { background: #a3a3a3; }
         
@@ -109,6 +111,11 @@
         .sidebar-item.active { background-color: rgba(128, 128, 128, 0.2); border-left: 3px solid var(--text-primary); }
         .sidebar-item.folder-multi-selected { background-color: rgba(139, 92, 246, 0.22); box-shadow: inset 0 0 0 1px rgba(139, 92, 246, 0.55); }
         
+        /* 列表只纵向滚：内容比容器宽 1px 时会冒出一条横向滚动条，
+          鼠标蹭过去它就在那儿反复重绘（看起来像一条一直在闪的横线）。
+           音效行本来也不需要横向滚动，直接掐掉。 */
+        #soundList { overflow-x: hidden; }
+        #soundList .sound-row, #soundList .sound-card { box-sizing: border-box; max-width: 100%; }
         .sound-row { transition: background-color 0.15s ease, box-shadow 0.15s ease; }
         .sound-row:hover { background-color: rgba(128, 128, 128, 0.05); }
         /* 选中态：左侧 3px 强调色竖条 + 微蓝背景（inset 阴影，不挤布局） */

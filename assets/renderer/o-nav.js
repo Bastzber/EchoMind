@@ -79,67 +79,6 @@
         });
     }
 
-    // 「清空最近使用」：最近使用读的就是历史播放记录，所以清掉它。
-    // 走跟历史面板同一个流程（确认卡 + 30 秒撤销），清完回到整库列表。
-    function bindClearRecent() {
-        const btn = document.getElementById('clearRecentBtn');
-        if (!btn || btn.dataset.bound === '1') return;
-        btn.dataset.bound = '1';
-        btn.addEventListener('click', async (event) => {
-            event.stopPropagation();
-            const list = (typeof readHistory === 'function') ? readHistory('play') : [];
-            if (!list.length) {
-                showNotification('最近使用是空的', 'info');
-                return;
-            }
-            const pick = await appConfirm({
-                title: '清空最近使用（' + list.length + ' 条）？',
-                icon: 'eraser',
-                danger: true,
-                body: '只清这个列表里的记录，不动音效库、标签和收藏；之后再播放会重新记。',
-                note: '清空后 30 秒内还能撤销。',
-                buttons: [{ id: 'clear', label: '清空 ' + list.length + ' 条', kind: 'danger' }],
-            });
-            if (pick === 'cancel') return;
-            const snapshot = list.slice();
-            writeHistory('play', []);
-            window.__recentMode = false;
-            window.__recentSounds = null;
-            btn.classList.add('hidden');
-            btn.classList.remove('flex');
-            if (typeof loadFilesFromDatabase === 'function') {
-                await loadFilesFromDatabase({ reset: true });
-            }
-            // 复用历史面板的撤销条（放左栏那个块里；那块藏着也无所谓，先给全局撤销入口）
-            showRecentUndo(snapshot.length, snapshot);
-        });
-    }
-
-    function showRecentUndo(count, snapshot) {
-        document.getElementById('recentUndoBar')?.remove();
-        const bar = document.createElement('div');
-        bar.id = 'recentUndoBar';
-        bar.className = 'fixed left-1/2 -translate-x-1/2 bottom-6 z-[600] flex items-center gap-3 px-3 py-2 rounded-lg text-[12px]';
-        bar.style.cssText = 'background:rgba(20,22,28,.97);border:1px solid rgba(74,222,128,.35);color:#4ade80;box-shadow:0 18px 48px rgba(0,0,0,.55)';
-        const text = document.createElement('span');
-        text.textContent = '已清空最近使用 ' + count + ' 条';
-        bar.appendChild(text);
-        const undo = document.createElement('button');
-        undo.type = 'button';
-        undo.className = 'px-2 py-0.5 rounded';
-        undo.style.border = '1px solid rgba(74,222,128,.45)';
-        undo.textContent = '撤销';
-        undo.addEventListener('click', function () {
-            writeHistory('play', snapshot);
-            bar.remove();
-            showNotification('已恢复 ' + snapshot.length + ' 条最近使用', 'success');
-            if (typeof showRecentUsed === 'function') showRecentUsed();
-        });
-        bar.appendChild(undo);
-        document.body.appendChild(bar);
-        setTimeout(function () { bar.remove(); }, 30000);
-    }
-
     // 「最近使用」：把主列表换成使用历史里的那些音效（按时间倒序）
     async function showRecentUsed() {
         // 主列表显示「历史播放记录」；左侧抽屉里显示的是「历史使用记录」
@@ -169,9 +108,8 @@
             // 标记「当前主列表是最近使用」，好让工具条出现「清空最近使用」
             window.__recentSounds = sounds;
             window.__recentMode = true;
+            window.__recentEmpty = false;
             renderSoundList('', sounds);
-            const clearBtn = document.getElementById('clearRecentBtn');
-            if (clearBtn) { clearBtn.classList.remove('hidden'); clearBtn.classList.add('flex'); }
             const header = document.querySelector('#soundList')?.previousElementSibling;
             showNotification('最近播放 ' + sounds.length + ' 条', 'info');
         } else if (typeof showAllSounds === 'function') {
@@ -223,6 +161,93 @@
         if (action === 'tagpanel') { showDrawer('tag'); return; }
     }
 
+    // 最近使用：右键导航项 → 「清空最近使用（N 条）」（Q1~Q7 定下来的形态）
+    function closeRecentMenu() {
+        document.getElementById("recentNavMenu")?.remove();
+    }
+    function openRecentMenu(event) {
+        closeRecentMenu();
+        const count = (typeof readHistory === "function") ? readHistory("play").length : 0;
+        const menu = document.createElement("div");
+        menu.id = "recentNavMenu";
+        menu.className = "fixed rounded-lg border shadow-xl py-1 w-56";
+        menu.style.cssText = "z-index:600;background:var(--bg-secondary);border-color:var(--border-color)";
+        const item = document.createElement("button");
+        item.type = "button";
+        item.className = "w-full flex items-center gap-2 px-3 py-2 text-left text-xs";
+        item.style.color = count ? "#f87171" : "var(--text-secondary)";
+        if (!count) { item.disabled = true; item.style.opacity = "0.5"; item.style.cursor = "default"; }
+        item.innerHTML = '<i data-lucide="eraser" class="w-3.5 h-3.5 opacity-70"></i>'
+            + '<span class="flex-1">清空最近使用</span>'
+            + '<span class="opacity-50 text-[10.5px]">' + count + ' 条</span>';
+        item.addEventListener("click", function (ev) {
+            ev.stopPropagation();
+            closeRecentMenu();
+            if (count) clearRecentUsed();
+        });
+        menu.appendChild(item);
+        document.body.appendChild(menu);
+        if (typeof lucide !== "undefined" && lucide.createIcons) lucide.createIcons();
+        const rect = menu.getBoundingClientRect();
+        const left = Math.min(event.clientX, window.innerWidth - rect.width - 8);
+        const top = Math.min(event.clientY, window.innerHeight - rect.height - 8);
+        menu.style.left = Math.max(8, left) + "px";
+        menu.style.top = Math.max(8, top) + "px";
+        setTimeout(function () {
+            const off = function (e) { if (!menu.contains(e.target)) { closeRecentMenu(); document.removeEventListener("click", off); } };
+            document.addEventListener("click", off);
+        }, 50);
+    }
+
+    async function clearRecentUsed() {
+        const list = (typeof readHistory === "function") ? readHistory("play") : [];
+        if (!list.length) { showNotification("最近使用是空的", "info"); return; }
+        const pick = await appConfirm({
+            title: "清空最近使用（" + list.length + " 条）？",
+            icon: "eraser",
+            danger: true,
+            body: "只清这个列表里的记录，不动音效库、标签和收藏；之后再播放会重新记。",
+            note: "清空后 30 秒内还能撤销。",
+            buttons: [{ id: "clear", label: "清空 " + list.length + " 条", kind: "danger" }],
+        });
+        if (pick === "cancel") return;
+        const snapshot = list.slice();
+        writeHistory("play", []);
+        // 按 Q8：留在最近使用视图，只显示空态
+        // 注意：必须把同一个数组引用交给 renderSoundList，否则它判定成「换数据源」会退出该模式
+        const emptyList = [];
+        window.__recentSounds = emptyList;
+        window.__recentMode = true;
+        window.__recentEmpty = true;
+        renderSoundList("", emptyList);
+        showRecentUndo(snapshot.length, snapshot);
+    }
+
+    function showRecentUndo(count, snapshot) {
+        document.getElementById("recentUndoBar")?.remove();
+        const bar = document.createElement("div");
+        bar.id = "recentUndoBar";
+        bar.className = "fixed left-1/2 -translate-x-1/2 bottom-6 z-[600] flex items-center gap-3 px-3 py-2 rounded-lg text-[12px]";
+        bar.style.cssText = "background:rgba(20,22,28,.97);border:1px solid rgba(74,222,128,.35);color:#4ade80;box-shadow:0 18px 48px rgba(0,0,0,.55)";
+        const text = document.createElement("span");
+        text.textContent = "已清空最近使用 " + count + " 条";
+        bar.appendChild(text);
+        const undo = document.createElement("button");
+        undo.type = "button";
+        undo.className = "px-2 py-0.5 rounded";
+        undo.style.border = "1px solid rgba(74,222,128,.45)";
+        undo.textContent = "撤销";
+        undo.addEventListener("click", function () {
+            writeHistory("play", snapshot);
+            bar.remove();
+            showNotification("已恢复 " + snapshot.length + " 条最近使用", "success");
+            showRecentUsed();
+        });
+        bar.appendChild(undo);
+        document.body.appendChild(bar);
+        setTimeout(function () { bar.remove(); }, 30000);
+    }
+
     function build() {
         if (document.getElementById('oNav')) return;
         const aside = document.getElementById('leftAside');
@@ -247,6 +272,15 @@
                     row.classList.add('is-on');
                     activate(item);
                 });
+                // 右键「最近使用」→ 清空入口（工具条那个按钮已删，这里只有一个入口）
+                if (item.action === 'recent') {
+                    row.addEventListener('contextmenu', (event) => {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        openRecentMenu(event);
+                    });
+                    row.title = '左键查看最近使用；右键可以清空这个列表';
+                }
                 nav.appendChild(row);
             });
         });
@@ -275,7 +309,6 @@
 
     function boot() {
         build();
-        bindClearRecent();
     }
 
     if (document.readyState === 'loading') {

@@ -296,11 +296,10 @@ function renderSoundList(filter = '', sounds = soundData) {
     if (typeof window !== 'undefined' && sounds !== window.__unclassifiedSounds) {
         window.__unclassifiedMode = false;
     }
-    // 「最近使用」同理：换数据源就藏掉「清空最近使用」
+    // 「最近使用」同理：换数据源就退出该模式（入口在导航项的右键菜单里，不再有工具条按钮）
     if (typeof window !== 'undefined' && sounds !== window.__recentSounds) {
         window.__recentMode = false;
-        const clearBtn = document.getElementById('clearRecentBtn');
-        if (clearBtn) { clearBtn.classList.add('hidden'); clearBtn.classList.remove('flex'); }
+        window.__recentEmpty = false;
     }
     lastRenderArgs = { filter, sounds };
     const container = document.getElementById('soundList');
@@ -318,7 +317,10 @@ function renderSoundList(filter = '', sounds = soundData) {
     if (filteredSounds.length === 0) {
         const emptyDiv = document.createElement('div');
         emptyDiv.className = 'flex items-center justify-center h-full';
-        if (soundData.length === 0) {
+        if (window.__recentMode && window.__recentEmpty) {
+            // 最近使用刚被清空：停在这个视图里给一句明确的空态
+            emptyDiv.innerHTML = '<span class="text-sm opacity-40" style="color: var(--text-secondary);">还没有播放记录：播放过的音效会出现在这里</span>';
+        } else if (soundData.length === 0) {
             // 没有导入任何文件
             emptyDiv.innerHTML = `<span class="text-sm opacity-40 i18n-empty-import" style="color: var(--text-secondary);" data-i18n="empty.import.audio">请导入音频文件</span>`;
         } else {

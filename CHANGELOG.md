@@ -20,6 +20,8 @@
 - 空格播放目标对准「勾选的那批」：勾选里没有当前这条时，空格播选中的第一条，不再去播一条没选中的 / Space now plays the first of the checked items when the current sound is not part of the selection
 - **点一下列表就闪一下**：`loadAndPlaySound` 播完、`ended`、`stopPlayback` 三处都在整表重绘（200 行 + 全部迷你波形），点一次闪一次。改成只调 `updatePlayButtonState()` 逐行更新播放态，DOM 不再被推倒重建 / The list used to fully re-render (200 rows plus every mini waveform) on every play, end and stop, which made each click flash; those three paths now only update the affected rows
 - 顺带修：`updateSelectionState()` 还在给「正在播」那行加/删 `.selected`，跟新的勾选状态互相打脸（会出现没勾选却带蓝条的幽灵行）。现在它只重画迷你波形，播放态归 `.playing` 管 / `updateSelectionState()` no longer toggles the selection class, which used to paint a blue bar on rows that were not actually selected
+- **「清空最近使用」入口改到导航项右键**（按 grill 定下的 7 条）：删掉工具条那个按钮；在顶部导航的「最近使用」上右键弹出一项菜单「清空最近使用（N 条）」（0 条时灰掉并写「0 条」）；点它仍走确认卡 + 30 秒底部撤销；清完**留在最近使用视图**显示空态「还没有播放记录：播放过的音效会出现在这里」 / The clear action moved to a right-click menu on the Recent nav item; clearing now stays in that view and shows an empty state
+  - 踩到的坑：渲染空列表时必须把**同一个数组引用**交给 `renderSoundList`，否则它判定成「换数据源」会把这个模式重置掉（当时表现是清完跳回整库、显示「未检索到结果」）
 - **「最近使用」终于有清空入口了**：它读的就是「历史播放记录」，而清空入口原来只在左栏历史面板的右键菜单里 —— 那个面板默认是收起的抽屉，等于没有。现在进入「最近使用」后工具条会出现「清空最近使用」按钮，点它走确认卡（带条数）+ 30 秒撤销，清完自动回到整库列表 / The recent-used view now has its own “clear” button (confirm + 30s undo)
 - 顺手修：清「使用记录」时撤销条找不到面板块（块名是 `usage`，代码按 `use` 找）
 - **两套音色库合并成一套**：原来既有常用条里的「音色库」独立弹窗（`voice-library.js`），又有「声音克隆」面板里的音色列表，两套管同一批数据。现在只留声音克隆面板这一套：

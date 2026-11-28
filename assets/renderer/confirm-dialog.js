@@ -68,6 +68,15 @@
             ? '<span class="help-dot ac-help" data-help="' + opts.help + '">?</span>'
             : '';
 
+        // 影响条：这些确认最缺的就是「到底动了什么、能不能反悔」
+        var impact = Array.isArray(opts.impact) ? opts.impact.filter(Boolean) : [];
+        var impactHtml = impact.length
+            ? '<div class="ac-impact">' + impact.map(function (row) {
+                return '<div><b>' + (row.label || '') + '：</b>'
+                    + '<span' + (row.danger ? ' class="ac-impact-bad"' : '') + '>' + (row.value || '') + '</span></div>';
+            }).join('') + '</div>'
+            : '';
+
         var panel;
         if (list.length) {
             // 宽卡片：头部（危险=红 / 普通=中性）+ 清单 [+ 提示条] [+ 脚注]
@@ -88,6 +97,7 @@
                 + (extraCount > 0 ? '<div class="ac-li ac-more">…另有 ' + extraCount + ' 条</div>' : '')
                 + '</div>'
                 + (opts.path ? '<div class="ac-path">' + opts.path + '</div>' : '')
+                + impactHtml
                 + (Array.isArray(opts.steps) && opts.steps.length
                     ? '<div class="ac-steps">' + opts.steps.map(function (step, index) {
                         return '<div class="ac-step"><span class="ac-step-n">' + (index + 1) + '</span><span>' + step + '</span></div>';
@@ -104,6 +114,7 @@
                 + (opts.body ? '<div class="ac-body-text">' + opts.body + '</div>' : '')
                 + '</div></div>'
                 + (opts.path ? '<div class="ac-path">' + opts.path + '</div>' : '')
+                + impactHtml
                 + (Array.isArray(opts.steps) && opts.steps.length
                     ? '<div class="ac-steps">' + opts.steps.map(function (step, index) {
                         return '<div class="ac-step"><span class="ac-step-n">' + (index + 1) + '</span><span>' + step + '</span></div>';
@@ -180,6 +191,18 @@
      *       kind: 'danger',          // 主按钮红色
      *   });
      * ------------------------------------------------------------------ */
+    /* 危险操作走两道：第一道说清影响，第二道再问一次「真的？」。
+     * 只给「做一次要花时间」的东西用（音色、皮肤）。 */
+    window.appConfirmTwice = async function appConfirmTwice(first, second) {
+        var pick = await window.appConfirm(first);
+        if (pick === 'cancel') return 'cancel';
+        var again = await window.appConfirm(Object.assign({ tone: 'danger' }, second, {
+            buttons: [{ id: 'cancel', label: second.cancelLabel || '保留' },
+                      { id: 'ok', label: second.okLabel || '真的删除', kind: 'danger' }],
+        }));
+        return again === 'ok' ? 'ok' : 'cancel';
+    };
+
     window.appPrompt = function appPrompt(options) {
         var opts = options || {};
         var label = opts.label ? '<div class="ac-field-label">' + opts.label + '</div>' : '';

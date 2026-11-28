@@ -560,61 +560,6 @@ function initProjectManagement() {
         }
     });
 
-    // 新建工程按钮
-    document.getElementById('newProjectBtn')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showNewProjectModal();
-        fileDropdown.classList.add('hidden');
-        fileDropdown.classList.remove('visible');
-    });
-
-    // 打开工程按钮
-    document.getElementById('openProjectBtn')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showOpenProjectModal();
-        fileDropdown.classList.add('hidden');
-        fileDropdown.classList.remove('visible');
-    });
-
-    // 最近工程按钮
-    document.getElementById('recentProjectsBtn')?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        showOpenProjectModal(true); // 显示最近工程
-        fileDropdown.classList.add('hidden');
-        fileDropdown.classList.remove('visible');
-    });
-
-    // 新建工程弹窗事件
-    document.getElementById('closeNewProjectModal').addEventListener('click', hideNewProjectModal);
-    document.getElementById('cancelNewProjectBtn').addEventListener('click', hideNewProjectModal);
-    document.getElementById('confirmNewProjectBtn').addEventListener('click', createNewProject);
-    document.getElementById('selectProjectTempDirBtn').addEventListener('click', selectProjectTempDir);
-
-    // 打开工程弹窗事件
-    document.getElementById('closeOpenProjectModal').addEventListener('click', hideOpenProjectModal);
-    document.getElementById('cancelOpenProjectBtn').addEventListener('click', hideOpenProjectModal);
-
-}
-
-// 显示新建工程弹窗
-function showNewProjectModal() {
-    const modal = document.getElementById('newProjectModal');
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-
-    // 清空表单
-    document.getElementById('newProjectName').value = '';
-    document.getElementById('newProjectDesc').value = '';
-    document.getElementById('newProjectTempDir').value = '';
-
-    lucide.createIcons();
-}
-
-// 隐藏新建工程弹窗
-function hideNewProjectModal() {
-    const modal = document.getElementById('newProjectModal');
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
 }
 
 // ==================== 通用输入弹窗 ====================

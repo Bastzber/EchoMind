@@ -20,6 +20,12 @@
 - 空格播放目标对准「勾选的那批」：勾选里没有当前这条时，空格播选中的第一条，不再去播一条没选中的 / Space now plays the first of the checked items when the current sound is not part of the selection
 - **点一下列表就闪一下**：`loadAndPlaySound` 播完、`ended`、`stopPlayback` 三处都在整表重绘（200 行 + 全部迷你波形），点一次闪一次。改成只调 `updatePlayButtonState()` 逐行更新播放态，DOM 不再被推倒重建 / The list used to fully re-render (200 rows plus every mini waveform) on every play, end and stop, which made each click flash; those three paths now only update the affected rows
 - 顺带修：`updateSelectionState()` 还在给「正在播」那行加/删 `.selected`，跟新的勾选状态互相打脸（会出现没勾选却带蓝条的幽灵行）。现在它只重画迷你波形，播放态归 `.playing` 管 / `updateSelectionState()` no longer toggles the selection class, which used to paint a blue bar on rows that were not actually selected
+- **剩下的一批「一句话确认」全部换成 V2 影响卡 + 危险项二次确认**（清单 #28/#29/#30/#32/#34/#35/#36）：
+  - `appConfirm` 新增 `impact`（会被成三行：**会影响 / 磁盘文件 / 能恢复吗**，危险那行标红）
+  - 删除生成文件 / 移动文件夹 / 删除文件夹 / 安装更新 / 重启提示 → 影响卡
+  - 删除音色、删除皮肤 → 影响卡 + `appConfirmTwice` 二次确认（「再确认一次：删除「X」？」）
+  - 至此全工程 `confirm(` 归零（只剩注释）
+- **工程管理整套 UI 删掉**（清单 #24 连根拔）：新建工程弹窗、打开工程弹窗、删除工程确认、`showNewProjectModal` / `hideNewProjectModal` / `showOpenProjectModal` / `hideOpenProjectModal` / `loadProjectList` / `deleteProject` / `createNewProject` / `selectProjectTempDir` 全部移除；文件菜单只留「导入音频文件 / 导入文件夹」；`switchProject` / `loadCurrentProject` 保留（启动仍要读默认工程） / The entire project-management UI is gone; only the default project remains
 - 「输出」选择器（顶栏那个文件夹按钮）：去掉悬停长描述（只留完整路径的 title），菜单里加 **「记住这个选择」勾选**（默认勾上；不勾则下次启动回到默认临时区，免得上一台剪辑工程的目录一直跟着走） / The output picker lost its long tooltip and gained a “remember this choice” checkbox in its menu
 - **历史记录清空**（清单 #23，用户选的 V2+V1+V3）：以前在列表里**右键任意一行**就直接弹「清空整个列表」，太容易误触。现在右键先出菜单（删除这一条 / 复制文件路径 / 在文件夹里显示 / 清空全部…N 条），清空走自绘确认卡（带条数、说清只清列表不动库），清完 30 秒内列表里出现绿色「已清空 N 条 · 撤销」条 / Right-clicking a history row now opens a menu; clearing asks for confirmation and can be undone for 30 seconds
 - **「输出（裁剪文件存哪）」选择器从列表工具条挪到顶栏**，挨在「声音克隆」右边；窄窗口只留图标 / The clip-output picker moved to the top bar next to the voice-clone button

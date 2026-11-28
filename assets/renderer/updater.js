@@ -134,7 +134,19 @@ async function installLocalUpdate() {
         '标签、界面布局、皮肤等用户数据不会受影响。',
         '继续安装？'
     ].filter(Boolean);
-    if (!confirm(lines.join('\n'))) return;
+    const pickUpdate = await appConfirm({
+        title: '安装更新包 v' + (info.version || '未知') + '？',
+        icon: 'package-check',
+        body: '需要替换 ' + info.replaceCount + ' 个文件（约 ' + formatBytesText(info.replaceBytes) + '）'
+            + (info.removeCount ? '，清理 ' + info.removeCount + ' 个旧文件' : '') + '。',
+        impact: [
+            { label: '会影响', value: '程序文件会被替换，音效库和设置不动' },
+            { label: '用户数据', value: '标签、界面布局、皮肤都保留' },
+            { label: '能恢复吗', value: '装完想退回去要重新装旧版', danger: true },
+        ],
+        buttons: [{ id: 'install', label: '继续安装', kind: 'primary', default: true }],
+    });
+    if (pickUpdate === 'cancel') return;
 
     showNotification('正在应用更新，请不要关闭软件…', 'info');
     const result = await api.apply(picked.zipPath);
@@ -147,9 +159,17 @@ async function installLocalUpdate() {
         + (result.needsRestart ? '，' + (result.pendingCount || 0) + ' 个文件需要退出后替换' : '');
     // 还有文件要等退出才换的话，别用绿色的「成功」——用户会以为已经生效
     showNotification(summary, result.needsRestart ? 'info' : 'success');
-    if (confirm(summary + '\n\n需要重启才能生效，现在重启吗？\n（重启时会自动完成剩余文件的替换）')) {
-        await api.restart();
-    }
+    const pickRestart = await appConfirm({
+        title: '现在重启让它生效？',
+        icon: 'refresh-cw',
+        body: summary,
+        note: '重启时会自动完成剩余文件的替换；不现在重启也行，下次退出软件时同样会替换。',
+        buttons: [
+            { id: 'later', label: '稍后' },
+            { id: 'restart', label: '立即重启', kind: 'primary', default: true },
+        ],
+    });
+    if (pickRestart === 'restart') await api.restart();
 }
 
 async function checkForUpdatesFromMenu() {

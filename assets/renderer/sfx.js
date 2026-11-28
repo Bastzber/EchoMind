@@ -719,7 +719,19 @@
     }
 
     async function deleteEntry(entry, index) {
-        if (!confirm('删除这个生成文件？' + String.fromCharCode(10) + entry.name)) return;
+        const pickFile = await appConfirm({
+            title: '删除这个生成文件？',
+            icon: 'trash-2',
+            danger: true,
+            body: entry.name,
+            impact: [
+                { label: '会影响', value: '这条生成记录和它的试听都没了' },
+                { label: '磁盘文件', value: '会从磁盘删掉（生成的文件不是原始素材）', danger: true },
+                { label: '能恢复吗', value: '要重新生成一次', danger: true },
+            ],
+            buttons: [{ id: 'del', label: '删除', kind: 'danger' }],
+        });
+        if (pickFile === 'cancel') return;
         try {
             const resp = await apiFetch('/api/v1/sfx/generated/delete', {
                 method: 'POST',

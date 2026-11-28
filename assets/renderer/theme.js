@@ -146,7 +146,22 @@ async function showSkinModal() {
             delBtn.style.borderColor = 'var(--border-color)';
             delBtn.textContent = '删除';
             delBtn.addEventListener('click', async () => {
-                if (!confirm('删除皮肤「' + skin.name + '」？')) return;
+                const pickSkin = await appConfirmTwice({
+                    title: '删除皮肤「' + skin.name + '」？',
+                    icon: 'palette',
+                    danger: true,
+                    body: '只删这套配色，不影响你的音效库和其他设置。',
+                    impact: [
+                        { label: '会影响', value: '正在用这套皮肤的话，会回到默认配色' },
+                        { label: '磁盘文件', value: '不动' },
+                        { label: '能恢复吗', value: '要重新导入这套皮肤', danger: true },
+                    ],
+                    buttons: [{ id: 'del', label: '删除', kind: 'danger' }],
+                }, {
+                    title: '再确认一次：删除皮肤「' + skin.name + '」？',
+                    body: '删掉之后要重新导入才能用回来。',
+                });
+                if (pickSkin === 'cancel') return;
                 try {
                     await rendererApi.delete('/api/v1/skins/' + encodeURIComponent(skin.id));
                     overlay.remove();

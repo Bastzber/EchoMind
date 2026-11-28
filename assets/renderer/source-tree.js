@@ -72,7 +72,18 @@ function createUserFolderItem(folder) {
         e.preventDefault();
         e.stopPropagation();
         const leaf = srcPath.split('\\').filter(Boolean).pop() || srcPath;
-        if (!confirm(`把「${leaf}」及其子目录移动到「${folder.name}」？`)) return;
+        const pickMove = await appConfirm({
+            title: '把「' + leaf + '」移到「' + folder.name + '」？',
+            icon: 'folder-input',
+            body: '连同子目录一起移动，只是换个分类位置。',
+            impact: [
+                { label: '会影响', value: '这几个文件夹会归到「' + folder.name + '」下面' },
+                { label: '磁盘文件', value: '原地不动（只改库里的归类）' },
+                { label: '能恢复吗', value: '可以再拖回来' },
+            ],
+            buttons: [{ id: 'move', label: '移动', kind: 'primary', default: true }],
+        });
+        if (pickMove === 'cancel') return;
         await updateFolderMapping(srcPath, folder.id);
     });
 
@@ -268,7 +279,24 @@ function showFolderContextMenu(event, folder, type, extra = {}) {
             { label: '批量重命名此文件夹…', icon: 'files', action: () => renameSoundsInUserFolder(folder, extra.childFolders) },
             { label: i18n.t('folder.new.sibling'), icon: 'folder-plus', action: () => showInputModal(i18n.t('folder.new.title'), i18n.t('folder.new.placeholder'), (name) => { if (name) createUserFolder(name); }) },
             { label: i18n.t('folder.rename'), icon: 'edit-3', action: () => showInputModal(i18n.t('folder.rename.title'), i18n.t('folder.rename.placeholder'), (name) => { if (name) renameUserFolder(folder.id, name); }, folder.name) },
-            { label: i18n.t('delete'), icon: 'trash-2', action: () => { if (confirm(i18n.t('confirm.delete.folder', { name: folder.name }))) deleteUserFolder(folder.id); }, danger: true }
+            {
+                label: i18n.t('delete'), icon: 'trash-2', danger: true,
+                action: async () => {
+                    const okDel = await appConfirm({
+                        title: '删除文件夹「' + folder.name + '」？',
+                        icon: 'trash-2',
+                        danger: true,
+                        body: '只删这个分类文件夹，里面的音效不会被删。',
+                        impact: [
+                            { label: '会影响', value: '这个分类下的音效会回到未分类' },
+                            { label: '磁盘文件', value: '不动' },
+                            { label: '能恢复吗', value: '重新建一个同名文件夹不会自动归位', danger: true },
+                        ],
+                        buttons: [{ id: 'del', label: '删除', kind: 'danger' }],
+                    });
+                    if (okDel !== 'cancel') deleteUserFolder(folder.id);
+                },
+            }
         );
     } else if (type === 'imported' || type === 'imported-child' || type === 'imported-root') {
         // imported-child（子文件夹）以前没有分支，menuItems 是空数组，菜单弹出来看不见。

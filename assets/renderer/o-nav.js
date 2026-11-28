@@ -24,6 +24,7 @@
             title: '整理',
             items: [
                 { label: '标签管理', icon: 'tags', action: 'tagpanel' },
+                { label: '操作记录', icon: 'history', badge: 'usageCount', action: 'history' },
                 { label: '损坏文件', icon: 'alert-triangle', badge: 'brokenCount', action: 'btn:#brokenFilesBtn', danger: true },
             ],
         },
@@ -41,6 +42,10 @@
         if (kind === 'allCount') {
             const el = document.querySelector('#folderTree .tree-count, #folderTree span');
             return '';
+        }
+        if (kind === 'usageCount') {
+            const list = (typeof readHistory === 'function') ? readHistory('usage') : [];
+            return list.length ? String(list.length) : '';
         }
         if (kind === 'favCount') {
             const el = document.getElementById('favoritesCount');
@@ -131,6 +136,25 @@
             const toggle = document.getElementById('toolDrawerToggle');
             const bar = document.getElementById('quickBar');
             if (bar && bar.style.display === 'none' && toggle) toggle.click();
+            return;
+        }
+        if (action === 'history') {
+            // 操作记录：左栏那个面板平时是收起的，点这里拉开；再点一次收起
+            const panel = document.getElementById('historyPanels');
+            const on = panel && panel.classList.contains('o-drawer-on');
+            if (on) {
+                showDrawer(null);
+            } else {
+                showDrawer('history');
+                // 顺手把列表展开，不然还得再点一次标题
+                const listEl = panel && panel.querySelector('.history-block[data-kind="usage"] .history-list');
+                if (listEl) {
+                    listEl.classList.remove('hidden');
+                    const chevron = panel.querySelector('.history-block[data-kind="usage"] .history-chevron');
+                    if (chevron) chevron.style.transform = 'rotate(90deg)';
+                }
+                if (typeof renderHistoryPanels === 'function') renderHistoryPanels();
+            }
             return;
         }
         if (action === 'all') {

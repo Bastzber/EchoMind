@@ -119,9 +119,16 @@
                 showNotification('选中的都是单声道，去人声需要立体声音源', 'error');
                 return;
             }
-            if (!confirm('对 ' + stereoItems.length + ' 首立体声音乐做去人声？'
-                + (monoItems.length ? '（另外 ' + monoItems.length + ' 个单声道会跳过）' : '')
-                + '\n\n会生成一版伴奏 WAV，先放临时区，不会动原文件；试听后自己选保存位置。')) return;
+            const nameOf = (item) => String(item.filePath || item.path || '').split(/[\\/]/).pop() || '';
+            const pick = await appConfirm({
+                title: '去人声 · ' + stereoItems.length + ' 首',
+                icon: 'mic-off',
+                list: stereoItems.map(nameOf).concat(monoItems.map((entry) => ({ label: nameOf(entry.item) + '（单声道，跳过）', muted: true }))),
+                warn: monoItems.length ? '「' + nameOf(monoItems[0].item) + '」' + (monoItems.length > 1 ? ' 等 ' + monoItems.length + ' 个文件是单声道' : ' 是单声道') + '，做不了中置消除，会自动跳过。' : '',
+                help: '输出：伴奏 WAV（44.1 kHz / 16 bit）&#10;&#10;结果先放临时区，不动原文件。&#10;&#10;处理完可以逐条试听，自己选保存位置。',
+                buttons: [{ id: 'run', label: '开始处理 ' + stereoItems.length + ' 首', kind: 'primary', default: true }],
+            });
+            if (pick === 'cancel') return;
             showNotification('正在去人声，请稍候…', 'info');
             try {
                 const result = await rendererApi.post('/api/v1/audio/remove-vocals', {

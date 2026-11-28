@@ -54,26 +54,39 @@
         var MAX_ROWS = 60;
         var shown = list.slice(0, MAX_ROWS);
         var extraCount = list.length - shown.length;
+        // 条目可以是字符串，也可以是 { label, muted }（muted 用来标「会被跳过」这种）
+        var labelOf = function (item) {
+            if (item && typeof item === 'object') return String(item.label || '');
+            return String(item);
+        };
+        var mutedOf = function (item) {
+            return !!(item && typeof item === 'object' && item.muted);
+        };
 
         var helpDot = opts.help
             ? '<span class="help-dot ac-help" data-help="' + opts.help + '">?</span>'
             : '';
 
         var panel;
-        if (opts.danger && list.length) {
-            // V2：红色头部 + 清单
-            panel = '<div class="ac-head">'
-                + '<i data-lucide="alert-triangle" class="w-4 h-4"></i>'
+        if (list.length) {
+            // 宽卡片：头部（危险=红 / 普通=中性）+ 清单 [+ 提示条] [+ 脚注]
+            var headClass = opts.danger ? 'ac-head' : 'ac-head is-info';
+            var headIcon = opts.danger ? 'alert-triangle' : (opts.icon || 'info');
+            panel = '<div class="' + headClass + '">'
+                + '<i data-lucide="' + headIcon + '" class="w-4 h-4"></i>'
                 + '<span>' + (opts.title || '确认') + '</span>'
                 + helpDot + '</div>'
                 + '<div class="ac-body">'
                 + (opts.body ? '<div class="ac-lead">' + opts.body + '</div>' : '')
                 + '<div class="ac-list">'
-                + shown.map(function (name) {
-                    return '<div class="ac-li"><span class="ac-dot"></span><span class="ac-name">' + name + '</span></div>';
+                + shown.map(function (item) {
+                    var muted = mutedOf(item);
+                    return '<div class="ac-li' + (muted ? ' is-muted' : '') + '"><span class="ac-dot"></span>'
+                        + '<span class="ac-name">' + labelOf(item) + '</span></div>';
                 }).join('')
                 + (extraCount > 0 ? '<div class="ac-li ac-more">…另有 ' + extraCount + ' 条</div>' : '')
                 + '</div>'
+                + (opts.warn ? '<div class="ac-warn"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i><span>' + opts.warn + '</span></div>' : '')
                 + (opts.note ? '<div class="ac-note">' + opts.note + '</div>' : '')
                 + '</div>';
         } else {
@@ -86,7 +99,7 @@
         }
 
         var html = '<div id="appConfirmOverlay" class="ac-overlay">'
-            + '<div class="ac-panel' + (opts.danger && list.length ? ' is-wide' : '') + '" role="dialog" aria-modal="true">'
+            + '<div class="ac-panel' + (list.length ? ' is-wide' : '') + '" role="dialog" aria-modal="true">'
             + panel
             + '<div class="ac-acts">' + buttons.map(function (b) { return buttonHtml(b, b === defaultBtn); }).join('') + '</div>'
             + '</div></div>';

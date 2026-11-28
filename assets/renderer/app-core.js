@@ -162,7 +162,16 @@
             if (!targets) return;
             const music = targets.filter((item) => (item.filePath || item.path || '').toLowerCase().match(/\.(mp3|wav|flac|m4a|aac|ogg)$/));
             if (!music.length) { showNotification('选中的文件里没有可处理的音轨', 'warning'); return; }
-            if (!confirm('对 ' + music.length + ' 个文件做 AI 分轨？\n\n会分出 人声/鼓/贝斯/其他 四条轨。分轨结果先放临时区，不会动你的原始文件夹——试听后自己选要保存哪几条、存到哪。\n模型已内置，不需要联网下载；每首十几到几十秒。')) return;
+            const nameOf = (item) => String(item.filePath || item.path || '').split(/[\\/]/).pop() || '';
+            const pick = await appConfirm({
+                title: 'AI 分轨 · ' + music.length + ' 首',
+                icon: 'layers',
+                list: music.map(nameOf),
+                note: '每首会分出 人声 / 鼓 / 贝斯 / 其他 四条轨，结果先放临时区，不动原文件。',
+                help: '分轨结果先放临时区，不会动你的原始文件夹。&#10;&#10;试听后自己选要保存哪几条、存到哪。&#10;&#10;模型已内置，不需要联网下载；每首十几到几十秒。',
+                buttons: [{ id: 'run', label: '开始分轨 ' + music.length + ' 首', kind: 'primary', default: true }],
+            });
+            if (pick === 'cancel') return;
             showNotification('正在分轨，请稍候（首次加载模型会慢一点）…', 'info');
             try {
                 const result = await rendererApi.post('/api/v1/audio/separate', {

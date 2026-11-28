@@ -99,6 +99,27 @@ function updatePlayButtonState() {
             }
         }
     });
+    // 卡片视图：描边转绿 + 头部（勾选框右边）出现播放脉冲
+    document.querySelectorAll('#soundList .sound-card').forEach((card) => {
+        const active = Boolean(currentSound && String(card.dataset.id) === String(currentSound.id) && isPlaying);
+        card.classList.toggle('playing', active);
+        const head = card.querySelector('[data-card-head]') || card.firstElementChild;
+        if (!head) return;
+        let indicator = head.querySelector('.playing-indicator');
+        if (active) {
+            if (!indicator) {
+                indicator = document.createElement('div');
+                indicator.className = 'playing-indicator';
+                indicator.innerHTML = '<span></span><span></span><span></span><span></span>';
+                const box = head.querySelector('.sound-card-checkbox');
+                if (box && box.nextSibling) head.insertBefore(indicator, box.nextSibling);
+                else head.insertBefore(indicator, head.firstChild);
+            }
+        } else if (indicator) {
+            indicator.remove();
+        }
+    });
+
     // 普通列表行的播放按钮（data-path 标识）同步播放/暂停视觉
     document.querySelectorAll('.play-btn').forEach(btn => {
         const path = btn.dataset.path;

@@ -100,7 +100,12 @@
             from { transform: scaleY(0.3); }
             to { transform: scaleY(1); }
         }
-        .playing-indicator span { animation: sound-bar 0.5s ease-in-out infinite alternate; }
+        /* 播放脉冲：4 根小绿柱（以前只写了动画、没写尺寸和颜色，实际一直是隐形的） */
+        .playing-indicator { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; flex: 0 0 auto; }
+        .playing-indicator span {
+            width: 2px; height: 11px; border-radius: 1px; background: #22c55e;
+            transform-origin: bottom; animation: sound-bar 0.5s ease-in-out infinite alternate;
+        }
         .playing-indicator span:nth-child(1) { animation-delay: 0s; }
         .playing-indicator span:nth-child(2) { animation-delay: 0.1s; }
         .playing-indicator span:nth-child(3) { animation-delay: 0.2s; }
@@ -131,6 +136,9 @@
            （原来左上角画了个角标，正好压在文件名上） */
         .sound-card { position: relative; }
         .sound-card.selected { box-shadow: inset 0 0 0 1.5px var(--accent-color, #6b8afd); }
+        /* 正在播：描边转绿（规则写在 .selected 之后，同权重时后写的赢 → 播放压过选中） */
+        .sound-card.playing { box-shadow: inset 0 0 0 1.5px #22c55e; }
+        .sound-card.playing:not(.selected) { background: rgba(34, 197, 94, 0.06); }
         /* 列表/卡片里禁止选中文字：Shift 连选时浏览器会去拉 DOM 选区，
            文字和图标后面就出现一层蓝底，很难看 */
         #soundList .sound-row, #soundList .sound-card { user-select: none; -webkit-user-select: none; }
@@ -159,20 +167,19 @@
         .sound-checkbox:focus-visible, .sound-card-checkbox:focus-visible, #selectAll:focus-visible {
             outline: 2px solid rgba(107, 138, 253, 0.55); outline-offset: 1px;
         }
-        /* 已选 N 条：粘在列表顶部的细工具条（height:0 + sticky，不占布局） */
-        #selectionBar { position: sticky; top: 6px; height: 0; z-index: 6; display: flex; justify-content: center; pointer-events: none; }
+        /* 已选 N 条：放在搜索工具条里（以前浮在列表顶部，卡片视图下会占掉一格） */
+        #selectionBar { display: flex; align-items: center; flex: 0 0 auto; }
         #selectionBar .pill {
-            display: flex; align-items: center; gap: 10px; height: 30px; padding: 0 6px 0 14px;
-            border-radius: 999px; font-size: 12px; pointer-events: auto;
-            background: rgba(20, 22, 28, 0.92); border: 1px solid var(--border-color);
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); backdrop-filter: blur(8px);
+            display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 4px 0 12px;
+            border-radius: 999px; font-size: 12px; white-space: nowrap;
+            background: rgba(107, 138, 253, 0.14); border: 1px solid rgba(107, 138, 253, 0.38);
             color: var(--text-primary);
         }
         #selectionBar .pill .clear {
-            height: 22px; padding: 0 10px; border-radius: 999px; font-size: 11px;
-            background: var(--bg-tertiary); color: var(--text-secondary); border: 0; cursor: pointer;
+            height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11px;
+            background: transparent; color: #a7b6ff; border: 1px solid rgba(107, 138, 253, 0.35); cursor: pointer;
         }
-        #selectionBar .pill .clear:hover { background: rgba(128, 128, 128, 0.22); color: var(--text-primary); }
+        #selectionBar .pill .clear:hover { background: rgba(107, 138, 253, 0.22); color: #fff; }
         
         .dropdown-menu { transform-origin: top right; transition: all 0.15s ease; }
         .dropdown-menu.hidden { opacity: 0; transform: scale(0.95); pointer-events: none; }
@@ -1090,7 +1097,7 @@
         <!-- ==================== CENTER: WAVEFORM LIST ==================== -->
         <main data-panel="library" data-panel-title="音效列表" class="flex-1 flex flex-col min-w-0">
             <!-- 搜索栏：主列表最上方，回车触发；AI 按钮单独启动 AI 搜索 -->
-            <div class="flex items-center gap-2 px-3 py-2 border-b shrink-0" style="border-color: var(--border-color);">
+            <div id="listToolbar" class="flex items-center gap-2 px-3 py-2 border-b shrink-0" style="border-color: var(--border-color);">
                 <div class="relative flex-1 min-w-0">
                     <i data-lucide="search" id="searchIcon" class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 opacity-50"></i>
                     <input type="text" id="searchInput" placeholder="短词搜关键词；长句可用自然语言描述，例如：像玻璃被击碎那种清脆的声音"

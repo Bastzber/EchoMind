@@ -547,8 +547,8 @@ let lastCheckedIndex = -1;
 // 顶部「已选 N 条」细工具条：≥2 条才出现，粘在列表顶（height:0 + sticky，不占布局）
 function updateSelectionBar() {
     if (typeof selectedSounds === 'undefined' || !selectedSounds) return;
-    const list = document.getElementById('soundList');
-    if (!list) return;
+    const toolbar = document.getElementById('listToolbar');
+    if (!toolbar) return;
     let bar = document.getElementById('selectionBar');
     if (selectedSounds.size < 2) {
         if (bar) bar.remove();
@@ -566,11 +566,24 @@ function updateSelectionBar() {
                 clearSoundSelection();
             });
         }
-        list.insertBefore(bar, list.firstChild);
+        // 挂在搜索框右边（以前是塞进列表滚动容器当第一个子节点，
+        // 卡片视图下 #soundList 是 grid，它就占掉了一整格）
+        const input = document.getElementById('searchInput');
+        const searchBox = input ? input.closest('div.relative') : null;
+        if (searchBox && searchBox.parentElement === toolbar) toolbar.insertBefore(bar, searchBox.nextSibling);
+        else toolbar.appendChild(bar);
     }
     const label = document.getElementById('selectionCount');
-    if (label) label.textContent = '已选 ' + selectedSounds.size + ' 条';
+    // 窗口窄的时候只留数字，别把搜索框挤没
+    const compact = window.innerWidth < 1000;
+    if (label) label.textContent = compact ? String(selectedSounds.size) : '已选 ' + selectedSounds.size + ' 条';
+    bar.title = '已选 ' + selectedSounds.size + ' 条';
 }
+
+// 窗口尺寸变了要重算「已选 N 条」的完整/简写形态
+window.addEventListener('resize', () => {
+    if (typeof updateSelectionBar === 'function') updateSelectionBar();
+});
 
 // 清空勾选（换数据源、Esc、计数条的「清空」都走这里）
 function clearSoundSelection() {

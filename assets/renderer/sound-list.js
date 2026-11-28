@@ -28,9 +28,13 @@ function renderSoundCards(container, sounds) {
             `<span class="px-1.5 py-0.5 rounded text-[10px]" style="background: var(--bg-tertiary);">${escapeHtml(tag)}</span>`
         ).join('');
 
+        const cardPlaying = Boolean(currentSound && String(currentSound.id) === String(sound.id) && isPlaying);
+        if (cardPlaying) card.classList.add('playing');
+
         card.innerHTML = `
-            <div class="flex items-start justify-between gap-2">
+            <div class="flex items-start justify-between gap-2" data-card-head>
                 <input type="checkbox" class="w-4 h-4 rounded sound-card-checkbox shrink-0 mt-0.5" data-sound-id="${escapeHtml(String(sound.id))}"${selectedSounds.has(sound.id) ? ' checked' : ''}>
+                ${cardPlaying ? '<div class="playing-indicator"><span></span><span></span><span></span><span></span></div>' : ''}
                 <div class="text-sm font-medium truncate flex-1 min-w-0">${escapeHtml(sound.name || '')}</div>
                 <button class="card-fav shrink-0" title="${sound.favorite ? '取消收藏' : '收藏'}"
                         style="color: ${sound.favorite ? '#f59e0b' : 'var(--text-secondary)'}; opacity: ${sound.favorite ? 1 : 0.35}; font-size: 14px;">${sound.favorite ? '★' : '☆'}</button>

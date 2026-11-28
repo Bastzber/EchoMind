@@ -351,6 +351,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             // 标签计数用后端全库统计，避免只统计到已加载的分页
             loadTagStats();
             await refreshProjectIndexStatus();
+            // 兜底：列表要是还空着，5 秒后自己再拉一次（最多 4 次）
+            (function watchEmptyList() {
+                let tries = 0;
+                const tick = () => {
+                    if (soundData.length > 0 || fileListLoading) return;
+                    if (tries >= 4) return;
+                    tries += 1;
+                    console.warn('[Library] 列表还是空的，自动重试第 ' + tries + ' 次');
+                    loadFilesFromDatabase({ reset: true }).catch(() => {});
+                    setTimeout(tick, 5000);
+                };
+                setTimeout(tick, 5000);
+            })();
         } else {
             const diskSpaceText = document.getElementById('diskSpaceText');
             if (diskSpaceText) {

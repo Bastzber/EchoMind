@@ -236,6 +236,69 @@ function showVoiceCloneModal(options = {}) {
         if (provider === 'omnivoice') return '本地 · OmniVoice';
         return '云端 · 豆包';
     };
+    // 行内「⋯」菜单：改名 / 改文稿（点空白收起）—— 把原来独立「音色库」弹窗的能力并进来
+    const closeVoiceRowMenu = () => {
+        document.getElementById('vcRowMenu')?.remove();
+    };
+    const openVoiceRowMenu = (anchorEl, profile) => {
+        closeVoiceRowMenu();
+        const menu = document.createElement('div');
+        menu.id = 'vcRowMenu';
+        menu.className = 'fixed rounded-lg border shadow-xl py-1 w-40';
+        menu.style.cssText = 'z-index:600;background:var(--bg-secondary);border-color:var(--border-color)';
+        const item = (text, onClick) => {
+            const b = document.createElement('button');
+            b.type = 'button';
+            b.className = 'w-full flex items-center px-3 py-2 text-left text-xs hover:bg-white/5';
+            b.textContent = text;
+            b.addEventListener('click', (e) => { e.stopPropagation(); closeVoiceRowMenu(); onClick(); });
+            return b;
+        };
+        menu.appendChild(item('改名…', async () => {
+            const next = await appPrompt({
+                title: '给音色改名',
+                label: '新的音色名称',
+                value: profile.name || '',
+                confirmLabel: '保存',
+            });
+            if (!next) return;
+            try {
+                await rendererApi.patch('/api/v1/voice/profiles/' + encodeURIComponent(profile.id), { name: next });
+                await loadVoiceProfiles();
+                renderProfiles();
+            } catch (error) {
+                showNotification('改名失败: ' + (error?.message || error), 'error');
+            }
+        }));
+        const providerName = String(profile.provider || '');
+        if (providerName === 'breeze' || providerName === 'omnivoice') {
+            menu.appendChild(item('改文稿…', async () => {
+                const next = await appPrompt({
+                    title: '修正样音文稿',
+                    body: '这里要填这段样音里说的原话，必须和录音一字不差，否则克隆出来的音色会跑调。',
+                    label: '样音里的原话',
+                    value: profile.ref_text || '',
+                    confirmLabel: '保存',
+                });
+                if (next === null) return;
+                try {
+                    await rendererApi.patch('/api/v1/voice/profiles/' + encodeURIComponent(profile.id), { ref_text: next });
+                    await loadVoiceProfiles();
+                    renderProfiles();
+                } catch (error) {
+                    showNotification('修改失败: ' + (error?.message || error), 'error');
+                }
+            }));
+        }
+        document.body.appendChild(menu);
+        const rect = anchorEl.getBoundingClientRect();
+        menu.style.left = Math.max(8, Math.min(rect.right - 160, window.innerWidth - 168)) + 'px';
+        menu.style.top = Math.min(rect.bottom + 6, window.innerHeight - 120) + 'px';
+        setTimeout(() => {
+            const off = (e) => { if (!menu.contains(e.target)) { closeVoiceRowMenu(); document.removeEventListener('click', off); } };
+            document.addEventListener('click', off);
+        }, 50);
+    };
     const renderProfiles = () => {
         const host = overlay.querySelector('#voiceProfileList');
         if (!host) return;
@@ -311,8 +374,15 @@ function showVoiceCloneModal(options = {}) {
                 dot.title = '缺样音文稿：点一下补上这句原话';
                 dot.addEventListener('click', async (event) => {
                     event.stopPropagation();
-                    const text = window.prompt('这段样音里说的原话是什么？（Breeze / OmniVoice 靠它复用音色）', '');
-                    if (!text || !text.trim()) return;
+                    // Electron 没有 window.prompt（调用直接抛 "prompt() is not supported"）
+                    const text = await appPrompt({
+                        title: '补上样音文稿',
+                        body: '这段样音里说的原话，必须和录音一字不差，Breeze / OmniVoice 靠它复用音色。',
+                        label: '样音里的原话',
+                        value: profile.ref_text || '',
+                        confirmLabel: '保存',
+                    });
+                    if (!text) return;
                     try {
                         await rendererApi.patch('/api/v1/voice/profiles/' + encodeURIComponent(profile.id), {
                             ref_text: text.trim(),
@@ -358,6 +428,12 @@ function showVoiceCloneModal(options = {}) {
                 voiceState.provider = profile.provider || 'volc';
                 renderProfiles();
                 if (speakStatus) speakStatus.textContent = '已选：' + (profile.name || '未命名');
+            }));
+            // 原来「改名 / 改文稿」只在独立那个「音色库」弹窗里有，
+            // 现在合并进这一个列表：用一个「⋯」把它们带进来，行里不至于挤成一排
+            row.appendChild(mkBtn('⋯', 'vc-btn vc-btn--ghost', (event) => {
+                event.stopPropagation();
+                openVoiceRowMenu(event.currentTarget, profile);
             }));
             row.appendChild(mkBtn('删除', 'vc-btn vc-btn--danger', async () => {
                 // 这里以前是「点一下直接删」，连确认都没有 —— 跟音色库面板里那张影响卡不一致
@@ -768,3 +844,10 @@ function showVoiceCloneModal(options = {}) {
     loadVoiceProfiles().then(renderProfiles);
 }
 
+
+// 顶栏「声音克隆」按钮的绑定（原来在 voice-library.js 里，那个文件已并入这个模块）
+function bindVoiceClone() {
+    document.getElementById('voiceCloneBtn')?.addEventListener('click', () => {
+        showVoiceCloneModal();
+    });
+}

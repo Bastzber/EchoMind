@@ -72,9 +72,13 @@ let viewMode = (() => {
 })();
 
 // 排序：纯前端对当前列表排序，配合“全选当前筛选结果”
+// 默认「匹配度」：搜索结果带 similarity 就按百分比降序；整库列表没有分数，
+// 原样保持后端给的顺序（后端按导入时间倒序下发的）。
+const RELEVANCE_SORT = 'relevance';
+
 function currentSortMode() {
     const el = document.getElementById('sortSelect');
-    const value = (el && el.value) || 'date-desc';
+    const value = (el && el.value) || RELEVANCE_SORT;
     const [field, order] = value.split('-');
     return { field, order };
 }
@@ -86,30 +90,12 @@ function isRelevanceList(list) {
     return list.some(item => item && typeof item.similarity === 'number' && Number.isFinite(item.similarity));
 }
 
-const RELEVANCE_SORT = 'relevance';
-let savedListSort = 'date-desc';
-
-// 搜索态把排序下拉切成「相关度（百分比）」（选项按需插入）；
-// 回到普通列表时还原用户原来的选择，不在下拉里留一个点了没用的选项。
-function syncSortSelect(isRelevance) {
-    const el = document.getElementById('sortSelect');
-    if (!el) return;
-    if (isRelevance) {
-        if (el.value !== RELEVANCE_SORT) {
-            if (el.value) savedListSort = el.value;
-            el.value = RELEVANCE_SORT;
-        }
-        if (!el.querySelector('option[value="relevance"]')) {
-            const option = document.createElement('option');
-            option.value = RELEVANCE_SORT;
-            option.textContent = '相关度（百分比）';
-            el.insertBefore(option, el.firstChild);
-        }
-    } else {
-        const option = el.querySelector('option[value="relevance"]');
-        if (option) option.remove();
-        if (el.value === RELEVANCE_SORT || !el.value) el.value = savedListSort || 'date-desc';
-    }
+// 时间字段可能是 ISO 串、SQLite 的 "YYYY-MM-DD HH:MM:SS"，也可能是毫秒数
+function toTime(value) {
+    if (value == null) return 0;
+    if (typeof value === 'number') return value;
+    const parsed = Date.parse(String(value));
+    return Number.isFinite(parsed) ? parsed : 0;
 }
 
 // 按匹配百分比从高到低；同分保持后端给的先后（Array#sort 稳定）
@@ -126,8 +112,9 @@ function sortSounds(list) {
     if (window.__similarOrder) return Array.isArray(list) ? list.slice() : list;
     const { field, order } = currentSortMode();
     if (!Array.isArray(list) || !list.length) return list;
-    // 搜索态默认按相关度；用户在下拉里显式换了别的字段，就按他选的排（下次搜索复位）
-    if (!window.__relevanceExplicit && isRelevanceList(list)) return sortByRelevance(list);
+    if (field === 'relevance') {
+        return isRelevanceList(list) ? sortByRelevance(list) : list.slice();
+    }
     const copy = list.slice();
     const desc = order === 'desc';
     copy.sort((a, b) => {
@@ -135,7 +122,17 @@ function sortSounds(list) {
         if (field === 'name') result = String(a.name || '').localeCompare(String(b.name || ''), 'zh');
         else if (field === 'duration') result = (a.duration || 0) - (b.duration || 0);
         else if (field === 'size') result = (a.size || 0) - (b.size || 0);
-        else result = String(a.id || '').localeCompare(String(b.id || ''));
+        else {
+            // 导入时间：用库里的 created_at（原来拿 UUID 字符串比 id，等于随机顺序）
+            const ta = toTime(a.createdAt), tb = toTime(b.createdAt);
+            if (ta || tb) result = ta - tb;
+            else {
+                const na = Number(a.id), nb = Number(b.id);
+                result = (Number.isFinite(na) && Number.isFinite(nb))
+                    ? na - nb
+                    : String(a.id || '').localeCompare(String(b.id || ''));
+            }
+        }
         return desc ? -result : result;
     });
     return copy;
@@ -230,9 +227,6 @@ function renderSoundList(filter = '', sounds = soundData) {
         (sound.name || '').toLowerCase().includes(filter.toLowerCase()) ||
         (Array.isArray(sound.tags) && sound.tags.some(tag => String(tag).toLowerCase().includes(filter.toLowerCase())))
     );
-    // 判断的是数据源而不是筛后的子集：搜索态零结果时也别把排序下拉来回抖
-    const searchState = !window.__similarOrder && isRelevanceList(sounds);
-    syncSortSelect(searchState && !window.__relevanceExplicit);
     filteredSounds = sortSounds(filteredSounds);
     lastRenderedSounds = filteredSounds;
     

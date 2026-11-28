@@ -7,8 +7,13 @@
 
 ### Fixed / 修复
 
-- **搜索结果按匹配百分比排序**：结果列表不再被「最近导入 / 文件名」那套列表排序器重排（它按 id 字符串比，把 93%、72%、84%、58% 打成一锅粥）；搜索态固定按相关度排，排序下拉自动切成「相关度（百分比）」，离开搜索还原用户原来的选择 / Search results are now ordered by match percentage: the list sorter no longer reorders them by id, the sort dropdown switches to Relevance during a search, and the user's own choice is restored afterwards
+- **搜索结果按匹配百分比排序**：结果列表不再被「最近导入 / 文件名」那套列表排序器重排（它按 id 字符串比，把 93%、72%、84%、58% 打成一锅粥）/ Search results are no longer reordered by id, which scrambled the match percentages
 - 排序下拉切换时用最近一次渲染的数据源重画，不再拿搜索框文本重画（原来在搜索结果页换排序会掉回整库）/ Changing the sort now re-renders the current data source instead of falling back to the whole library
+- 「最近导入」排序其实一直是乱序：`sortSounds` 拿 `id` 比大小，而 `id` 是 file_uuid（UUID 字符串），比出来等于随机。现在按 `createdAt` 排，后端 `get_files_cursor_page` 补回 `created_at` 字段 / "Recently imported" sorting never worked (it compared UUID strings); it now uses the real `created_at`, which the files cursor endpoint now returns
+
+### Changed / 变更
+
+- 排序下拉的默认项从「最近导入」改成「匹配度」（新增项，排第一）：搜索结果按匹配百分比从高到低，整库列表保持后端下发的导入顺序；导入时间 / 文件名 / 时长 / 体积仍可手动切换 / The sort dropdown now defaults to a new Relevance (match percentage) entry, with import time, filename, duration and size still available
 
 ## [0.3.0-beta.22-r03] - 2026-11-27 (Prerelease / 预发布)
 

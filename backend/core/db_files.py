@@ -407,6 +407,7 @@ class FilesMixin:
         with self.get_cursor() as cursor:
             sql = """
                 SELECT f.id, f.file_uuid, f.path, f.filename, f.duration,
+                       f.created_at,
                        f.sample_rate, f.channels, f.file_size, f.tags,
                        f.ai_description, COALESCE(f.is_favorite, 0) AS is_favorite,
                        COALESCE(f.source, 'user') AS source,
@@ -440,6 +441,9 @@ class FilesMixin:
                 tags = []
             items.append({
                 "id": row["file_uuid"],
+                # 导入时间：前端「最近导入」排序要用（files.id 是自增主键，
+                # 但对外只给 file_uuid，没有这个字段就只能拿 UUID 字符串瞎比）
+                "created_at": row["created_at"],
                 "path": row["path"],
                 "filename": row["filename"],
                 "duration": row["duration"],

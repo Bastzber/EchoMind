@@ -228,8 +228,6 @@ document.addEventListener('DOMContentLoaded', async () => {
         checkForUpdatesFromMenu();
     });
     document.getElementById('sortSelect')?.addEventListener('change', () => {
-        // 用户显式选了排序字段：搜索态也照他的来，下次搜索复位成相关度
-        window.__relevanceExplicit = true;
         // 用最近一次渲染的数据源重画；直接拿搜索框文本会把搜索结果换成整库
         if (lastRenderArgs) renderSoundList(lastRenderArgs.filter, lastRenderArgs.sounds);
         else renderSoundList(document.getElementById('searchInput')?.value || '');
@@ -779,10 +777,7 @@ document.addEventListener('DOMContentLoaded', async () => {
     async function loadSearchResults(query, page, isNewSearch = false) {
         if (isLoadingMore || !hasMoreResults) return;
 
-        if (isNewSearch) {
-            window.__searchSeq = (window.__searchSeq || 0) + 1;
-            window.__relevanceExplicit = false;   // 每次新搜索都回到「按百分比排」
-        }
+        if (isNewSearch) window.__searchSeq = (window.__searchSeq || 0) + 1;
         const searchSeq = window.__searchSeq;
 
         isLoadingMore = true;

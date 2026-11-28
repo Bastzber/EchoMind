@@ -1044,13 +1044,14 @@
                     <div id="searchHistoryMenu" class="hidden absolute left-0 right-0 top-11 z-40 rounded-lg border shadow-xl py-1 max-h-64 overflow-y-auto"
                          style="background: var(--bg-secondary); border-color: var(--border-color);"></div>
                 </div>
-                <span class="help-dot" data-help="搜索与筛选&#10;&#10;短词按关键词搜，长句按语义搜（描述你听到的感觉）。&#10;右侧下拉可以按时长、导入时间排序。&#10;下面的列表支持多选、批量打标签、批量删除。">?</span>
+                <span class="help-dot" data-help="搜索与筛选&#10;&#10;短词按关键词搜，长句按语义搜（描述你听到的感觉）。&#10;右侧下拉默认「匹配度」：搜索结果按匹配百分比从高到低，整库列表保持导入顺序；也可以改成导入时间、文件名、时长、体积。&#10;下面的列表支持多选、批量打标签、批量删除。">?</span>
                 <button id="aiSearchBtn" type="button" title="AI 搜索：用一句话描述你想找的声音"
                         class="h-9 px-3 rounded-lg text-xs flex items-center gap-1 transition-opacity hover:opacity-90"
                         style="background: linear-gradient(135deg, #8b5cf6, #6366f1); color: #fff;">
                     <span>AI</span>
                 </button>
-                <select id="sortSelect" class="h-9 px-2 rounded-lg border text-xs" style="background: var(--bg-tertiary); border-color: var(--border-color); color: var(--text-primary);">
+                <select id="sortSelect" title="排序方式。默认「匹配度」：搜索结果按匹配百分比从高到低，整库列表保持导入顺序" class="h-9 px-2 rounded-lg border text-xs" style="background: var(--bg-tertiary); border-color: var(--border-color); color: var(--text-primary);">
+                    <option value="relevance" selected>匹配度</option>
                     <option value="date-desc">最近导入</option>
                     <option value="name-asc">文件名 A→Z</option>
                     <option value="name-desc">文件名 Z→A</option>

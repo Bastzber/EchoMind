@@ -30,6 +30,9 @@ function renderSoundCards(container, sounds) {
 
         const cardPlaying = Boolean(currentSound && String(currentSound.id) === String(sound.id) && isPlaying);
         if (cardPlaying) card.classList.add('playing');
+        // 选中态要在这里就带上：切视图会整块重绘，只靠 refreshSelectionUI() 补的话
+        // 从列表切到卡片就只剩勾选框、没有蓝框了
+        if (selectedSounds.has(sound.id)) card.classList.add('selected');
 
         card.innerHTML = `
             <div class="flex items-start justify-between gap-2" data-card-head>
@@ -316,7 +319,7 @@ function renderSoundList(filter = '', sounds = soundData) {
     
     if (viewMode === 'card') {
         renderSoundCards(container, filteredSounds);
-        if (typeof updateSelectionBar === 'function') updateSelectionBar();
+        if (typeof refreshSelectionUI === 'function') refreshSelectionUI();
         return;
     }
 
@@ -500,7 +503,7 @@ function renderSoundList(filter = '', sounds = soundData) {
     
     lucide.createIcons();
     drawMiniWaveforms(filteredSounds);
-    if (typeof updateSelectionBar === 'function') updateSelectionBar();
+    if (typeof refreshSelectionUI === 'function') refreshSelectionUI();
 }
 
 function drawMiniWaveforms(renderedSounds = lastRenderedSounds, options = {}) {

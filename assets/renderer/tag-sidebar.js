@@ -77,9 +77,14 @@ function showTagSidebarMenu(event, name) {
         item('设为属性标签', () => patchTag(foundTag.id, { layer: 'attr' }));
     }
     item('重命名标签…', () => renameSidebarTag(name));
-    item('合并到其他标签…', () => {
-        const target = prompt('把「' + name + '」合并到哪个标签？（输入目标标签名）', '');
-        if (target) mergeSidebarTag(name, target.trim());
+    item('合并到其他标签…', async () => {
+        const target = await appPrompt({
+            title: '把「' + name + '」合并到哪个标签？',
+            label: '目标标签名（不存在会新建）',
+            placeholder: '输入目标标签名',
+            confirmLabel: '合并',
+        });
+        if (target) mergeSidebarTag(name, target);
     });
     item('删除标签', () => deleteSidebarTag(name), true);
     document.body.appendChild(menu);

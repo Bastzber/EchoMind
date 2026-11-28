@@ -147,4 +147,106 @@
             document.addEventListener('keydown', onKey, true);
         });
     };
+
+    /* ------------------------------------------------------------------
+     * appPrompt —— 自绘的输入框
+     * Electron 没有实现 window.prompt()，调用会直接抛
+     *   "Error: prompt() is not supported."
+     * 所以合并标签、重命名音色这些入口在 Electron 里其实一直是坏的。
+     *
+     * 用法（返回输入的字符串；取消返回 null）：
+     *   const name = await appPrompt({
+     *       title: '把「紧张」合并到哪个标签？',
+     *       label: '目标标签名',
+     *       value: '紧张',
+     *       placeholder: '输入或新建一个标签名',
+     *       validate: (v) => (v ? null : '先输入目标标签名'),
+     *       expect: 'DELETE',        // 必须一字不差才放行（危险操作用）
+     *       kind: 'danger',          // 主按钮红色
+     *   });
+     * ------------------------------------------------------------------ */
+    window.appPrompt = function appPrompt(options) {
+        var opts = options || {};
+        var label = opts.label ? '<div class="ac-field-label">' + opts.label + '</div>' : '';
+        var helpDot = opts.help
+            ? '<span class="help-dot ac-help" data-help="' + opts.help + '">?</span>'
+            : '';
+        var html = '<div id="appConfirmOverlay" class="ac-overlay">'
+            + '<div class="ac-panel" role="dialog" aria-modal="true">'
+            + '<div class="ac-row">' + svgIcon(!!opts.danger)
+            + '<div class="ac-copy">'
+            + '<div class="ac-title">' + (opts.title || '请输入') + helpDot + '</div>'
+            + (opts.body ? '<div class="ac-body-text">' + opts.body + '</div>' : '')
+            + '</div></div>'
+            + label
+            + '<input id="appPromptInput" class="ac-input" type="text" autocomplete="off" spellcheck="false"'
+            + ' value="' + String(opts.value || '').replace(/"/g, '&quot;') + '"'
+            + ' placeholder="' + String(opts.placeholder || '').replace(/"/g, '&quot;') + '">'
+            + '<div id="appPromptErr" class="ac-err"></div>'
+            + '<div class="ac-acts">'
+            + '<button type="button" class="ac-btn" data-ac-act="cancel"><span>取消</span><span class="ac-kbd">Esc</span></button>'
+            + '<button type="button" class="ac-btn ' + (opts.danger ? 'is-danger' : 'is-primary') + '" data-ac-act="ok">'
+            + '<span>' + (opts.confirmLabel || '确定') + '</span><span class="ac-kbd">↵</span></button>'
+            + '</div></div></div>';
+
+        var old = document.getElementById('appConfirmOverlay');
+        if (old) old.remove();
+        var holder = document.createElement('div');
+        holder.innerHTML = html;
+        var overlay = holder.firstElementChild;
+        document.body.appendChild(overlay);
+        if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+
+        var input = overlay.querySelector('#appPromptInput');
+        var errBox = overlay.querySelector('#appPromptErr');
+        if (input) { input.focus(); input.select(); }
+
+        return new Promise(function (resolve) {
+            var done = false;
+            function finish(value) {
+                if (done) return;
+                done = true;
+                document.removeEventListener('keydown', onKey, true);
+                overlay.remove();
+                resolve(value);
+            }
+            function submit() {
+                var raw = input ? input.value : '';
+                var value = String(raw).trim();
+                if (opts.expect && value !== opts.expect) {
+                    if (errBox) errBox.textContent = '请输入 ' + opts.expect + ' 才能继续（一字不差）';
+                    if (input) input.focus();
+                    return;
+                }
+                if (!opts.expect && !value && opts.required !== false) {
+                    if (errBox) errBox.textContent = '不能为空';
+                    if (input) input.focus();
+                    return;
+                }
+                if (typeof opts.validate === 'function') {
+                    var msg = opts.validate(value);
+                    if (msg) {
+                        if (errBox) errBox.textContent = msg;
+                        if (input) input.focus();
+                        return;
+                    }
+                }
+                finish(value);
+            }
+            function onKey(event) {
+                if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); finish(null); }
+                else if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); submit(); }
+            }
+            overlay.querySelectorAll('.ac-btn').forEach(function (btn) {
+                btn.addEventListener('click', function (event) {
+                    event.stopPropagation();
+                    if (btn.dataset.acAct === 'cancel') finish(null); else submit();
+                });
+            });
+            overlay.addEventListener('mousedown', function (event) {
+                if (event.target === overlay) finish(null);
+            });
+            document.addEventListener('keydown', onKey, true);
+        });
+    };
 })();

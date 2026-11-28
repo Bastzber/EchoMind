@@ -170,7 +170,12 @@ async function showVoiceLibraryModal(options = {}) {
                 }
             }));
             actions.appendChild(mk('改名', async () => {
-                const next = prompt('新的音色名称', profile.name || '');
+                const next = await appPrompt({
+                    title: '给音色改名',
+                    label: '新的音色名称',
+                    value: profile.name || '',
+                    confirmLabel: '保存',
+                });
                 if (!next) return;
                 try {
                     await rendererApi.patch('/api/v1/voice/profiles/' + encodeURIComponent(profile.id), { name: next });
@@ -181,7 +186,13 @@ async function showVoiceLibraryModal(options = {}) {
             }));
             if (local) {
                 actions.appendChild(mk('改文稿', async () => {
-                    const next = prompt('这段样音里说的原话（必须完全一致）', profile.ref_text || '');
+                    const next = await appPrompt({
+                        title: '修正样音文稿',
+                        body: '这里要填这段样音里说的原话，必须和录音一字不差，否则克隆出来的音色会跑调。',
+                        label: '样音里的原话',
+                        value: profile.ref_text || '',
+                        confirmLabel: '保存',
+                    });
                     if (next === null) return;
                     try {
                         await rendererApi.patch('/api/v1/voice/profiles/' + encodeURIComponent(profile.id), { ref_text: next });

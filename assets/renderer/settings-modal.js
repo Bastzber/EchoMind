@@ -556,18 +556,29 @@ function initDataAdminPanel() {
     if (refreshBtn) refreshBtn.addEventListener('click', refreshDataUsage);
     if (cacheBtn) {
         cacheBtn.addEventListener('click', async () => {
-            if (!confirm('清理缓存（TTS 缓存、面板音频缓存等）？不影响工程和索引。')) return;
+            const pick = await appConfirm({
+                title: '清理缓存？',
+                body: '只清 TTS 缓存、面板音频缓存这些临时文件，不动工程、描述和索引。',
+                buttons: [{ id: 'clear', label: '清理', kind: 'primary', default: true }],
+            });
+            if (pick === 'cancel') return;
             const res = await clearLocalData(['cache'], 'DELETE');
             if (res) { showNotification('缓存已清理 ' + res.removed.length + ' 个目录', 'success'); refreshDataUsage(); }
         });
     }
     if (resetBtn) {
         resetBtn.addEventListener('click', async () => {
-            const typed = prompt(
-                '这会删除所有工程、标签、描述、克隆音色和索引，且不可恢复。\n'
-                + '（磁盘上的音效文件不受影响）\n\n'
-                + '确认请输出 DELETE：',
-            );
+            const typed = await appPrompt({
+                title: '清空全部本地数据？',
+                body: '会删除所有工程、标签、描述、克隆音色和索引，且不可恢复。磁盘上的音效文件不受影响。',
+                help: '这一步只是把软件自己的数据库和索引删掉，你的音频文件、文件夹结构都不会动。\n\n'
+                    + '清空后要重新导入音效、重建索引（7 万条约 1~2 小时），确定没有别的办法了再做。',
+                label: '输入 DELETE 确认（一字不差）',
+                placeholder: 'DELETE',
+                expect: 'DELETE',
+                confirmLabel: '全部清空',
+                danger: true,
+            });
             if (!typed) return;
             const res = await clearLocalData(['db', 'chroma', 'voice', 'cache'], typed.trim());
             if (res) {

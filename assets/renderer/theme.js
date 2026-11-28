@@ -272,8 +272,14 @@ async function showTagManagerModal() {
     panel.querySelector('#tagMgrMerge').addEventListener('click', async () => {
         const names = selectedNames();
         if (names.length < 1) { hint.textContent = '先勾选要合并的标签（至少 1 个）'; return; }
-        const target = prompt('合并到哪个标签？（选中的都会并进它，不存在则新建）', names[0]);
-        if (!target || !target.trim()) return;
+        const target = await appPrompt({
+            title: '合并到哪个标签？',
+            body: '选中的 ' + names.length + ' 个标签都会并进它，不存在则新建。',
+            label: '目标标签名',
+            value: names[0],
+            confirmLabel: '合并',
+        });
+        if (!target) return;
         try {
             const result = await rendererApi.post(
                 '/api/v1/tags/merge?project_id=' + encodeURIComponent(currentProject?.id || 'default'),

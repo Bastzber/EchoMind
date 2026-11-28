@@ -186,7 +186,7 @@
         { id: 'reindex', label: '修复索引', icon: 'refresh-cw', help: '只补缺少和过期的索引（波形 + 两种向量一起跑）。', run: () => runProjectIndexAction('reconcile') },
         { id: 'reindex_audio', label: '修复音频向量', icon: 'music', help: '只补「听感指纹」这一路（CLAP）。和文本向量分开跑，互不干扰。', run: () => runProjectIndexAction('reconcile', ['audio_vector']) },
         { id: 'reindex_text', label: '修复文本向量', icon: 'file-text', help: '只补「按描述搜」这一路。导入描述包之后先点这个。', run: () => runProjectIndexAction('reconcile', ['text_vector']) },
-        { id: 'rebuild', label: '重建索引', icon: 'database', help: '把当前工程所有音效的索引全部重算，7 万条约 1~2 小时。', run: () => runProjectIndexAction('rebuild') },
+        { id: 'rebuild', label: '重建索引', icon: 'database', help: '把当前工程所有音效的索引全部重算，7 万条约 1~2 小时。点开会让你先选要重算哪几项。', run: () => showIndexRebuildDialog() },
         { id: 'importdesc', label: '导入描述包', icon: 'file-down', help: '导入别人导出的描述包或标签包（.json），一次套用几万条描述和标签；纯标签包也支持。', run: () => document.getElementById('descPackImportBtn')?.click() },
         { id: 'exportdesc', label: '导出描述包', icon: 'file-up', help: '把当前库的描述和标签导出成 json，方便换机或分享。', run: () => document.getElementById('descPackExportBtn')?.click() },
         { id: 'sfx', label: 'AI 造音', icon: 'sparkles', help: 'AI 现造：库里没有的声音，点几档参数让 AI 生成（需联网、会计费）。', run: () => document.getElementById('sfxMenuBtn')?.click() },

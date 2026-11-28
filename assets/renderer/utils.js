@@ -392,7 +392,8 @@ async function refreshProjectIndexStatus(options = {}) {
     }
 }
 
-async function runProjectIndexAction(mode, kinds) {
+// hooks: { onJob(job), onProgress(job), onDone(completedJob) } —— 重建索引用它画进度面板
+async function runProjectIndexAction(mode, kinds, hooks = {}) {
     if (indexJobRunning) return;
     indexJobRunning = true;
     const reconcileButton = document.getElementById('reconcileIndexBtn');
@@ -406,9 +407,11 @@ async function runProjectIndexAction(mode, kinds) {
             ? await rendererProjects.rebuildIndex(currentProject.id, scope)
             : await rendererProjects.reconcileIndex(currentProject.id, scope);
         updateIndexJobStatus(job);
+        hooks.onJob?.(job);
         const completed = await rendererProjects.waitForJob(job.job_id, {
-            onUpdate: updateIndexJobStatus
+            onUpdate: (update) => { updateIndexJobStatus(update); hooks.onProgress?.(update); }
         });
+        hooks.onDone?.(completed);
         if (completed.state === 'completed') {
             const label = scope.length === 3 ? '索引'
                 : scope.includes('audio_vector') ? '音频向量'

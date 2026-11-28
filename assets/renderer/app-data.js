@@ -208,9 +208,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         runProjectIndexAction('reconcile');
     });
     document.getElementById('rebuildIndexBtn')?.addEventListener('click', () => {
-        if (confirm('确定完整重建当前工程的波形、音频向量和文本向量索引吗？')) {
-            runProjectIndexAction('rebuild');
-        }
+        showIndexRebuildDialog();
     });
 
     // 本地登记的标签（没有关联任何音效时也能出现在面板里）

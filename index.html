@@ -215,6 +215,39 @@
         .ac-btn.is-ghost-danger { color: #f87171; border-color: rgba(248, 113, 113, 0.45); }
         .ac-btn.is-ghost-danger:hover { background: rgba(248, 113, 113, 0.12); }
         .ac-kbd { font-size: 10px; opacity: 0.5; }
+        /* ==================== 重建索引：范围选择 + 就地进度 ==================== */
+        .ir-overlay { position: fixed; inset: 0; z-index: 400; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.55); }
+        .ir-panel { width: 480px; border-radius: 14px; background: var(--bg-secondary); border: 1px solid var(--border-color);
+                    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6); overflow: hidden; }
+        .ir-head { display: flex; align-items: center; gap: 8px; padding: 13px 16px; font-size: 13px; font-weight: 600;
+                   color: #f87171; background: rgba(248, 113, 113, 0.10); border-bottom: 1px solid rgba(248, 113, 113, 0.25); }
+        .ir-panel.is-running .ir-head { color: var(--text-primary); background: rgba(255, 255, 255, 0.03);
+                                        border-bottom-color: var(--border-color); }
+        .ir-panel.is-running .ir-head svg { color: var(--accent-color, #6b8afd); }
+        .ir-pct { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--text-secondary); }
+        .ir-help { margin-left: 2px; color: var(--text-secondary); border-color: rgba(255, 255, 255, 0.28); }
+        .ir-body { padding: 14px 16px 4px; }
+        .ir-lead { font-size: 12px; color: var(--text-secondary); margin-bottom: 10px; }
+        .ir-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; margin-bottom: 8px; cursor: pointer;
+                  border: 1px solid var(--border-color); border-radius: 10px; background: var(--bg-tertiary); }
+        .ir-opt:last-of-type { margin-bottom: 0; }
+        .ir-opt:hover { border-color: #3a3a3a; }
+        .ir-opt.is-on { border-color: rgba(107, 138, 253, 0.45); }
+        .ir-opt.is-running { cursor: default; }
+        .ir-box { width: 16px; height: 16px; margin-top: 1px; flex: 0 0 auto; border-radius: 4px; border: 1px solid #4b5563;
+                  display: flex; align-items: center; justify-content: center; font-size: 11px; color: #fff; }
+        .ir-opt.is-on .ir-box { background: var(--accent-color, #6b8afd); border-color: var(--accent-color, #6b8afd); }
+        .ir-text { flex: 1; min-width: 0; }
+        .ir-text b { font-size: 12.5px; font-weight: 600; }
+        .ir-text i { display: block; font-style: normal; font-size: 11px; color: var(--text-secondary); margin-top: 2px; }
+        .ir-stat { flex: 0 0 auto; text-align: right; font-size: 11px; color: var(--text-secondary); }
+        .ir-stat em { display: block; font-style: normal; font-size: 10.5px; color: #7b8190; margin-top: 2px; }
+        .ir-note { margin-top: 10px; font-size: 11.5px; color: var(--text-secondary); line-height: 1.6; }
+        .ir-acts { display: flex; justify-content: center; gap: 10px; padding: 16px 16px 18px; }
+        .ir-bar { height: 6px; border-radius: 99px; background: rgba(255, 255, 255, 0.08); overflow: hidden; margin: 2px 0 12px; }
+        .ir-bar i { display: block; height: 100%; border-radius: 99px; background: var(--accent-color, #6b8afd); transition: width .3s ease; }
+        .ir-stage { margin-bottom: 10px; font-size: 11.5px; color: var(--text-secondary); }
+
         /* 输入框变体（appPrompt） */
         .ac-field-label { margin-top: 12px; font-size: 11.5px; color: var(--text-secondary); }
         .ac-input { margin-top: 6px; width: 100%; height: 32px; padding: 0 10px; border-radius: 8px;
@@ -1483,6 +1516,7 @@
 
     <script defer src="./assets/renderer/sound-list.js"></script>
     <script defer src="./assets/renderer/confirm-dialog.js"></script>
+  <script defer src="./assets/renderer/index-rebuild.js"></script>
   <script defer src="./assets/renderer/context-menu.js"></script>
   <script defer src="./assets/renderer/context-menu-transcode.js"></script>
   <script defer src="./assets/renderer/context-menu-tags.js"></script>

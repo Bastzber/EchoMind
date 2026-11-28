@@ -20,6 +20,8 @@
 - 空格播放目标对准「勾选的那批」：勾选里没有当前这条时，空格播选中的第一条，不再去播一条没选中的 / Space now plays the first of the checked items when the current sound is not part of the selection
 - **点一下列表就闪一下**：`loadAndPlaySound` 播完、`ended`、`stopPlayback` 三处都在整表重绘（200 行 + 全部迷你波形），点一次闪一次。改成只调 `updatePlayButtonState()` 逐行更新播放态，DOM 不再被推倒重建 / The list used to fully re-render (200 rows plus every mini waveform) on every play, end and stop, which made each click flash; those three paths now only update the affected rows
 - 顺带修：`updateSelectionState()` 还在给「正在播」那行加/删 `.selected`，跟新的勾选状态互相打脸（会出现没勾选却带蓝条的幽灵行）。现在它只重画迷你波形，播放态归 `.playing` 管 / `updateSelectionState()` no longer toggles the selection class, which used to paint a blue bar on rows that were not actually selected
+- **声音克隆面板里那个「删除」以前是点一下直接删**（`voice-clone.js:362`，连确认都没有 —— 我之前只改了音色库弹窗，漏了这里）：现在同样走影响卡 + 二次确认，删的正好是「使用中」那条时会回到「当前没选音色」 / Deleting a voice from the voice-clone panel now asks twice, matching the voice-library dialog
+- 顺手补：右键「从「X」移出 N 个音效」也加了确认（只改归类、可再放回）
 - **剩下的一批「一句话确认」全部换成 V2 影响卡 + 危险项二次确认**（清单 #28/#29/#30/#32/#34/#35/#36）：
   - `appConfirm` 新增 `impact`（会被成三行：**会影响 / 磁盘文件 / 能恢复吗**，危险那行标红）
   - 删除生成文件 / 移动文件夹 / 删除文件夹 / 安装更新 / 重启提示 → 影响卡

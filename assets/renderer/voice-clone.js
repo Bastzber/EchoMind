@@ -360,8 +360,32 @@ function showVoiceCloneModal(options = {}) {
                 if (speakStatus) speakStatus.textContent = '已选：' + (profile.name || '未命名');
             }));
             row.appendChild(mkBtn('删除', 'vc-btn vc-btn--danger', async () => {
+                // 这里以前是「点一下直接删」，连确认都没有 —— 跟音色库面板里那张影响卡不一致
+                const name = profile.name || '未命名';
+                const pick = await appConfirmTwice({
+                    title: '删除音色「' + name + '」？',
+                    icon: 'mic-off',
+                    danger: true,
+                    body: '只删这条音色登记，磁盘上的样音文件不动。',
+                    impact: [
+                        { label: '会影响', value: '用这个音色做过的语音生成，不能再用它重跑' },
+                        { label: '磁盘文件', value: '不动' },
+                        { label: '能恢复吗', value: '要重新克隆一次（15 秒样音）', danger: true },
+                    ],
+                    buttons: [{ id: 'del', label: '删除', kind: 'danger' }],
+                }, {
+                    title: '再确认一次：删除「' + name + '」？',
+                    body: '音色是花时间克隆出来的，删了要重来。',
+                });
+                if (pick === 'cancel') return;
                 try {
                     await rendererApi.delete('/api/v1/voice/profiles/' + encodeURIComponent(profile.id));
+                    // 删的正好是正在用的那条，就回到「当前没选音色」
+                    if (voiceState.profileId === profile.id) {
+                        voiceState.profileId = '';
+                        voiceState.speakerId = '';
+                        if (speakStatus) speakStatus.textContent = '当前没选音色';
+                    }
                     await loadVoiceProfiles();
                     renderProfiles();
                 } catch (error) {

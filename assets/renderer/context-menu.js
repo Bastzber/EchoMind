@@ -157,7 +157,21 @@ function showSoundContextMenu(event, sound) {
             menu.appendChild(makeMenuItem(
                 '从「' + activeUserFolder.name + '」移出' + (removeTargets.length > 1 ? ' (' + removeTargets.length + ')' : ''),
                 'folder-minus',
-                () => removeSoundsFromUserFolder(activeUserFolder, removeTargets)
+                async () => {
+                    const pickOut = await appConfirm({
+                        title: '从「' + activeUserFolder.name + '」移出 ' + removeTargets.length + ' 个音效？',
+                        icon: 'folder-minus',
+                        body: '只是把它们从这个文件夹移出，音效还在库里。',
+                        impact: [
+                            { label: '会影响', value: '这些音效不再属于这个文件夹' },
+                            { label: '磁盘文件', value: '不动' },
+                            { label: '能恢复吗', value: '可以再放回来' },
+                        ],
+                        buttons: [{ id: 'out', label: '移出', kind: 'primary', default: true }],
+                    });
+                    if (pickOut === 'cancel') return;
+                    removeSoundsFromUserFolder(activeUserFolder, removeTargets);
+                }
             ));
         }
     }

@@ -19,6 +19,7 @@ from models import schemas
 import uuid
 from datetime import datetime
 import config
+from starlette.concurrency import run_in_threadpool
 
 from core.database import AudioFileRecord
 
@@ -1197,6 +1198,43 @@ async def library_roots(project_id: str = Query(default="default")):
     return {"success": True, "roots": [str(r) for r in (roots or []) if str(r).strip()]}
 
 
+# 只认这些后缀：整盘里 99% 的文件是无关的，扫它们纯属浪费（实测整盘扫要几分钟）
+_AUDIO_SUFFIXES = {
+    ".mp3", ".wav", ".flac", ".ape", ".m4a", ".aac", ".ogg", ".oga", ".opus",
+    ".aiff", ".aif", ".wma", ".caf", ".alac", ".dsf", ".dff", ".mid", ".midi",
+}
+
+
+def _scan_disk_by_name_size(search_roots):
+    """扫磁盘建 (文件名, 大小) -> [路径] 的索引。给修复路径用，跑在线程池里。"""
+    disk_index = {}
+    scanned = 0
+    for search_root in search_roots:
+        try:
+            if not os.path.isdir(search_root):
+                continue
+        except OSError:
+            continue
+        try:
+            walker = os.walk(search_root, onerror=lambda _e: None)
+            for dirpath, _dirnames, filenames in walker:
+                for name in filenames:
+                    if os.path.splitext(name)[1].lower() not in _AUDIO_SUFFIXES:
+                        continue
+                    full = os.path.join(dirpath, name)
+                    try:
+                        disk_index.setdefault((name, os.path.getsize(full)), []).append(full)
+                    except OSError:
+                        continue
+                    scanned += 1
+                    if scanned % 20000 == 0:
+                        logger.info("路径修复扫描中: %d", scanned)
+        except OSError as exc:
+            logger.warning("[修复路径] 扫描 %s 出错，跳过: %s", search_root, exc)
+            continue
+    return disk_index, scanned
+
+
 @router.post("/api/v1/db/library/repair-paths")
 async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), project_id: str = Query(default="default")):
     """磁盘上文件夹改名/移动后，把数据库里的旧路径按"同名同大小"修正回来。
@@ -1233,21 +1271,10 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
                 seen.add(drive)
                 search_roots.append(drive + os.sep)
 
-    disk_index = {}
-    scanned = 0
-    for search_root in search_roots:
-        if not os.path.isdir(search_root):
-            continue
-        for dirpath, _dirnames, filenames in os.walk(search_root):
-            for name in filenames:
-                full = os.path.join(dirpath, name)
-                try:
-                    disk_index.setdefault((name, os.path.getsize(full)), []).append(full)
-                except OSError:
-                    continue
-                scanned += 1
-                if scanned % 20000 == 0:
-                    logger.info("路径修复扫描中: %d", scanned)
+    # 整盘 os.walk 很重（几万文件要几十秒到几分钟），原来直接在事件循环里跑，
+    # 期间所有请求都卡住（日志里能看到「事件循环卡顿 3.0s」）。
+    # 放到线程池里跑，接口等结果但不占事件循环。
+    disk_index, scanned = await run_in_threadpool(_scan_disk_by_name_size, search_roots)
 
     plan = []
     ambiguous = 0

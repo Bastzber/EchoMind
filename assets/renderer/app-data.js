@@ -31,7 +31,17 @@ const repairLibraryPaths = async (button) => {
             showNotification('没有可修复的路径（缺失 ' + preview.missing + ' 条，其中 ' + preview.not_found + ' 条在磁盘上找不到）', 'warning');
             return;
         }
-        if (!confirm('库里有 ' + preview.missing + ' 条记录指向不存在的文件，\n其中 ' + preview.fixable + ' 条能按「同名同大小」找到新位置。\n\n现在修正吗？' + (preview.ambiguous ? '\n（另有 ' + preview.ambiguous + ' 条有多个候选，跳过）' : ''))) return;
+        const pick = await appConfirm({
+            title: '修正 ' + preview.fixable + ' 条路径？',
+            icon: 'wrench',
+            body: '库里有 ' + preview.missing + ' 条记录指向的文件已经不在了，其中 '
+                + preview.fixable + ' 条能按「同名同大小」在磁盘上找到新位置。'
+                + (preview.not_found ? '<br>剩下 ' + preview.not_found + ' 条实在找不到，会保持原样。' : ''),
+            warn: preview.ambiguous ? '另有 ' + preview.ambiguous + ' 条有多个同名候选，分不清是哪一个，这次先跳过。' : '',
+            help: '只改数据库里记的路径，不动任何音频文件。&#10;&#10;匹配规则：文件名相同 + 文件大小相同。&#10;&#10;改完列表会刷新，波形和标签都保留。',
+            buttons: [{ id: 'fix', label: '修正 ' + preview.fixable + ' 条', kind: 'primary', default: true }],
+        });
+        if (pick === 'cancel') return;
         const result = await rendererApi.post('/api/v1/db/library/repair-paths?project_id=' + encodeURIComponent(currentProject?.id || 'default'), { dry_run: false }, { timeoutMs: 900000 });
         showNotification('已修正 ' + result.updated + ' 条路径', 'success');
         await loadFilesFromDatabase({ reset: true });

@@ -90,12 +90,14 @@
                 + (opts.note ? '<div class="ac-note">' + opts.note + '</div>' : '')
                 + '</div>';
         } else {
-            // V1：图标 + 标题 + 说明
+            // V1：图标 + 标题 + 说明 [+ 提示条] [+ 脚注]
             panel = '<div class="ac-row">' + svgIcon(!!opts.danger)
                 + '<div class="ac-copy">'
                 + '<div class="ac-title">' + (opts.title || '确认') + helpDot + '</div>'
                 + (opts.body ? '<div class="ac-body-text">' + opts.body + '</div>' : '')
-                + '</div></div>';
+                + '</div></div>'
+                + (opts.warn ? '<div class="ac-warn"><i data-lucide="alert-triangle" class="w-3.5 h-3.5"></i><span>' + opts.warn + '</span></div>' : '')
+                + (opts.note ? '<div class="ac-note">' + opts.note + '</div>' : '');
         }
 
         var html = '<div id="appConfirmOverlay" class="ac-overlay">'

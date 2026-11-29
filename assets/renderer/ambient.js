@@ -42,7 +42,15 @@ async function startStems(x, y) {
         applyStemsGains(x, y);
         return;
     }
+    // 同一份音轨正在加载时别再发一遍（45 秒 × 4 条的合成很贵）
+    if (recipeState.stemsLoading) return;
+    recipeState.stemsLoading = true;
     stopStems();
+    // stopStems() 会把 ambiencePlaying 清成 false、把「停止环境音」按钮藏起来。
+    // 但这里只是「换一条配置重新加载」，必须把状态和入口补回来 ——
+    // 否则加载完之后：拖动不再改音量（updateStems 第一行就 return 了），停止按钮也点不到。
+    recipeState.ambiencePlaying = true;
+    if (btn) btn.classList.remove('hidden');
     try {
         const base = rendererApi.getConfig?.().apiBase || 'http://127.0.0.1:8000';
         const data = await rendererApi.post(
@@ -61,8 +69,14 @@ async function startStems(x, y) {
         });
         stemsState = { recipeId: recipeState.current.id, audios, targets: [] };
         applyStemsGains(x, y);
+        recipeState.ambiencePlaying = true;
+        if (btn) btn.classList.remove('hidden');
     } catch (error) {
+        recipeState.ambiencePlaying = false;
+        if (btn) btn.classList.add('hidden');
         showNotification('环境音轨加载失败: ' + error.message, 'error');
+    } finally {
+        recipeState.stemsLoading = false;
     }
 }
 

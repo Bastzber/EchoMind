@@ -1091,19 +1091,59 @@ async function openRecipeModal() {
 
 // 拟音工坊：配方图标（按 id 取，认不出就按分类给默认图标）
 const RECIPE_ICONS = {
+    // 环境音
     amb_wind: '<path d="M2 6h9a3 3 0 1 0-3-3"/><path d="M2 10h13a3 3 0 1 1-3 3"/><path d="M2 14h7"/>',
+    amb_city: '<path d="M3 16V7h4v9"/><path d="M7 16V4h4v12"/><path d="M11 16V9h4v7"/><path d="M2 16h14"/>',
     amb_rain: '<path d="M4 8a4 4 0 0 1 8 0"/><path d="M5 12l-1 3"/><path d="M9 12l-1 3"/><path d="M13 12l-1 3"/>',
     amb_forest: '<path d="M2 11c3 0 4-2 5-4 1 2 2 4 5 4"/><path d="M12 6l3-2"/><path d="M2 15h12"/>',
+    amb_night: '<path d="M14 11a5 5 0 1 1-6-6 4 4 0 0 0 6 6z"/><circle cx="4" cy="5" r=".8"/><circle cx="6" cy="12" r=".8"/>',
+    amb_stream: '<path d="M2 6c2-2 4-2 6 0s4 2 6 0"/><path d="M2 10c2-2 4-2 6 0s4 2 6 0"/><path d="M2 14c2-2 4-2 6 0s4 2 6 0"/>',
     amb_sea: '<path d="M2 9c2-3 4-3 6 0s4 3 6 0"/><path d="M2 13c2-3 4-3 6 0s4 3 6 0"/>',
+    amb_cafe: '<path d="M3 6h9v5a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4z"/><path d="M12 7h2a2 2 0 0 1 0 4h-2"/><path d="M2 17h12"/>',
+    amb_windowrain: '<rect x="3" y="3" width="12" height="12" rx="1"/><path d="M3 9h12"/><path d="M9 3v12"/><path d="M5 6l1 1"/><path d="M12 11l1 1"/>',
     amb_fire: '<path d="M9 3c3 3 4 5 4 7a4 4 0 0 1-8 0c0-2 1-4 4-7z"/><path d="M2 16h14"/>',
+    // 脚步（六种地面）
+    step_wood: '<path d="M2 14h4V9h4V4h4"/><path d="M2 16h14"/>',
+    step_forest: '<path d="M6 12c1.5 0 2.5 1.4 2.5 3S7.5 16 6 16s-2.5-.4-2.5-2S4.5 12 6 12z"/><path d="M12 6c1.5 0 2.5 1.4 2.5 3S13.5 10 12 10s-2.5-.4-2.5-2S10.5 6 12 6z"/>',
+    step_sand: '<path d="M2 15c3-1 5-1 8 0 3 1 5 1 6 0"/><path d="M5 11c.8 0 1.4.8 1.4 1.8S5.8 14 5 14s-1.4-.2-1.4-1.2S4.2 11 5 11z"/><circle cx="12" cy="10" r=".9"/>',
+    step_concrete: '<path d="M2 13h14"/><path d="M2 16h14"/><path d="M5 13V9h4"/><path d="M11 13V8h3"/>',
+    step_gravel: '<circle cx="5" cy="12" r="1.2"/><circle cx="9" cy="9" r="1"/><circle cx="12" cy="13" r="1.4"/><circle cx="7" cy="6" r=".9"/><path d="M2 16h14"/>',
+    step_ice: '<path d="M9 2v14"/><path d="M3 6l12 6"/><path d="M15 6L3 12"/>',
+    // 旧的两条（已下线，留着防止旧缓存报错）
     footstep_wood: '<path d="M2 14h4V9h4V4h4"/><path d="M2 16h14"/>',
     footstep_concrete: '<path d="M6 4c2 0 3 2 3 5s-1 4-3 4-3-1-3-4 1-5 3-5z"/><path d="M12 8c2 0 3 2 3 5s-1 4-3 4-3-1-3-4 1-5 3-5z"/>',
-    door_wood: '<path d="M4 16V3h9v13"/><path d="M2 16h14"/><circle cx="10.5" cy="9.5" r="1"/>'
+    // 车辆
+    veh_car: '<path d="M3 11l1.5-4h9L15 11"/><rect x="2" y="11" width="14" height="4" rx="1"/><circle cx="5.5" cy="15" r="1"/><circle cx="12.5" cy="15" r="1"/>',
+    veh_wet: '<path d="M3 9l1.5-3.5h9L15 9"/><rect x="2" y="9" width="14" height="3.5" rx="1"/><path d="M3 15c1.5 0 1.5 1 3 1s1.5-1 3-1 1.5 1 3 1 1.5-1 3-1"/>',
+    veh_moto: '<circle cx="4.5" cy="13" r="2.2"/><circle cx="13.5" cy="13" r="2.2"/><path d="M4.5 13l3-5h3l1.5 3"/><path d="M10 8h3"/>',
+    // 衣物摩擦
+    cloth_cotton: '<path d="M6 3l3 2 3-2 3 3-2 2v7H5V8L3 6z"/><path d="M7 12h4"/>',
+    cloth_nylon: '<path d="M6 3l3 2 3-2 3 3-2 2v7H5V8L3 6z"/><path d="M6 11l6-2"/>',
+    cloth_leather: '<path d="M6 3l3 2 3-2 3 3-2 2v7H5V8L3 6z"/><path d="M9 8v5"/>',
+    // 门与开关
+    door_wood: '<path d="M4 16V3h9v13"/><path d="M2 16h14"/><circle cx="10.5" cy="9.5" r="1"/>',
+    os_knock: '<path d="M4 16V3h9v13"/><path d="M2 16h14"/><path d="M12 7l3 2"/>',
+    os_door: '<path d="M4 16V3h9v13"/><path d="M2 16h14"/><path d="M13 8l3 2-3 2"/>',
+    os_bell: '<path d="M9 3a4 4 0 0 0-4 4v4l-1.5 2h11L13 11V7a4 4 0 0 0-4-4z"/><path d="M7.5 15a1.5 1.5 0 0 0 3 0"/>',
+    // 日常拟音
+    os_keys: '<rect x="2" y="7" width="14" height="7" rx="1"/><path d="M5 10h1.5M8 10h1.5M11 10h1.5M5 12.5h7.5"/>',
+    os_mouse: '<rect x="6" y="3" width="6" height="11" rx="3"/><path d="M9 3v4"/>',
+    os_camera: '<rect x="2" y="6" width="14" height="9" rx="1.5"/><circle cx="9" cy="10.5" r="2.5"/><path d="M6 6l1.5-2h3L12 6"/>',
+    os_pour: '<path d="M4 4h3l1 3"/><path d="M8 7l2 3"/><path d="M9 12h6l-1 5H10z"/><path d="M12 7v3"/>',
+    // 碰撞与转场
+    os_icebreak: '<path d="M9 2v6"/><path d="M3 8l4 3"/><path d="M15 8l-4 3"/><path d="M5 15l2-2"/><path d="M13 15l-2-2"/><path d="M2 16h14"/>',
+    os_glass: '<path d="M6 2l3 5-3 5"/><path d="M12 2l-3 5 3 5"/><path d="M4 15l2-3"/><path d="M14 15l-2-3"/><path d="M2 16h14"/>',
+    os_clink: '<path d="M5 3l2 6-2 6"/><path d="M13 3l-2 6 2 6"/><path d="M8 10h2"/>',
+    os_whoosh: '<path d="M2 7h9a2.5 2.5 0 1 0-2.5-2.5"/><path d="M2 11h13a2.5 2.5 0 1 1-2.5 2.5"/>',
 };
 const RECIPE_CAT_ICONS = {
     '环境音': '<path d="M2 9c2-3 4-3 6 0s4 3 6 0"/><path d="M2 13c2-3 4-3 6 0s4 3 6 0"/>',
     '脚步': '<path d="M6 4c2 0 3 2 3 5s-1 4-3 4-3-1-3-4 1-5 3-5z"/><path d="M12 8c2 0 3 2 3 5s-1 4-3 4-3-1-3-4 1-5 3-5z"/>',
-    '门与开关': '<path d="M4 16V3h9v13"/><path d="M2 16h14"/><circle cx="10.5" cy="9.5" r="1"/>'
+    '门与开关': '<path d="M4 16V3h9v13"/><path d="M2 16h14"/><circle cx="10.5" cy="9.5" r="1"/>',
+    '车辆': '<path d="M3 11l1.5-4h9L15 11"/><rect x="2" y="11" width="14" height="4" rx="1"/><circle cx="5.5" cy="15" r="1"/><circle cx="12.5" cy="15" r="1"/>',
+    '衣物摩擦': '<path d="M6 3l3 2 3-2 3 3-2 2v7H5V8L3 6z"/>',
+    '日常拟音': '<rect x="2" y="7" width="14" height="7" rx="1"/><path d="M5 10h1.5M8 10h1.5M11 10h1.5M5 12.5h7.5"/>',
+    '碰撞与转场': '<path d="M9 2l1.8 4.6L16 5l-2.6 4L16 13l-4.6-.4L9 17l-1.8-4.4L2 13l2.6-4L2 5l4.6 1.6z"/>',
 };
 function recipeIconSvg(id, category, size) {
     const d = RECIPE_ICONS[id] || RECIPE_CAT_ICONS[category] || '<circle cx="9" cy="9" r="5"/>';

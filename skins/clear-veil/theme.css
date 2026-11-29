@@ -49,3 +49,6 @@ header [class*="rounded"], header [class*="badge"] {
   background-color: rgba(255,255,255,.05) !important;
   backdrop-filter: none !important;
 }
+
+/* 波形画布本身也不许有底色（画笔颜色来自 --bg-secondary，已设 transparent） */
+#mainWaveform, #waveformCanvasBottom { background: transparent !important; }

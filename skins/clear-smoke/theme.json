@@ -6,8 +6,8 @@
   "mode": "dark",
   "colors": {
     "--bg-primary": "rgba(10,11,15,.70)",
-    "--bg-secondary": "rgba(255,255,255,.03)",
-    "--bg-tertiary": "rgba(255,255,255,.06)",
+    "--bg-secondary": "transparent",
+    "--bg-tertiary": "transparent",
     "--border-color": "rgba(255,255,255,.14)",
     "--text-primary": "#eef0f7",
     "--text-secondary": "#aeb6c6",

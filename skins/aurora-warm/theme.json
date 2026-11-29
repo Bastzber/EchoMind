@@ -1,0 +1,16 @@
+{
+  "id": "aurora-warm",
+  "name": "流光 · 暖",
+  "author": "回声",
+  "version": "1.0",
+  "mode": "dark",
+  "colors": {
+    "--bg-primary": "rgba(12,9,8,0.93)",
+    "--bg-secondary": "rgba(34,26,22,.44)",
+    "--bg-tertiary": "rgba(48,36,30,.46)",
+    "--border-color": "rgba(255,236,214,.14)",
+    "--text-primary": "#f4ece4",
+    "--text-secondary": "#b8a89a",
+    "--accent-color": "#f0a35e"
+  }
+}

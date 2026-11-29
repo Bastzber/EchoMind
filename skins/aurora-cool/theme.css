@@ -1,0 +1,39 @@
+/* 流光 · 冷 —— 紫 / 青 / 薄荷，30 秒缓慢漂移。
+   光斑画在 html 上（fixed），body 压一层深色纱，面板再玻璃化：
+   流光从每块玻璃后面透出来，桌面不会被看见。 */
+html {
+  background-color: #06070b !important;
+  background-image:
+    radial-gradient(52% 58% at 24% 26%, rgba(139,104,255,.95), rgba(0,0,0,0) 68%),
+    radial-gradient(46% 50% at 76% 20%, rgba(64,196,255,.80), rgba(0,0,0,0) 66%),
+    radial-gradient(56% 60% at 64% 88%, rgba(255,104,170,.46), rgba(0,0,0,0) 68%),
+    radial-gradient(42% 44% at 30% 78%, rgba(64,224,190,.42), rgba(0,0,0,0) 64%) !important;
+  background-repeat: no-repeat !important;
+  background-size: 140% 140%, 130% 130%, 150% 150%, 120% 120% !important;
+  background-attachment: fixed, fixed, fixed, fixed !important;
+  animation: em-aurora-cool 34s ease-in-out infinite alternate;
+}
+@keyframes em-aurora-cool {
+  0%   { background-position: 0% 0%, 100% 0%, 55% 100%, 25% 85%; }
+  100% { background-position: 22% 16%, 72% 24%, 35% 76%, 45% 62%; }
+}
+@media (prefers-reduced-motion: reduce) { html { animation: none; } }
+body { background: rgba(7,8,13,.20) !important; }
+main, #mainContent, #soundList { background: transparent !important; }
+
+header, #leftAside, #listToolbar, #detailAside, #playerFooter, #quickBar,
+#folderPanelSection, #tagPanelSection, #historyPanels {
+  background: rgba(16,18,26,.26) !important;
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+}
+#soundList .sound-row { border-color: transparent; }
+#soundList .sound-row:hover { background-color: rgba(255,255,255,.05) !important; }
+#soundList .sound-row.selected { background-color: rgba(139,123,255,.16) !important; }
+#soundList .sound-row.playing:not(.selected) { background-color: rgba(34,197,94,.08) !important; }
+#settingsModal > div, #appConfirmOverlay .ac-panel {
+  background: rgba(18,20,28,.74) !important;
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+}

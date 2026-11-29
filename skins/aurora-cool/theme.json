@@ -1,0 +1,16 @@
+{
+  "id": "aurora-cool",
+  "name": "流光 · 冷",
+  "author": "回声",
+  "version": "1.0",
+  "mode": "dark",
+  "colors": {
+    "--bg-primary": "rgba(7,8,13,0.92)",
+    "--bg-secondary": "rgba(20,22,30,.44)",
+    "--bg-tertiary": "rgba(32,35,48,.46)",
+    "--border-color": "rgba(255,255,255,.12)",
+    "--text-primary": "#eceef6",
+    "--text-secondary": "#a0a8bd",
+    "--accent-color": "#8b7bff"
+  }
+}

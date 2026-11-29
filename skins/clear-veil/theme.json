@@ -1,0 +1,16 @@
+{
+  "id": "clear-veil",
+  "name": "透视 · 轻纱",
+  "author": "回声",
+  "version": "1.0",
+  "mode": "dark",
+  "colors": {
+    "--bg-primary": "rgba(8,9,13,.70)",
+    "--bg-secondary": "rgba(12,14,19,.58)",
+    "--bg-tertiary": "rgba(22,25,33,.56)",
+    "--border-color": "rgba(255,255,255,.16)",
+    "--text-primary": "#f2f4fa",
+    "--text-secondary": "#c2c9d8",
+    "--accent-color": "#6b8afd"
+  }
+}

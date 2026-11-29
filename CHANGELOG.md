@@ -21,6 +21,13 @@
 - **点一下列表就闪一下**：`loadAndPlaySound` 播完、`ended`、`stopPlayback` 三处都在整表重绘（200 行 + 全部迷你波形），点一次闪一次。改成只调 `updatePlayButtonState()` 逐行更新播放态，DOM 不再被推倒重建 / The list used to fully re-render (200 rows plus every mini waveform) on every play, end and stop, which made each click flash; those three paths now only update the affected rows
 - 顺带修：`updateSelectionState()` 还在给「正在播」那行加/删 `.selected`，跟新的勾选状态互相打脸（会出现没勾选却带蓝条的幽灵行）。现在它只重画迷你波形，播放态归 `.playing` 管 / `updateSelectionState()` no longer toggles the selection class, which used to paint a blue bar on rows that were not actually selected
 - 历史操作记录的撤销窗口也统一成 **10 秒**（原来 30 秒），确认卡里的两处文案同步 / The activity log's undo window is now 10s too
+- **四款半透明毛玻璃皮肤**（`skins/`，装到 `%APPDATA%\EchoMind\skins\` 即可在设置里切换）：
+  - `aurora-cool` 流光 · 冷 —— 紫/青/薄荷光斑缓慢漂移，玻璃面板透出流光
+  - `aurora-warm` 流光 · 暖 —— 琥珀/玫红/落日金，同一结构换暖色
+  - `clear-veil` 透视 · 轻纱 —— 桌面壁纸能透出来，文字带投影
+  - `clear-smoke` 透视 · 烟灰 —— 压暗一档，仍透桌面但可读性优先
+  实现要点：流光画在 `html`（`background-attachment: fixed`）+ `body` 压深色纱 + 面板 `backdrop-filter: blur()`；
+  透视款靠窗口本身 `transparent: true` 露桌面。Win10 没有系统 Mica/Acrylic，所以「连桌面一起糊」做不到 / Four frosted-glass skins shipped as skin packages (no rebuild needed)
 - **结构护栏 `scripts/check_structure.py`（5 秒、只读）**：① pyflakes 全 backend 无 undefined ② 路由清单比对基线（少一条即失败）③ `_d.call/_d.attr` 目标必须在 main 上存在 ④ 渲染层绑定的元素 id 必须真的存在 ⑤ 渲染层不许再有裸 `confirm`/`alert`/`window.prompt`。`--update` 重建基线 / New structure guard script: pyflakes, route baseline, _deps bridge targets, renderer element ids, native-dialog leftovers
 - **护栏第一次跑就抓到 3 类真问题（全修）**：
   1. `/api/v1/projects/{id}/imports` 调用即 500 —— 第 5 批把 `import_selected_files` 搬去 `scan_import.py` 时，`projects.py` 里的桥还指向 main（那里已经没有这个函数了）。这就是「路由数没少、但一调就炸」的类型，路由数检查根本看不见

@@ -1,0 +1,16 @@
+{
+  "id": "clear-smoke",
+  "name": "透视 · 烟灰",
+  "author": "回声",
+  "version": "1.0",
+  "mode": "dark",
+  "colors": {
+    "--bg-primary": "rgba(10,11,15,.84)",
+    "--bg-secondary": "rgba(16,18,24,.76)",
+    "--bg-tertiary": "rgba(26,29,37,.70)",
+    "--border-color": "rgba(255,255,255,.13)",
+    "--text-primary": "#eef0f7",
+    "--text-secondary": "#aeb6c6",
+    "--accent-color": "#6b8afd"
+  }
+}

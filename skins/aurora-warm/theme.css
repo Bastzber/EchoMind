@@ -1,0 +1,37 @@
+/* 流光 · 暖 —— 琥珀 / 玫红 / 落日金，60 秒，更安静 */
+html {
+  background-color: #0b0806 !important;
+  background-image:
+    radial-gradient(54% 60% at 22% 24%, rgba(255,150,60,.92), rgba(0,0,0,0) 68%),
+    radial-gradient(48% 52% at 78% 22%, rgba(255,92,126,.70), rgba(0,0,0,0) 66%),
+    radial-gradient(58% 62% at 62% 88%, rgba(255,206,120,.44), rgba(0,0,0,0) 68%),
+    radial-gradient(40% 44% at 32% 76%, rgba(186,120,255,.28), rgba(0,0,0,0) 64%) !important;
+  background-repeat: no-repeat !important;
+  background-size: 140% 140%, 130% 130%, 150% 150%, 120% 120% !important;
+  background-attachment: fixed, fixed, fixed, fixed !important;
+  animation: em-aurora-warm 64s ease-in-out infinite alternate;
+}
+@keyframes em-aurora-warm {
+  0%   { background-position: 0% 0%, 100% 0%, 55% 100%, 25% 85%; }
+  100% { background-position: 18% 14%, 76% 22%, 40% 80%, 40% 60%; }
+}
+@media (prefers-reduced-motion: reduce) { html { animation: none; } }
+body { background: rgba(12,9,8,.22) !important; }
+main, #mainContent, #soundList { background: transparent !important; }
+
+header, #leftAside, #listToolbar, #detailAside, #playerFooter, #quickBar,
+#folderPanelSection, #tagPanelSection, #historyPanels {
+  background: rgba(30,23,20,.28) !important;
+  backdrop-filter: blur(24px) saturate(170%);
+  -webkit-backdrop-filter: blur(24px) saturate(170%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08);
+}
+#soundList .sound-row { border-color: transparent; }
+#soundList .sound-row:hover { background-color: rgba(255,255,255,.05) !important; }
+#soundList .sound-row.selected { background-color: rgba(139,123,255,.16) !important; }
+#soundList .sound-row.playing:not(.selected) { background-color: rgba(34,197,94,.08) !important; }
+#settingsModal > div, #appConfirmOverlay .ac-panel {
+  background: rgba(18,20,28,.74) !important;
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+}

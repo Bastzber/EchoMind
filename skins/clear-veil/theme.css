@@ -1,0 +1,40 @@
+/* 透视 · 轻纱：几乎全透，桌面/壁纸直接透出来（Win10 糊不了它） */
+body {
+  background: rgba(8,9,13,.70) !important;
+  isolation: isolate;
+}
+/* 给文字一点底，薄但不断 */
+body::after {
+  content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background: radial-gradient(120% 90% at 50% -10%, rgba(0,0,0,.32), rgba(0,0,0,.10) 55%, rgba(0,0,0,.26));
+}
+
+/* 主要区块玻璃化：顶栏 / 左栏 / 工具栏 / 详情栏 / 底部播放条 */
+header,
+#leftAside,
+#listToolbar,
+#detailAside,
+#playerFooter,
+#quickBar,
+#workspaceHeader {
+  background: rgba(12,14,19,.52) !important;
+  backdrop-filter: blur(6px) saturate(165%);
+  -webkit-backdrop-filter: blur(6px) saturate(165%);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.07);
+}
+/* 行/卡片不要整片铺色，玻璃下面才透 */
+#soundList .sound-row { border-color: transparent; }
+#soundList .sound-row:hover { background-color: rgba(255,255,255,.045) !important; }
+#soundList .sound-row.selected { background-color: rgba(139,123,255,.15) !important; }
+#soundList .sound-row.playing:not(.selected) { background-color: rgba(34,197,94,.07) !important; }
+/* 弹窗也走玻璃 */
+#settingsModal > div, #appConfirmOverlay .ac-panel, #openProjectModal > div {
+  background: rgba(18,20,28,.72) !important;
+  backdrop-filter: blur(26px) saturate(170%);
+  -webkit-backdrop-filter: blur(26px) saturate(170%);
+}
+
+/* 轻纱版文字加一点描边阴影，深色壁纸上也读得清 */
+#soundList .sound-row,
+#leftAside .o-nav-item,
+#listToolbar { text-shadow: 0 1px 2px rgba(0,0,0,.65); }

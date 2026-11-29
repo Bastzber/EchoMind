@@ -2452,7 +2452,7 @@ _RECIPE_DEFS = [
         "name": "风与气流",
         "category": "环境音",
         "mode": "env",
-        "labels": ["远处 · 微风", "远处 · 强风", "近处 · 微风", "近处 · 强风"],
+        "labels": ["近身 · 微风","远处 · 微风","近身 · 强风","远处 · 强风"],
         "queries": [
             {"layer": "base", "label": "柔风底声", "q": "风", "prob": 1.0, "gain_db": -8.0,
              "trim_seconds": 1.6, "strength_gain": 3.0, "require": ["风"]},
@@ -2473,7 +2473,7 @@ _RECIPE_DEFS = [
         "name": "城市环境",
         "category": "环境音",
         "mode": "env",
-        "labels": ["远处 · 清晨", "远处 · 喧闹", "近处 · 清晨", "近处 · 喧闹"],
+        "labels": ["近身 · 清晨","远处 · 清晨","近身 · 喧闹","远处 · 喧闹"],
         "queries": [
             {"layer": "base", "label": "城市底噪", "q": "城市", "prob": 1.0, "gain_db": -8.0,
              "trim_seconds": 2.4, "strength_gain": 3.0, "require": ["城市", "街道", "交通"]},
@@ -2492,7 +2492,7 @@ _RECIPE_DEFS = [
         "name": "雨天",
         "category": "环境音",
         "mode": "env",
-        "labels": ["远处 · 细雨", "远处 · 暴雨", "近处 · 细雨", "近处 · 暴雨"],
+        "labels": ["近身 · 细雨","远处 · 细雨","近身 · 暴雨","远处 · 暴雨"],
         "queries": [
             {"layer": "base", "label": "雨声底噪", "q": "雨", "prob": 1.0, "gain_db": -8.0,
              "trim_seconds": 2.0, "strength_gain": 3.0, "require": ["雨"]},
@@ -2509,7 +2509,7 @@ _RECIPE_DEFS = [
         "name": "林间鸟鸣",
         "category": "环境音",
         "mode": "env",
-        "labels": ["远处 · 稀疏鸟鸣", "远处 · 密集鸟鸣", "近处 · 稀疏鸟鸣", "近处 · 密集鸟鸣"],
+        "labels": ["近身 · 稀疏鸟鸣","远处 · 稀疏鸟鸣","近身 · 密集鸟鸣","远处 · 密集鸟鸣"],
         "queries": [
             {"layer": "base", "label": "林间底噪", "q": "树林", "prob": 1.0, "gain_db": -10.0,
              "trim_seconds": 2.0, "strength_gain": 2.0, "require": ["树林", "森林"]},
@@ -2525,7 +2525,7 @@ _RECIPE_DEFS = [
         "name": "夜晚虫鸣",
         "category": "环境音",
         "mode": "env",
-        "labels": ["远处 · 稀疏", "远处 · 密集", "近处 · 稀疏", "近处 · 密集"],
+        "labels": ["近身 · 稀疏","远处 · 稀疏","近身 · 密集","远处 · 密集"],
         "queries": [
             {"layer": "base", "label": "夜色底噪", "q": "夜晚", "prob": 1.0, "gain_db": -10.0,
              "trim_seconds": 3.0, "strength_gain": 3.0, "require": ["夜晚", "夜间", "虫", "蛙"]},
@@ -2544,7 +2544,7 @@ _RECIPE_DEFS = [
         "name": "溪流瀑布",
         "category": "环境音",
         "mode": "env",
-        "labels": ["远处 · 缓流", "远处 · 急流", "近处 · 缓流", "近处 · 急流"],
+        "labels": ["近身 · 缓流","远处 · 缓流","近身 · 急流","远处 · 急流"],
         "queries": [
             {"layer": "base", "label": "水流底声", "q": "溪流", "prob": 1.0, "gain_db": -8.0,
              "trim_seconds": 2.6, "strength_gain": 3.0, "require": ["溪流", "小溪", "水声", "水流"]},
@@ -2563,7 +2563,7 @@ _RECIPE_DEFS = [
         "name": "海边浪潮",
         "category": "环境音",
         "mode": "env",
-        "labels": ["远处 · 平静", "远处 · 巨浪", "近处 · 平静", "近处 · 巨浪"],
+        "labels": ["近身 · 平静","远处 · 平静","近身 · 巨浪","远处 · 巨浪"],
         "queries": [
             {"layer": "base", "label": "海浪底声", "q": "海浪", "prob": 1.0, "gain_db": -8.0,
              "trim_seconds": 2.4, "strength_gain": 4.0, "require": ["海浪", "海"]},
@@ -2579,7 +2579,7 @@ _RECIPE_DEFS = [
         "name": "室内人群",
         "category": "环境音",
         "mode": "env",
-        "labels": ["咖啡馆 · 安静", "咖啡馆 · 热闹", "近身 · 安静", "近身 · 热闹"],
+        "labels": ["近身 · 安静","远处 · 安静","近身 · 热闹","远处 · 热闹"],
         "queries": [
             {"layer": "base", "label": "室内底噪", "q": "室内", "prob": 1.0, "gain_db": -9.0, "trim_seconds": 2.4},
             {"layer": "gust", "label": "人声细节", "q": "人群", "prob": 0.5, "gain_db": -13.0, "trim_seconds": 1.6},
@@ -2593,7 +2593,7 @@ _RECIPE_DEFS = [
         "name": "窗边听雨",
         "category": "环境音",
         "mode": "env",
-        "labels": ["疏雨 → 密雨", "近处 → 远处", "疏雨 · 近", "密雨 · 近"],
+        "labels": ["近身 · 疏雨","远处 · 疏雨","近身 · 密雨","远处 · 密雨"],
         "queries": [
             {"layer": "base", "label": "窗边雨声", "q": "雨", "prob": 1.0, "gain_db": -8.0, "trim_seconds": 2.6},
             {"layer": "gust", "label": "雨打窗面", "q": "雨滴", "prob": 0.45, "gain_db": -13.0, "trim_seconds": 1.4},
@@ -2607,7 +2607,7 @@ _RECIPE_DEFS = [
         "name": "篝火燃烧",
         "category": "环境音",
         "mode": "env",
-        "labels": ["远处 · 小火", "远处 · 大火", "近处 · 小火", "近处 · 大火"],
+        "labels": ["近身 · 小火","远处 · 小火","近身 · 大火","远处 · 大火"],
         "queries": [
             {"layer": "base", "label": "火焰底声", "q": "火", "prob": 1.0, "gain_db": -10.0,
              "trim_seconds": 2.0, "strength_gain": 3.0, "require": ["火"]},
@@ -2618,6 +2618,7 @@ _RECIPE_DEFS = [
     {
         "id": "door_wood",
         "name": "木门开关",
+        "labels": ["近身 · 轻", "远处 · 轻", "近身 · 重", "远处 · 重"],
         "category": "门与开关",
         "queries": [
             {"layer": "open", "q": "开门", "prob": 1.0, "pitch_span": 0.04, "trim_seconds": 2.2,
@@ -2631,7 +2632,7 @@ _RECIPE_DEFS = [
         "name": "木板脚步",
         "category": "脚步",
         "mode": "steps",
-        "labels": ["轻步 → 重步","近身 → 远处"],
+        "labels": ["近身 · 轻步","远处 · 轻步","近身 · 重步","远处 · 重步"],
         "queries": [
             {"layer": "hit", "label": "木板脚步", "q": "木板脚步", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2642,7 +2643,7 @@ _RECIPE_DEFS = [
         "name": "林地脚步",
         "category": "脚步",
         "mode": "steps",
-        "labels": ["轻步 → 重步","近身 → 远处"],
+        "labels": ["近身 · 轻步","远处 · 轻步","近身 · 重步","远处 · 重步"],
         "queries": [
             {"layer": "hit", "label": "林地脚步", "q": "林地脚步", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2653,7 +2654,7 @@ _RECIPE_DEFS = [
         "name": "沙地脚步",
         "category": "脚步",
         "mode": "steps",
-        "labels": ["轻步 → 重步","近身 → 远处"],
+        "labels": ["近身 · 轻步","远处 · 轻步","近身 · 重步","远处 · 重步"],
         "queries": [
             {"layer": "hit", "label": "沙地脚步", "q": "沙地脚步", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2664,7 +2665,7 @@ _RECIPE_DEFS = [
         "name": "水泥脚步",
         "category": "脚步",
         "mode": "steps",
-        "labels": ["轻步 → 重步","近身 → 远处"],
+        "labels": ["近身 · 轻步","远处 · 轻步","近身 · 重步","远处 · 重步"],
         "queries": [
             {"layer": "hit", "label": "水泥脚步", "q": "水泥脚步", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2675,7 +2676,7 @@ _RECIPE_DEFS = [
         "name": "碎石脚步",
         "category": "脚步",
         "mode": "steps",
-        "labels": ["轻步 → 重步","近身 → 远处"],
+        "labels": ["近身 · 轻步","远处 · 轻步","近身 · 重步","远处 · 重步"],
         "queries": [
             {"layer": "hit", "label": "碎石脚步", "q": "碎石脚步", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2686,7 +2687,7 @@ _RECIPE_DEFS = [
         "name": "冰面脚步",
         "category": "脚步",
         "mode": "steps",
-        "labels": ["轻步 → 重步","近身 → 远处"],
+        "labels": ["近身 · 轻步","远处 · 轻步","近身 · 重步","远处 · 重步"],
         "queries": [
             {"layer": "hit", "label": "冰面脚步", "q": "冰面脚步", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2697,7 +2698,7 @@ _RECIPE_DEFS = [
         "name": "轿车驶过",
         "category": "车辆",
         "mode": "vehicle",
-        "labels": ["远处 → 近处","慢 → 快"],
+        "labels": ["近身 · 慢驶","远处 · 慢驶","近身 · 疾驶","远处 · 疾驶"],
         "queries": [
             {"layer": "hit", "label": "轿车驶过", "q": "轿车驶过", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2708,7 +2709,7 @@ _RECIPE_DEFS = [
         "name": "湿路车辆",
         "category": "车辆",
         "mode": "vehicle",
-        "labels": ["远处 → 近处","慢 → 快"],
+        "labels": ["近身 · 慢驶","远处 · 慢驶","近身 · 疾驶","远处 · 疾驶"],
         "queries": [
             {"layer": "hit", "label": "湿路车辆", "q": "湿路车辆", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2719,7 +2720,7 @@ _RECIPE_DEFS = [
         "name": "摩托驶过",
         "category": "车辆",
         "mode": "vehicle",
-        "labels": ["远处 → 近处","慢 → 快"],
+        "labels": ["近身 · 慢驶","远处 · 慢驶","近身 · 疾驶","远处 · 疾驶"],
         "queries": [
             {"layer": "hit", "label": "摩托驶过", "q": "摩托驶过", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2730,7 +2731,7 @@ _RECIPE_DEFS = [
         "name": "普通布料",
         "category": "衣物摩擦",
         "mode": "cloth",
-        "labels": ["轻擦 → 用力","近身 → 远处"],
+        "labels": ["近身 · 轻擦","远处 · 轻擦","近身 · 用力","远处 · 用力"],
         "queries": [
             {"layer": "hit", "label": "普通布料", "q": "普通布料", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2741,7 +2742,7 @@ _RECIPE_DEFS = [
         "name": "尼龙外套",
         "category": "衣物摩擦",
         "mode": "cloth",
-        "labels": ["轻擦 → 用力","近身 → 远处"],
+        "labels": ["近身 · 轻擦","远处 · 轻擦","近身 · 用力","远处 · 用力"],
         "queries": [
             {"layer": "hit", "label": "尼龙外套", "q": "尼龙外套", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2752,7 +2753,7 @@ _RECIPE_DEFS = [
         "name": "皮革衣物",
         "category": "衣物摩擦",
         "mode": "cloth",
-        "labels": ["轻擦 → 用力","近身 → 远处"],
+        "labels": ["近身 · 轻擦","远处 · 轻擦","近身 · 用力","远处 · 用力"],
         "queries": [
             {"layer": "hit", "label": "皮革衣物", "q": "皮革衣物", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2763,7 +2764,7 @@ _RECIPE_DEFS = [
         "name": "敲木门",
         "category": "门与开关",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻敲","远处 · 轻敲","近身 · 重敲","远处 · 重敲"],
         "queries": [
             {"layer": "hit", "label": "敲木门", "q": "敲木门", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2774,7 +2775,7 @@ _RECIPE_DEFS = [
         "name": "门开合",
         "category": "门与开关",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻推","远处 · 轻推","近身 · 猛推","远处 · 猛推"],
         "queries": [
             {"layer": "hit", "label": "门开合", "q": "门开合", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2785,7 +2786,7 @@ _RECIPE_DEFS = [
         "name": "门铃",
         "category": "门与开关",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻按","远处 · 轻按","近身 · 重按","远处 · 重按"],
         "queries": [
             {"layer": "hit", "label": "门铃", "q": "门铃", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2796,7 +2797,7 @@ _RECIPE_DEFS = [
         "name": "键盘打字",
         "category": "日常拟音",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻敲","远处 · 轻敲","近身 · 重敲","远处 · 重敲"],
         "queries": [
             {"layer": "hit", "label": "键盘打字", "q": "键盘打字", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2807,7 +2808,7 @@ _RECIPE_DEFS = [
         "name": "鼠标点击",
         "category": "日常拟音",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻点","远处 · 轻点","近身 · 重点","远处 · 重点"],
         "queries": [
             {"layer": "hit", "label": "鼠标点击", "q": "鼠标点击", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2818,7 +2819,7 @@ _RECIPE_DEFS = [
         "name": "相机快门",
         "category": "日常拟音",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻按","远处 · 轻按","近身 · 重按","远处 · 重按"],
         "queries": [
             {"layer": "hit", "label": "相机快门", "q": "相机快门", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2829,7 +2830,7 @@ _RECIPE_DEFS = [
         "name": "倒水",
         "category": "日常拟音",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 缓倒","远处 · 缓倒","近身 · 猛倒","远处 · 猛倒"],
         "queries": [
             {"layer": "hit", "label": "倒水", "q": "倒水", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2840,7 +2841,7 @@ _RECIPE_DEFS = [
         "name": "踩冰碎裂",
         "category": "碰撞与转场",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻踩","远处 · 轻踩","近身 · 重踩","远处 · 重踩"],
         "queries": [
             {"layer": "hit", "label": "踩冰碎裂", "q": "踩冰碎裂", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2851,7 +2852,7 @@ _RECIPE_DEFS = [
         "name": "玻璃破碎",
         "category": "碰撞与转场",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻碎","远处 · 轻碎","近身 · 爆碎","远处 · 爆碎"],
         "queries": [
             {"layer": "hit", "label": "玻璃破碎", "q": "玻璃破碎", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2862,7 +2863,7 @@ _RECIPE_DEFS = [
         "name": "玻璃轻碰",
         "category": "碰撞与转场",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻碰","远处 · 轻碰","近身 · 重碰","远处 · 重碰"],
         "queries": [
             {"layer": "hit", "label": "玻璃轻碰", "q": "玻璃轻碰", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
@@ -2873,7 +2874,7 @@ _RECIPE_DEFS = [
         "name": "呼啸转场",
         "category": "碰撞与转场",
         "mode": "oneshot",
-        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "labels": ["近身 · 轻掠","远处 · 轻掠","近身 · 猛啸","远处 · 猛啸"],
         "queries": [
             {"layer": "hit", "label": "呼啸转场", "q": "呼啸转场", "prob": 1.0,
              "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},

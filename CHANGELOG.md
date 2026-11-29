@@ -7,6 +7,7 @@
 
 ### Fixed / 修复
 
+- **全部 34 条配方的四角标签按引擎真实语义重写**。引擎里 `x` 是远近（0 近 / 1 远）、`y` 是轻重（0 轻 / 1 重），面板左→右 = 近→远、上→下 = 轻→重，所以四角顺序必须是 **[左上 近·轻] [右上 远·轻] [左下 近·重] [右下 远·重]**。之前的标签是 [远·轻, 远·重, 近·轻, 近·重]，**上下轴反了**（拖到左上角写着「远处」实际引擎给的是近身）。现在全部改成 4 条一组、按真实顺序，并按素材各自命名强度轴（微风/强风、细雨/暴雨、轻步/重步、慢驶/疾驶、轻擦/用力、轻敲/重敲、轻碎/爆碎…）；`door_wood` 原来没有 labels，补上 / All 34 recipes' corner labels rewritten to match the engine's real axis order (near/far horizontally, light/heavy vertically)
 - **采样拟音的图标补齐**（车辆 / 衣物摩擦 / 日常拟音 / 碰撞与转场 之前全是圆圈兜底）：`RECIPE_ICONS` 从 8 条扩到 **36 条**、`RECIPE_CAT_ICONS` 从 3 条扩到 **7 条** —— 轿车/湿路/摩托、布料/尼龙/皮革、键盘/鼠标/相机/倒水、踩冰/玻璃破碎/玻璃轻碰/呼啸、六种地面脚步，以及 10 条环境音各自的图标。实测逐类逐条检查：7 个分类 + 每条配方都渲染出真实路径（`ok(Np/Mc)`），**没有一个再落到 circle 兜底** / Filled in the missing recipe and category icons so nothing falls back to a plain circle
 - **触控板四角标签改从配方的 `labels` 字段读**：之前的标签是写死在 HTML 里的「远处 · 轻步 / 重步…」，所有配方共用一套字。现在新增 `padCornerLabels()`：后端给 4 条就按「左上/右上/左下/右下」直接用；只给 2 条（像 Dayu 那种 `[强度 X 轴, 距离 Y 轴]`）就按轴拼成四角。实测环境音显示「远处 · 微风 / 远处 · 强风 / 近处 · 微风 / 近处 · 强风」，脚步是「近身 · 轻步 / 近身 · 重步 / 远处 · 轻步 / 远处 · 重步」，敲木门是「近身 · 轻柔 …」 / Pad corner labels now come from each recipe's `labels` instead of one hard-coded set
 - **采样拟音：声音配方改成折叠下拉，标题不再被触控板压住**：① 标题/层信息从「绝对定位浮在顶部」改回正常文档流（`shrink-0`），触控板在剩余空间居中，层数多也不会叠字 —— 实测标题底 319px、触控板顶 396px，**无重叠**；② 「声音配方」变成一行可点开的下拉（`▸ 声音配方 4 层`），默认收起，展开后限高 150px 滚动；选中配方时自动收起并更新层数 / The layer list is now a collapsible dropdown and the recipe title sits in normal flow so the pad cannot overlap it

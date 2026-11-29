@@ -9,9 +9,9 @@ function stemsGain(stemId, mix, x, y) {
     let gain = role * (0.45 + 0.55 * intensity);
     // 距离：远处整体变轻，高频衰减更多
     gain *= STEM_HIGH.has(stemId) ? (0.45 + 0.55 * near) : (0.80 + 0.20 * near);
-    // 整体电平：以前乘 0.55，四条腿合起来只有 -30 dBFS 左右，
-    // 加上细节层本来是稀疏事件，听感就是「时有时无」。现在抬到 1.45 并把上限卡在 0.9。
-    return Math.max(0, Math.min(0.9, gain * 1.45));
+    // 整体电平：1.45 是「换连续床」那轮为了盖住稀疏感抬上去的，实测偏响一档；
+    // 现在按 -6 dB（一半）收到 0.72，上限仍卡 0.9。
+    return Math.max(0, Math.min(0.9, gain * 0.72));
 }
 
 function applyStemsGains(x, y) {

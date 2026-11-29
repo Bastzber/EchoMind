@@ -7,6 +7,7 @@
 
 ### Fixed / 修复
 
+- **透视皮肤的弹窗/右键菜单改回玻璃**（用户反馈刷成近黑跟透明皮肤不搭）：半透明 + 背景模糊，靠 `backdrop-filter` 糊掉背后内容保证可读 —— 弹窗卡片 `rgba(20,23,31,.82)` + `blur(26px) saturate(150%)`，右键菜单 `rgba(22,25,34,.72)` + `blur(22px) saturate(160%)` + 1px 白描边 + 文字投影；作用域内 `--bg-secondary/--bg-tertiary` 同步为 .72~.86 半透明，根上仍是 `transparent`（主界面照旧透）/ Dialogs and context menus in the see-through skins are translucent glass again instead of solid black
 - **搜索结果按匹配百分比排序**：结果列表不再被「最近导入 / 文件名」那套列表排序器重排（它按 id 字符串比，把 93%、72%、84%、58% 打成一锅粥）/ Search results are no longer reordered by id, which scrambled the match percentages
 - 排序下拉切换时用最近一次渲染的数据源重画，不再拿搜索框文本重画（原来在搜索结果页换排序会掉回整库）/ Changing the sort now re-renders the current data source instead of falling back to the whole library
 - 「最近导入」排序其实一直是乱序：`sortSounds` 拿 `id` 比大小，而 `id` 是 file_uuid（UUID 字符串），比出来等于随机。现在按 `createdAt` 排，后端 `get_files_cursor_page` 补回 `created_at` 字段 / "Recently imported" sorting never worked (it compared UUID strings); it now uses the real `created_at`, which the files cursor endpoint now returns

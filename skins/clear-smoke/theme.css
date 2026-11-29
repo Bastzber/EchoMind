@@ -53,32 +53,57 @@ header [class*="rounded"], header [class*="badge"] {
 /* 波形画布本身也不许有底色（画笔颜色来自 --bg-secondary，已设 transparent） */
 #mainWaveform, #waveformCanvasBottom { background: transparent !important; }
 
-/* ===== 弹窗 / 右键菜单 / 浮层：必须能看清 =====
-   透视款把 --bg-secondary / --bg-tertiary 设成了 transparent（为了让面板透出桌面），
-   但弹窗和菜单也是吃这两个变量的，结果采样拟音那种面板直接变成透明、和背景叠在一起。
-   这里把这些浮层作用域内的表面色改回实色 —— 不管弹窗是写死在 index.html 里，
-   还是脚本 createElement 动态拼出来的，都按 class 特征命中。 */
+/* ===== 弹窗 / 右键菜单 / 浮层：玻璃感保留，但要看得清 =====
+   透视款把 --bg-secondary / --bg-tertiary 设成 transparent（主界面才透得出桌面），
+   弹窗和菜单也吃这两个变量，于是整块变透明、背后列表直接透上来。
+   处理思路不是刷成黑底（跟透视皮肤打架），而是：半透明 + 强背景模糊 + 细描边 + 文字投影。
+   backdrop-filter 会把背后的内容糊掉，所以 .55~.72 的透明度已经足够可读。 */
 [class*="fixed inset-0"],
 [class*="fixed inset-0"] * {
-  --bg-secondary: rgba(17,19,25,.97);
-  --bg-tertiary: rgba(26,28,36,.97);
+  --bg-secondary: rgba(20, 23, 31, 0.82);
+  --bg-tertiary: rgba(30, 34, 44, 0.86);
 }
 [class*="shadow-xl"][class*="fixed"],
 [class*="shadow-xl"][class*="fixed"] *,
 [class*="shadow-2xl"][class*="fixed"],
 [class*="shadow-2xl"][class*="fixed"] * {
-  --bg-secondary: rgba(15,17,23,.97);
-  --bg-tertiary: rgba(24,26,34,.97);
+  --bg-secondary: rgba(22, 25, 34, 0.72);
+  --bg-tertiary: rgba(32, 36, 47, 0.78);
 }
-/* 已知的几个大件，直接点名兜底 */
-#recipeModal > div, #recipeModal [style*="border-color"],
+/* 弹窗卡片：玻璃 + 模糊 */
+#recipeModal > div, #recipeModal [class*="rounded-xl"],
 #sfxModal > div, #settingsModal > div, #inputModal > div,
 #brokenFilesModal > div, #firstTimeSetupModal > div,
 #skinOverlay > div, #appConfirmOverlay .ac-panel {
-  background-color: rgba(15,17,23,.97) !important;
+  background-color: rgba(20, 23, 31, 0.82) !important;
+  backdrop-filter: blur(26px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
+  border-color: rgba(255, 255, 255, 0.13) !important;
 }
-/* 弹窗里的列表行/输入框也补一层底色，不然行和行会糊在一起 */
+/* 右键菜单 / 下拉：同样是玻璃，只是更薄一点 */
+[class*="shadow-xl"][class*="fixed"],
+[class*="shadow-2xl"][class*="fixed"] {
+  background-color: rgba(22, 25, 34, 0.72) !important;
+  backdrop-filter: blur(22px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55) !important;
+}
+[class*="shadow-xl"][class*="fixed"] * , [class*="shadow-2xl"][class*="fixed"] * {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+}
+/* 浮层里的输入框 */
 [class*="fixed inset-0"] input, [class*="fixed inset-0"] select, [class*="fixed inset-0"] textarea,
 [class*="shadow-xl"][class*="fixed"] input, [class*="shadow-xl"][class*="fixed"] select {
-  background-color: rgba(255,255,255,.07) !important;
+  background-color: rgba(255, 255, 255, 0.09) !important;
+  border-color: rgba(255, 255, 255, 0.16) !important;
+}
+
+/* 弹窗的「卡片」就是浮层的直接子元素：给它玻璃 + 模糊（里面的小块别再叠模糊，会糊成一团） */
+[class*="fixed inset-0"] > div {
+  background-color: rgba(20, 23, 31, 0.82) !important;
+  backdrop-filter: blur(26px) saturate(150%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.5) !important;
 }

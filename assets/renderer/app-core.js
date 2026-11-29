@@ -1073,6 +1073,10 @@ async function openRecipeModal() {
     if (!modal) return;
     modal.classList.remove('hidden');
     modal.classList.add('flex');
+    // 打开时定好层级：选过配方就停在那条的分类里，没选过就看分类列表
+    if (!recipeState.openCategory && recipeState.current) {
+        recipeState.openCategory = recipeState.current.category || null;
+    }
     if (!recipeState.recipes.length) {
         try {
             const data = await rendererApi.get('/api/v1/recipes');
@@ -1107,29 +1111,65 @@ function recipeIconSvg(id, category, size) {
     return '<svg viewBox="0 0 18 18" width="' + s + '" height="' + s + '" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
 }
 
+// 左侧配方列表：两级 —— 先列大类（环境音 / 脚步 / …），点进去再看该类的配方
 function renderRecipeList() {
     const list = document.getElementById('recipeList');
     if (!list) return;
     list.innerHTML = '';
+
     const groups = {};
     recipeState.recipes.forEach((recipe) => {
         (groups[recipe.category] = groups[recipe.category] || []).push(recipe);
     });
-    Object.keys(groups).forEach((category) => {
+    const categories = Object.keys(groups);
+
+    // 没有展开分类时：只列大类（带条数），跟主界面「库 / 整理」的分组观感一致
+    if (!recipeState.openCategory) {
         const head = document.createElement('div');
-        head.className = 'flex items-center gap-1.5 px-2 pt-3 pb-1 text-[10px] uppercase tracking-wider opacity-55';
-        head.innerHTML = recipeIconSvg(null, category, 11) + '<span>' + category + '</span>';
+        head.className = 'px-2 pt-1 pb-1 text-[10px] uppercase tracking-wider opacity-55';
+        head.textContent = '配方分类';
         list.appendChild(head);
-        groups[category].forEach((recipe) => {
+        categories.forEach((category) => {
             const item = document.createElement('button');
-            item.className = 'recipe-item w-full text-left px-2 py-1.5 rounded-md text-sm hover:bg-white/5 flex items-center gap-2'
-                + (recipe.usable ? '' : ' opacity-40 cursor-not-allowed');
-            item.innerHTML = '<span class="recipe-item-ico">' + recipeIconSvg(recipe.id, recipe.category) + '</span>'
-                + '<span class="recipe-item-name">' + recipe.name + '</span>';
-            item.disabled = !recipe.usable;
-            item.addEventListener('click', () => selectRecipe(recipe));
+            item.className = 'recipe-cat w-full text-left px-2 py-1.5 rounded-md text-sm hover:bg-white/5 flex items-center gap-2';
+            item.innerHTML = '<span class="recipe-item-ico">' + recipeIconSvg(null, category) + '</span>'
+                + '<span class="flex-1 truncate">' + category + '</span>'
+                + '<span class="text-[10px] opacity-45">' + groups[category].length + '</span>';
+            item.addEventListener('click', () => {
+                recipeState.openCategory = category;
+                renderRecipeList();
+            });
             list.appendChild(item);
         });
+        return;
+    }
+
+    // 展开某个分类：顶部一行返回，下面只列这一类的配方
+    const category = recipeState.openCategory;
+    const items = groups[category] || [];
+    const back = document.createElement('button');
+    back.className = 'recipe-back w-full text-left px-2 py-1.5 mb-1 rounded-md text-xs hover:bg-white/5 flex items-center gap-1.5 opacity-70';
+    back.innerHTML = '<span>‹</span><span>全部分类</span>';
+    back.addEventListener('click', () => {
+        recipeState.openCategory = null;
+        renderRecipeList();
+    });
+    list.appendChild(back);
+    const head = document.createElement('div');
+    head.className = 'flex items-center gap-1.5 px-2 pb-1 text-[10px] uppercase tracking-wider opacity-55';
+    head.innerHTML = recipeIconSvg(null, category, 11) + '<span>' + category + '</span>';
+    list.appendChild(head);
+    items.forEach((recipe) => {
+        const item = document.createElement('button');
+        const active = recipeState.current && recipeState.current.id === recipe.id;
+        item.className = 'recipe-item w-full text-left px-2 py-1.5 rounded-md text-sm hover:bg-white/5 flex items-center gap-2'
+            + (recipe.usable ? '' : ' opacity-40 cursor-not-allowed')
+            + (active ? ' bg-white/10' : '');
+        item.innerHTML = '<span class="recipe-item-ico">' + recipeIconSvg(recipe.id, recipe.category) + '</span>'
+            + '<span class="recipe-item-name">' + recipe.name + '</span>';
+        item.disabled = !recipe.usable;
+        item.addEventListener('click', () => selectRecipe(recipe));
+        list.appendChild(item);
     });
 }
 

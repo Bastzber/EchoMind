@@ -834,15 +834,49 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
     return stems or None
 
 
-def to_wav_bytes(samples: np.ndarray, sample_rate: int = TARGET_SR) -> bytes:
-    pcm = np.clip(samples, -1.0, 1.0)
-    pcm16 = (pcm * 32767).astype("<i2")
+def to_stereo(samples: np.ndarray, sample_rate: int = TARGET_SR, spread_ms: float = 9.0) -> np.ndarray:
+    """单声道 → 立体声（L/R 形状为 (n, 2)）。
+
+    做法是给右声道一个 9ms 的短延迟（Haas 效应）+ 微量交叉混合：
+    - 不会像「双单声道」那样听起来还是在正中间（那种相关度 1.0，等于没做）
+    - 也不会相位相反导致单声道折叠时消失（交叉混合保证了相关度仍然很高）
+    """
+    mono = np.asarray(samples, dtype=np.float32).flatten()
+    if mono.size == 0:
+        return np.zeros((0, 2), dtype=np.float32)
+    delay = max(1, int(spread_ms * sample_rate / 1000.0))
+    if mono.size > delay * 4:
+        right = np.concatenate([np.zeros(delay, dtype=np.float32), mono[:-delay]])
+    else:
+        right = mono
+    left_out = mono + 0.12 * right
+    right_out = right + 0.12 * mono
+    peak = float(max(np.max(np.abs(left_out)), np.max(np.abs(right_out))))
+    if peak > 0.99:
+        left_out *= 0.99 / peak
+        right_out *= 0.99 / peak
+    return np.stack([left_out, right_out], axis=1).astype(np.float32)
+
+
+def to_wav_bytes(samples: np.ndarray, sample_rate: int = TARGET_SR, stereo: bool = True) -> bytes:
+    """PCM16 WAV。默认输出立体声（素材是单声道时用 Haas 延迟展开）。"""
+    arr = np.asarray(samples, dtype=np.float32)
+    if stereo and arr.ndim == 1:
+        arr = to_stereo(arr, sample_rate)
+    if arr.ndim == 1:
+        pcm = np.clip(arr, -1.0, 1.0)
+        interleaved = (pcm * 32767).astype("<i2")
+        channels = 1
+    else:
+        pcm = np.clip(arr, -1.0, 1.0)
+        interleaved = (pcm * 32767).astype("<i2").reshape(-1)
+        channels = int(arr.shape[1])
     out = io.BytesIO()
     with wave.open(out, "wb") as handle:
-        handle.setnchannels(1)
+        handle.setnchannels(channels)
         handle.setsampwidth(2)
         handle.setframerate(sample_rate)
-        handle.writeframes(pcm16.tobytes())
+        handle.writeframes(interleaved.tobytes())
     return out.getvalue()
 
 

@@ -153,6 +153,9 @@ function renderRecipeLayers() {
 
 function selectRecipe(recipe) {
     recipeState.current = recipe;
+    // 记住所属分类：下次打开弹窗还停在这一类
+    if (recipeState) recipeState.openCategory = recipe.category || recipeState.openCategory;
+    if (typeof renderRecipeList === 'function') renderRecipeList();
     recipeState.events = [];
     recipeState.lastSession = null;
     recipeState.sample = null;

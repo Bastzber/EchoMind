@@ -389,3 +389,12 @@ async function showTagManagerModal() {
     lucide.createIcons();
 }
 
+// 拖动/缩放窗口时给 body 加 .emo-moving：主进程每帧重算 backdrop-filter 很吃 GPU，
+// 关掉之后拖动才跟手（配合 DWM 背景模糊时尤其明显）。
+document.addEventListener('DOMContentLoaded', () => {
+    try {
+        window.electronAPI?.onWindowMoving?.((moving) => {
+            document.body.classList.toggle('emo-moving', Boolean(moving));
+        });
+    } catch (_e) { /* 没有这个 API 就算了 */ }
+});

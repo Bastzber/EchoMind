@@ -653,6 +653,15 @@
         #oNav .o-nav-badge{font-size:10.5px}
 
         /* 导航不自己滚动，整列一起滚（避免出现两个滚动条） */
+
+        /* 拖动/缩放窗口期间：关掉 backdrop-filter 和动画，让窗口跟手
+           （主进程会在 move/resize 时给 body 加 .emo-moving） */
+        body.emo-moving, body.emo-moving * {
+            backdrop-filter: none !important;
+            -webkit-backdrop-filter: none !important;
+            animation-play-state: paused !important;
+        }
+
         #leftAside{overflow-y:auto}
         #oNav{max-height:none;overflow:visible}
 

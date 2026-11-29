@@ -2048,6 +2048,9 @@ function applyWindowsAcrylicBlur(win) {
     return;
   }
   const tint = process.env.ECHOMIND_ACRYLIC_TINT || '0x400A0A0A'; // AABBGGRR：深色 + 25% 不透明
+  // 3 = ACCENT_ENABLE_BLURBEHIND（高斯模糊，开销小，拖动不卡）
+  // 4 = ACCENT_ENABLE_ACRYLICBLURBEHIND（更「亚克力」，Win10 上拖动掉帧明显）
+  const accentState = String(process.env.ECHOMIND_ACRYLIC_MODE || '').toLowerCase() === 'acrylic' ? 4 : 3;
   const script = [
     "$ErrorActionPreference='SilentlyContinue'",
     'Add-Type -TypeDefinition @"',
@@ -2059,7 +2062,7 @@ function applyWindowsAcrylicBlur(win) {
     '  [DllImport("user32.dll")] public static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);',
     '  public static int Apply(IntPtr hwnd, int gradientColor) {',
     '    AccentPolicy policy = new AccentPolicy();',
-    '    policy.AccentState = 4;            // ACCENT_ENABLE_ACRYLICBLURBEHIND',
+    '    policy.AccentState = ' + accentState + ';',
     '    policy.AccentFlags = 2;',
     '    policy.GradientColor = gradientColor;',
     '    policy.AnimationId = 0;',
@@ -2085,7 +2088,7 @@ function applyWindowsAcrylicBlur(win) {
       detached: false,
     });
     child.on('error', (error) => console.warn('[Blur] 调用失败:', error && error.message));
-    child.on('exit', (code) => console.log('[Blur] 亚克力模糊已应用 hwnd=' + hwnd + ' exit=' + code));
+    child.on('exit', (code) => console.log('[Blur] 背景模糊已应用 hwnd=' + hwnd + ' state=' + accentState + ' exit=' + code));
   } catch (error) {
     console.warn('[Blur] 启动 powershell 失败:', error && error.message);
   }
@@ -2130,6 +2133,23 @@ function createWindow() {
   // A preload failure removes every desktop API from the renderer while the
   // HTML can still look healthy. Capture it explicitly instead of allowing a
   // browser-only fallback to masquerade as a working installed application.
+  // 拖动/缩放窗口时先关掉页面级的 backdrop-filter：每帧重算模糊很吃 GPU，
+  // 配合 DWM 的背景模糊会更明显（用户反馈「拖动像有延迟」）。
+  let moveTimer = null;
+  const notifyMoving = (moving) => {
+    try {
+      if (!mainWindow || mainWindow.isDestroyed()) return;
+      mainWindow.webContents.send('window-moving', moving);
+    } catch (_e) { /* 忽略 */ }
+  };
+  const onMoveOrResize = () => {
+    notifyMoving(true);
+    if (moveTimer) clearTimeout(moveTimer);
+    moveTimer = setTimeout(() => notifyMoving(false), 180);
+  };
+  mainWindow.on('move', onMoveOrResize);
+  mainWindow.on('resize', onMoveOrResize);
+
   mainWindow.on('resize', () => saveWindowBounds(mainWindow));
   mainWindow.on('move', () => saveWindowBounds(mainWindow));
   // 关闭时立刻落盘，别让防抖把最后一次尺寸丢掉

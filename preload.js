@@ -153,6 +153,14 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
 
   // 后端就绪事件监听
+  // 窗口正在拖动/缩放（渲染层据此暂停 backdrop-filter，拖动才跟手）
+  onWindowMoving: (callback) => {
+    const handler = (_event, moving) => {
+      try { callback(Boolean(moving)); } catch (_e) { /* 渲染层异常不连累主进程 */ }
+    };
+    ipcRenderer.on('window-moving', handler);
+    return () => ipcRenderer.removeListener('window-moving', handler);
+  },
   onBackendReady: (callback) => {
     ipcRenderer.on('backend-ready', callback);
   },

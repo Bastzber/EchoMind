@@ -56,15 +56,44 @@ def _looks_like_checkpoint(path: Path) -> bool:
     )
 
 
+def _packaged_weight_dirs() -> list:
+    """安装包自带的权重位置（V23 起随包发，装完离线可用）。
+
+    打包版把权重解到 exe 同级 models/omnivoice；开发态在仓库 models/omnivoice。
+    """
+    dirs = []
+    try:
+        # 打包版后端在 <包根>\resources\backend\soundbot-backend\ 下，
+        # 权重在 <包根>\models\omnivoice —— 往上走几级都查一遍最稳。
+        exe_dir = Path(sys.executable).resolve().parent
+        for ancestor in [exe_dir] + list(exe_dir.parents)[:4]:
+            dirs.append(ancestor / "models" / "omnivoice")
+        dirs.append(exe_dir / "resources" / "models" / "omnivoice")
+    except Exception:
+        pass
+    try:
+        dirs.append(Path(__file__).resolve().parents[2] / "models" / "omnivoice")
+    except Exception:
+        pass
+    return dirs
+
+
 def find_local_weights() -> str:
     """找一份可用的 OmniVoice 权重目录，找不到返回空串。
 
-    顺序：EchoMind 自己的目录 -> 本机已存在的 HF 缓存（比如 VoiceStudio 下过的那份）。
-    复用缓存是为了省掉 3.1 GB 的重复下载，用户机器上通常只有第一处。
+    顺序：EchoMind 自己的目录 -> 安装包自带的目录 -> 本机已存在的 HF 缓存
+    （比如 VoiceStudio 下过的那份）。复用缓存是为了省掉 3.1 GB 的重复下载。
     """
     own = weights_dir()
     if _looks_like_checkpoint(own):
         return str(own)
+
+    for packaged in _packaged_weight_dirs():
+        try:
+            if _looks_like_checkpoint(packaged):
+                return str(packaged)
+        except Exception:
+            continue
 
     candidates = []
     hf_home = os.environ.get("HF_HOME") or os.environ.get("HUGGINGFACE_HUB_CACHE")

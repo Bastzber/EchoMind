@@ -169,6 +169,7 @@
 
 - 采样拟音补齐 **34 条配方 / 7 个分类**（环境音 10、脚步 6、车辆 3、衣物摩擦 3、门与开关 4、日常拟音 4、碰撞与转场 4），全部绑定专业拟音素材包，不再从通用库里随机抽样 / Sampling Foley now ships 34 recipes across 7 categories, all bound to a dedicated sound-design pack instead of random library samples
 - 「我创建的音效」入口：声音克隆 / AI 造音 / 采样拟音三类产物按来源聚合，点分类只看那一类 / New "Created by me" drawer groups voice-clone, AI sound and Foley output by source
+- 安装包内置 OmniVoice 声音克隆权重（3.1 GB）与本地 TTS 引擎 Breeze（3.6 GB）：首次使用克隆不再联网下载，断网也能用 / The installer now carries the OmniVoice cloning weights and the local Breeze engine, so cloning works offline on first use
 - 采样拟音保存新增「另存到文件夹」：直接复制成 <名字>.wav，不用等索引就能试听 / Recipe saves can now write straight to a chosen folder as a named WAV, usable without waiting for indexing
 - 新手引导：装完第一次启动强制弹窗，9 步带高亮的实操指引，右上角可跳过，设置里能重看 / First-run guided tour with nine highlighted steps, skippable and replayable from settings
 - 四套毛玻璃皮肤（V3 冷色 / 暖色，V4 轻纱 / 薄烟）：列表、工具栏、播放器、弹层全部透视，桌面图标透出时做模糊 / Four frosted-glass skins with transparent panels across list, toolbar, player and popups plus desktop blur

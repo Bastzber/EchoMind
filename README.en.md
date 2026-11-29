@@ -39,7 +39,7 @@ names, tags, descriptions, or anything that identifies a person. You can turn it
 | **Full installer (V6)** (~3.3 GB) | Unzip and run | [Baidu Netdisk](https://pan.baidu.com/s/1Tp9P_0Pc2m-dR-lX9fOcyg?pwd=73ca)　code: `73ca` |
 | One-sentence description pack | Bundled in the installer root | `win-unpacked\EchoMind-描述包.json` |
 
-> **The Netdisk copy is the V23 build (6.75 GB, includes the knowledge pack, description pack, tag pack, the local TTS engine Breeze and the CLAP/BGE index models).**
+> **The Netdisk copy is the V23 build (9.42 GB, includes the knowledge pack, description pack, tag pack, the local TTS engine Breeze, the OmniVoice cloning weights and the CLAP/BGE index models).**
 > The installer is ~3.3 GB, above GitHub's 2 GB per-asset limit, so it is distributed via Baidu Netdisk; the [Releases](https://github.com/Bastzber/EchoMind/releases) page only carries release notes.
 >
 > Unzip, then run `win-unpacked\EchoMind.exe`. The first launch loads the CLAP model (30–60 s) and indexes your library.

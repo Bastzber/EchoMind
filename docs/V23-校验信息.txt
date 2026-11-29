@@ -4,23 +4,25 @@
 版本号    0.3.0-beta.23
 构建号    r01
 打包时间  2026-11-30
-体积      7,251,165,491 字节（6.75 GB）
-SHA256    AD01C9C8827214C45366C14BA454ED852C5EEC567D15448970582C37204D24FD
+体积      10,109,339,048 字节（9.42 GB）
+SHA256    66B706BEE1B56F625E7B47AFEBEC9DE2781F6985B7AE908194D5065065DCF786
 
 包内清单（解压后顶层）
   EchoMind.exe              237.9 MB    主程序（Electron 45.2.2）
-  resources\app.asar        13 MB      界面与业务代码（打包版为解包目录）
+  resources\app.asar        13 MB      界面与业务代码
   resources\backend         后端（FastAPI + PyInstaller 冻结）
   resources\models          CLAP + BGE 索引模型（约 0.8 GB）
-  breeze\                   本地语音引擎 + 音色模型（3.6 GB）
-  EchoMind-知识包.zip        152.6 MB   音效知识包
-  EchoMind-标签包.json       17.3 MB    系统标签词表
-  EchoMind-描述包.json       18.0 MB    六万条素材描述
+  models\omnivoice\         3.1 GB      OmniVoice 声音克隆权重（装完离线可用）
+  breeze\                   3.6 GB      本地语音引擎 + 音色模型
+  EchoMind-知识包.zip        152.6 MB    音效知识包
+  EchoMind-标签包.json       17.3 MB     系统标签词表
+  EchoMind-描述包.json       18.0 MB     六万条素材描述
   premiere-panel\            PR 面板插件
   安装说明.txt / 更新说明.txt
 
+说明    OmniVoice 权重已随包发，程序会先找 <包根>\models\omnivoice，
+        找不到才联网下载（约 3.1 GB）。所以装完不联网也能做声音克隆。
 不含    音效素材与用户库数据（在你的 %APPDATA%\EchoMind 里）
-不含    OmniVoice 声音克隆权重（约 3.1 GB，首次使用时自动下载）
 
 校验方法（PowerShell）
   Get-FileHash .\EchoMind测试版V23.zip -Algorithm SHA256

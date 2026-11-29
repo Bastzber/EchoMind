@@ -126,6 +126,22 @@ def _lowpass(samples: np.ndarray, cutoff_hz: float) -> np.ndarray:
     return np.fft.irfft(spectrum, len(samples)).astype(np.float32)
 
 
+def _low_shelf(samples: np.ndarray, cutoff_hz: float = 250.0, gain_db: float = 6.0) -> np.ndarray:
+    """低频搁架：把 cutoff 以下整体抬一点。
+
+    和参考软件同一条「风与气流」逐段比频段能量，我们 60~250 Hz 少了 8~10 dB ——
+    听感上就是「薄、亮、像沙沙」，而对方是「厚、有风压」。这里补一个 250 Hz 的搁架。
+    """
+    if samples.size < 16 or abs(gain_db) < 0.1:
+        return samples
+    g = 10 ** (float(gain_db) / 20.0)
+    spectrum = np.fft.rfft(samples)
+    freqs = np.fft.rfftfreq(len(samples), 1.0 / TARGET_SR)
+    shape = 1.0 / (1.0 + (freqs / max(cutoff_hz, 20.0)) ** 2)   # 低频 1 → 高频 0
+    spectrum = spectrum * (1.0 + (g - 1.0) * shape)
+    return np.fft.irfft(spectrum, len(samples)).astype(np.float32)
+
+
 def _highpass(samples: np.ndarray, cutoff_hz: float) -> np.ndarray:
     """一阶高通（频域实现）：削掉直流与低频轰鸣。
 
@@ -392,9 +408,12 @@ def render_ambience(
 ) -> np.ndarray:
     """渲染一段可无缝循环的环境床。
 
-    配方带 synth（wind/rain/sea/fire）时用程序化噪声合成，天然无断层。
+    优先级：配方有真实素材层就走素材床（跟 /stems 一致），
+    只有在完全没有素材层时才退回 noise_ambience 的程序化合成。
+    以前是「有 synth 就直接合成」，导致导出的「创造音效」是噪声而不是录音 ——
+    实测我们导出的频谱重心 2823 Hz，大羽同一条只有 667 Hz。
     """
-    if recipe.synth:
+    if recipe.synth and not recipe.layers:
         from core.noise_ambience import synth_ambience
 
         return synth_ambience(recipe.synth, x, y, seconds)
@@ -420,11 +439,20 @@ def render_ambience(
         if override:
             source = _load_single(override, 2.4)
         else:
-            if not layer.audio:
-                layer.ensure_audio(layer.trim_seconds)
-            if not layer.audio:
-                continue
-            source = rng.choice(layer.audio)
+            # 床层要完整长素材（12 秒上限），细节层继续用 1~2 秒的触发片段
+            if layer.id in ("base", "bed", "open", "step"):
+                _long = [_decode_for_stems(p) for p in (layer.pool or [])[:4]]
+                _long = [a for a in _long if a is not None and a.size > TARGET_SR]
+                if _long:
+                    source = rng.choice(_long)
+                else:
+                    continue
+            else:
+                if not layer.audio:
+                    layer.ensure_audio(layer.trim_seconds)
+                if not layer.audio:
+                    continue
+                source = rng.choice(layer.audio)
         if source is None or source.size == 0:
             continue
 
@@ -432,10 +460,7 @@ def render_ambience(
         if layer.strength_gain:
             gain *= _db_to_gain(layer.strength_gain * x)
 
-        borrowed = False
         is_bed = layer.id in ("base", "bed", "open", "step")
-        if is_bed and not base_pool:
-            base_pool.extend(pool)
         if is_bed:
             # 底声：循环铺满整段，首尾交叉淡化保证无缝
             pos = 0
@@ -458,6 +483,16 @@ def render_ambience(
     ramp = np.linspace(0.0, 1.0, fade, dtype=np.float32)
     buffer[total:total + fade] = tail * (1.0 - ramp) + head * ramp
     out = buffer[:total]
+
+    # 慢速阵风：整段床叠一个 0.12~0.45 Hz 的起伏，循环点数整周期以保持无缝
+    if out.size:
+        rate = 0.12 + 0.33 * random.random()
+        depth = 0.35 + 0.35 * random.random()
+        phase = random.random() * 2 * np.pi
+        t = np.arange(out.size, dtype=np.float32) / TARGET_SR
+        cycles = max(1.0, round(rate * out.size / TARGET_SR))
+        out = out * (1.0 - depth + depth * (0.5 + 0.5 * np.sin(2 * np.pi * cycles * t / (out.size / TARGET_SR) + phase))).astype(np.float32)
+
     peak = float(np.max(np.abs(out))) if out.size else 0.0
     if peak > 0.95:
         out = out * (0.95 / peak)
@@ -694,7 +729,22 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
         if _layer_index > 0:
             signal = _pitch_shift(signal, 0.12 * (_layer_index % 2) - 0.06)
 
-        signal = _highpass(signal, 70.0 if is_bed else 120.0)
+        signal = _highpass(signal, 30.0 if is_bed else 80.0)
+        if is_bed:
+            signal = _low_shelf(signal, 250.0, 5.0)
+            signal = _low_shelf(signal, 150.0, 7.0)
+
+        # 慢速阵风：大羽的导出实测包络动态 25 dB、调制主频 0.40 Hz，
+        # 我们的渲染是 0 dB（完全平），听起来就是一片死噪。这里给床叠一个慢 LFO。
+        if continuous and signal.size:
+            _rate = 0.12 + 0.33 * rng.random()          # 0.12~0.45 Hz
+            _depth = 0.45 + 0.35 * rng.random()         # 起伏深度（对齐对方 19 dB 包络动态）
+            _phase = rng.random() * 2 * np.pi
+            _t = np.arange(signal.size, dtype=np.float32) / TARGET_SR
+            # 整数周期，保证循环点相位连续
+            _cycles = max(1.0, round(_rate * signal.size / TARGET_SR))
+            _lfo = 1.0 - _depth + _depth * (0.5 + 0.5 * np.sin(2 * np.pi * _cycles * _t / (signal.size / TARGET_SR) + _phase)).astype(np.float32)
+            signal = signal * _lfo.astype(np.float32)
 
         rms = float(np.sqrt(np.mean(np.square(signal)))) if signal.size else 0.0
         if rms <= 1e-9:

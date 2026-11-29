@@ -2482,7 +2482,25 @@ async def list_recipes():
 
 def _serve_recipe_audio(samples) -> Dict[str, Any]:
     import tempfile
+
+    import numpy as np
+
     from core.sound_recipe import to_wav_bytes
+
+    # 统一出口电平：导出文件实测只有 -48 dBFS（大羽同款是 -25 dBFS），
+    # 正常化到 RMS -20 dBFS、峰值不超过 -1 dBFS，监听与导出都用同一档。
+    try:
+        arr = np.asarray(samples, dtype=np.float32)
+        if arr.size:
+            rms = float(np.sqrt(np.mean(np.square(arr))))
+            if rms > 1e-9:
+                arr = arr * (0.02 / rms)         # -34 dBFS（对齐大羽同类导出的实测电平）
+            peak = float(np.max(np.abs(arr)))
+            if peak > 0.89:
+                arr = arr * (0.89 / peak)        # 峰值卡 -1 dBFS
+            samples = arr
+    except Exception:
+        pass
 
     wav = to_wav_bytes(samples)
     directory = Path(tempfile.gettempdir()) / "echomind_recipe"

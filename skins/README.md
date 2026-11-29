@@ -20,6 +20,16 @@
 - Windows 10 没有系统级 Mica/Acrylic（那是 Win11 的 `backgroundMaterial`），
   所以「连桌面一起糊」做不到；想那样得在主进程里调 Win32 `SetWindowCompositionAttribute`。
 - 流光动画对 `prefers-reduced-motion: reduce` 会自动静止。
+## 透视款（clear-veil / clear-smoke）的做法
+
+整窗**只有一层纱**：纱铺在 `body` 上，其余所有面板（顶栏 / 左栏 / 工具栏 / 详情栏 / 播放条 / 列表）
+一律 `background: transparent`。这样才能做到「哪里都透」，而不是列表透、侧栏黑。
+
+分层的活儿交给 `--border-color`（1px 描边）+ 极淡的 `--bg-secondary/--bg-tertiary`（2~6% 白）+ 文字投影。
+
+> 坑：如果给面板单独加 `background: rgba(...)`，它会在 body 的纱上再叠一层，
+> 结果就是「面板那块看不见桌面、列表那块看得见」——正是这次要修的样子。
+
 ## 弹窗不透明度（必须看）
 
 毛玻璃皮肤最容易犯的错：把弹窗（设置 / 皮肤选择 / 确认卡 / 下拉菜单）也做成半透明，

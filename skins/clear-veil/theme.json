@@ -5,10 +5,10 @@
   "version": "1.0",
   "mode": "dark",
   "colors": {
-    "--bg-primary": "rgba(8,9,13,.70)",
-    "--bg-secondary": "rgba(12,14,19,.58)",
-    "--bg-tertiary": "rgba(22,25,33,.56)",
-    "--border-color": "rgba(255,255,255,.16)",
+    "--bg-primary": "rgba(8,9,13,.46)",
+    "--bg-secondary": "rgba(255,255,255,.02)",
+    "--bg-tertiary": "rgba(255,255,255,.05)",
+    "--border-color": "rgba(255,255,255,.15)",
     "--text-primary": "#f2f4fa",
     "--text-secondary": "#c2c9d8",
     "--accent-color": "#6b8afd"

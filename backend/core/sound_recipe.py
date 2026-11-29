@@ -8,6 +8,7 @@
 
 import io
 import logging
+import os
 import random
 import wave
 from dataclasses import dataclass, field
@@ -662,6 +663,7 @@ def build_from_library(
     max_sample_seconds: float = 3.0,
     mode: str = "step",
     synth: str = "",
+    fixed_files: Optional[Dict[str, List[str]]] = None,
 ) -> Recipe:
     """用库内检索结果自动组装一个配方。
 
@@ -672,6 +674,26 @@ def build_from_library(
     db = get_db_manager()
     layers: List[Layer] = []
     for spec in queries:
+        layer_id = str(spec.get("layer") or "layer")
+        # 固定素材优先：配方里点名的文件，不再走关键词随机池（大羽那种「专用素材包」思路）
+        named = [p for p in ((fixed_files or {}).get(layer_id) or []) if p and os.path.exists(p)]
+        if named:
+            layers.append(
+                Layer(
+                    id=layer_id,
+                    pool=named[:limit],
+                    gain_db=float(spec.get("gain_db", 0) or 0),
+                    prob=float(spec.get("prob", 1.0) or 1.0),
+                    offset_ms=tuple(spec.get("offset_ms", (0, 0)) or (0, 0)),
+                    pitch_span=float(spec.get("pitch_span", 0.0) or 0.0),
+                    trim_seconds=float(spec.get("trim_seconds", 1.2) or 1.2),
+                    label=str(spec.get("label") or layer_id),
+                    strength_gain=float(spec.get("strength_gain", 0.0) or 0.0),
+                    prob_min=float(spec.get("prob_min", -1.0)),
+                    prob_max=float(spec.get("prob_max", -1.0)),
+                )
+            )
+            continue
         rows = db.fts_search("default", spec["q"], limit=limit * 4)
         required = [str(k).lower() for k in (spec.get("require") or []) if str(k).strip()]
 

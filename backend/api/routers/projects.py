@@ -91,21 +91,7 @@ def _zh_text_status(*a, **k):
     return _d.call("_zh_text_status", *a, **k)
 
 
-async def create_project(*a, **k):
-    return await _d.call("create_project", *a, **k)
 
-
-async def get_imported_folder_mappings(*a, **k):
-    return await _d.call("get_imported_folder_mappings", *a, **k)
-
-
-
-async def get_user_folders(*a, **k):
-    return await _d.call("get_user_folders", *a, **k)
-
-
-async def import_selected_files(*a, **k):
-    return await _d.call("import_selected_files", *a, **k)
 
 
 class CreateFolderRequest(BaseModel):
@@ -142,7 +128,9 @@ async def import_project_files(
         client_id=request.client_id,
         project_id=project_id,
     )
-    return await import_selected_files(payload, background_tasks)
+    from api.routers import scan_import as _scan_import
+
+    return await _scan_import.import_selected_files(payload, background_tasks)
 
 
 @router.get("/api/v1/projects/{project_id}/index/status")

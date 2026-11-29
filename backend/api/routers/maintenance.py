@@ -33,10 +33,6 @@ async def _backfill_durations_task(*a, **k):
     return await _d.call("_backfill_durations_task", *a, **k)
 
 
-async def get_project(*a, **k):
-    return await _d.call("get_project", *a, **k)
-
-
 @router.post("/api/v1/maintenance/prune-collections")
 async def prune_empty_collections(
     project_id: str = Query(default="default"),

@@ -122,14 +122,6 @@ def _write_backup_manifest(*a, **k):
     return _d.call("_write_backup_manifest", *a, **k)
 
 
-def delete_db_file(*a, **k):
-    return _d.call("delete_db_file", *a, **k)
-
-
-def folder_stats(*a, **k):
-    return _d.call("folder_stats", *a, **k)
-
-
 class ReviewMoveRequest(BaseModel):
     file_uuid: str
     target_dir: str

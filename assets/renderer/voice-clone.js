@@ -594,7 +594,14 @@ function showVoiceCloneModal(options = {}) {
             } catch (firstError) {
                 // Breeze 缺样音文稿：别再静默用默认声音，当场让用户补上再重试
                 if (firstError?.code === 'voice_ref_text_missing' && voiceState.profileId) {
-                    const text = window.prompt('这个音色还没有「样音文稿」，Breeze 会用默认声音。这段样音里说的原话是什么？', '');
+                    // Electron 里没有 window.prompt，走自绘输入框
+                    const text = await appPrompt({
+                        title: '补上样音文稿',
+                        body: '这个音色还没有样音文稿，Breeze 会用默认声音。填这段样音里说的原话，必须和录音一字不差。',
+                        label: '样音里的原话',
+                        value: '',
+                        confirmLabel: '保存并重试',
+                    });
                     if (text && text.trim()) {
                         await rendererApi.patch('/api/v1/voice/profiles/' + encodeURIComponent(voiceState.profileId), {
                             ref_text: text.trim(),

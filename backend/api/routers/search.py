@@ -36,10 +36,6 @@ async def _search_task(*a, **k):
     return await _d.call("_search_task", *a, **k)
 
 
-async def get_project(*a, **k):
-    return await _d.call("get_project", *a, **k)
-
-
 @router.post("/api/v1/search", response_model=schemas.SearchResponse)
 async def search_audio(request: schemas.SearchRequest):
     """

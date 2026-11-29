@@ -36,14 +36,6 @@ def _text_embedding_config_signature(*a, **k):
     return _d.call("_text_embedding_config_signature", *a, **k)
 
 
-async def get_all_projects(*a, **k):
-    return await _d.call("get_all_projects", *a, **k)
-
-
-async def get_project(*a, **k):
-    return await _d.call("get_project", *a, **k)
-
-
 
 @router.post("/api/v1/ai/chat")
 async def ai_chat(request: schemas.AIChatRequest):

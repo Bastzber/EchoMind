@@ -370,10 +370,11 @@ async function loadAndPlaySound(sound) {
 
     } catch (error) {
         console.error('[loadAndPlaySound] 总体错误:', error);
+        // 统一走应用内通知，不留 native alert（Electron 里它会阻塞渲染进程）
         if (typeof showNotification === 'function') {
             showNotification('播放失败: ' + error.message, 'error');
         } else {
-            alert('播放失败: ' + error.message);
+            console.error('播放失败: ' + error.message);
         }
         // 确保即使出错也更新 UI
         isPlaying = false;

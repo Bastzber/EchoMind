@@ -410,7 +410,10 @@ def render_ambience(
         if layer.strength_gain:
             gain *= _db_to_gain(layer.strength_gain * x)
 
+        borrowed = False
         is_bed = layer.id in ("base", "bed", "open", "step")
+        if is_bed and not base_pool:
+            base_pool.extend(pool)
         if is_bed:
             # 底声：循环铺满整段，首尾交叉淡化保证无缝
             pos = 0
@@ -499,6 +502,102 @@ def render_ambience_performance(
     if peak > 0.95:
         buffer = buffer * (0.95 / peak)
     return buffer
+
+
+def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[str, np.ndarray]]:
+    """把配方的层素材拼成 4 条「可无缝循环」的音轨（真实录音，不是噪声合成）。
+
+    为什么要有这个：环境音以前走 noise_ambience.synth_stems（频域噪声合成），
+    听感是「一片沙沙」而不是真实的自然声；配方层其实早就从库里挑好了真实素材
+    （风声/雨声/浪声……），只是都在 render_hit / render_ambience 里用，
+    /stems 这条「长按演奏」的路径没用上。这个函数把真实素材做成长循环音轨。
+
+    做法：
+    - 每层取 pool 里的样本，按 80ms 等功率交叉淡化依次拼接，直到铺满 seconds；
+    - 把「本该接在结尾之后」的那段叠回开头 → 循环点连续，不会有咔哒声；
+    - 每条按 RMS 归一到统一电平，再按层 gain_db 拉开层次，最后削峰防爆音；
+    - 某层没有素材（比如雨天没有雷声）时借用底声并压低，避免出现一条静音轨。
+    """
+    layers = [layer for layer in (recipe.layers or []) if layer is not None][:4]
+    if not layers:
+        return None
+
+    import random as _random
+
+    rng = _random.Random()
+    total = int(max(2.0, seconds) * TARGET_SR)
+    xfade = int(0.08 * TARGET_SR)
+    loop_fade = int(0.30 * TARGET_SR)
+    stems: Dict[str, np.ndarray] = {}
+    base_pool: List[np.ndarray] = []
+
+    for layer in layers:
+        if not layer.audio:
+            try:
+                layer.ensure_audio(layer.trim_seconds or 2.0)
+            except Exception:
+                pass
+        pool = [arr for arr in (layer.audio or []) if arr is not None and arr.size > TARGET_SR // 4]
+        borrowed = False
+        if not pool:
+            pool = list(base_pool)
+            borrowed = True
+        if not pool:
+            continue
+
+        is_bed = layer.id in ("base", "bed", "open", "step")
+        if is_bed and not base_pool:
+            base_pool.extend(pool)
+
+        chunks: List[np.ndarray] = []
+        filled = 0
+        guard = 0
+        while filled < total + xfade * 2 and guard < 600:
+            guard += 1
+            piece = np.asarray(rng.choice(pool), dtype=np.float32).flatten()
+            if piece.size < 16:
+                continue
+            if not is_bed:
+                piece = piece * (0.35 + 0.65 * rng.random())  # 细节层每次音量不同，避免机械感
+            chunks.append(piece)
+            filled += max(1, piece.size - xfade)
+        if not chunks:
+            continue
+
+        signal = chunks[0].copy()
+        for piece in chunks[1:]:
+            k = int(min(xfade, signal.size, piece.size))
+            if k <= 1:
+                signal = np.concatenate([signal, piece])
+                continue
+            ramp = np.linspace(0.0, np.pi / 2.0, k, dtype=np.float32)
+            merged = signal[-k:] * np.cos(ramp) + piece[:k] * np.sin(ramp)
+            signal = np.concatenate([signal[:-k], merged, piece[k:]])
+
+        if signal.size >= total + loop_fade:
+            head = signal[:total].astype(np.float32).copy()
+            ramp = np.linspace(0.0, 1.0, loop_fade, dtype=np.float32)
+            head[:loop_fade] = head[:loop_fade] * ramp + signal[total:total + loop_fade] * (1.0 - ramp)
+        elif signal.size >= total:
+            head = signal[:total].astype(np.float32).copy()
+        else:
+            reps = int(np.ceil(total / max(1, signal.size)))
+            head = np.tile(signal, reps)[:total].astype(np.float32)
+
+        rms = float(np.sqrt(np.mean(np.square(head)))) if head.size else 0.0
+        if rms <= 1e-9:
+            continue
+        # 统一到跟原来噪声音轨一样响（实测噪声轨 base 约 0.17），再按层 gain_db 压
+        head = head * (0.42 / rms)
+        head = head * _db_to_gain(layer.gain_db or 0.0)
+        if borrowed:
+            head = head * 0.5
+        peak = float(np.max(np.abs(head))) if head.size else 0.0
+        if peak > 0.9:
+            head = head * (0.9 / peak)
+        stems[layer.id] = head.astype(np.float32)
+
+    return stems or None
 
 
 def to_wav_bytes(samples: np.ndarray, sample_rate: int = TARGET_SR) -> bytes:

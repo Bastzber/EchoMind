@@ -2238,6 +2238,211 @@ _RECIPE_FILES: Dict[str, Dict[str, List[str]]] = {
         "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-1.wav"],
         "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-2.wav"],
     },
+    "step_wood": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-4.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-5.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-6.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-7.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-8.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-9.wav",
+        ],
+    },
+    "step_forest": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\foreststep-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\foreststep-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\foreststep-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\foreststep-4.wav",
+        ],
+    },
+    "step_sand": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-4.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-5.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-6.wav",
+        ],
+    },
+    "step_concrete": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-4.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-5.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-6.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-7.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-8.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-9.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-10.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-11.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-12.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-13.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-14.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-15.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-16.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-17.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-18.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-19.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-20.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-21.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-22.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-23.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-24.wav",
+        ],
+    },
+    "step_gravel": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-4.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-5.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-6.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-7.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-8.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-9.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-10.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-11.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-12.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-13.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-14.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-15.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-16.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-17.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-18.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-19.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-20.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-21.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-22.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-23.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-24.wav",
+        ],
+    },
+    "step_ice": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\ice-1.wav",
+        ],
+    },
+    "veh_car": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\carpass-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\carpass-2.wav",
+        ],
+    },
+    "veh_wet": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wetpass-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wetpass-2.wav",
+        ],
+    },
+    "veh_moto": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\motopass-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\motopass-2.wav",
+        ],
+    },
+    "cloth_cotton": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-4.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-5.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-6.wav",
+        ],
+    },
+    "cloth_nylon": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-4.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-5.wav",
+        ],
+    },
+    "cloth_leather": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\leather-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\leather-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\leather-3.wav",
+        ],
+    },
+    "os_knock": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\knock-1.wav",
+        ],
+    },
+    "os_door": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\door-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\door-2.wav",
+        ],
+    },
+    "os_bell": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\bell-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\bell-2.wav",
+        ],
+    },
+    "os_keys": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\keys-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\keys-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\keys-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\keys-4.wav",
+        ],
+    },
+    "os_mouse": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\mouse-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\mouse-2.wav",
+        ],
+    },
+    "os_camera": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\camera-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\camera-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\camera-3.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\camera-4.wav",
+        ],
+    },
+    "os_pour": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\waterpour-1.wav",
+        ],
+    },
+    "os_icebreak": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\ice-1.wav",
+        ],
+    },
+    "os_glass": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\glass-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\glass-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\glass-3.wav",
+        ],
+    },
+    "os_clink": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\clink-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\clink-2.wav",
+        ],
+    },
+    "os_whoosh": {
+        "hit": [
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\whoosh-1.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\whoosh-2.wav",
+            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\whoosh-3.wav",
+        ],
+    },
 }
 
 _RECIPE_DEFS = [
@@ -2437,6 +2642,259 @@ _RECIPE_DEFS = [
              "require": ["开门", "门"]},
             {"layer": "latch", "q": "咔哒", "prob": 0.25, "gain_db": -14.0, "offset_ms": [120, 320],
              "trim_seconds": 0.5, "require": ["咔哒", "锁"]},
+        ],
+    },
+    {
+        "id": "step_wood",
+        "name": "木板脚步",
+        "category": "脚步",
+        "mode": "steps",
+        "labels": ["轻步 → 重步","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "木板脚步", "q": "木板脚步", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "step_forest",
+        "name": "林地脚步",
+        "category": "脚步",
+        "mode": "steps",
+        "labels": ["轻步 → 重步","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "林地脚步", "q": "林地脚步", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "step_sand",
+        "name": "沙地脚步",
+        "category": "脚步",
+        "mode": "steps",
+        "labels": ["轻步 → 重步","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "沙地脚步", "q": "沙地脚步", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "step_concrete",
+        "name": "水泥脚步",
+        "category": "脚步",
+        "mode": "steps",
+        "labels": ["轻步 → 重步","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "水泥脚步", "q": "水泥脚步", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "step_gravel",
+        "name": "碎石脚步",
+        "category": "脚步",
+        "mode": "steps",
+        "labels": ["轻步 → 重步","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "碎石脚步", "q": "碎石脚步", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "step_ice",
+        "name": "冰面脚步",
+        "category": "脚步",
+        "mode": "steps",
+        "labels": ["轻步 → 重步","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "冰面脚步", "q": "冰面脚步", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "veh_car",
+        "name": "轿车驶过",
+        "category": "车辆",
+        "mode": "vehicle",
+        "labels": ["远处 → 近处","慢 → 快"],
+        "queries": [
+            {"layer": "hit", "label": "轿车驶过", "q": "轿车驶过", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "veh_wet",
+        "name": "湿路车辆",
+        "category": "车辆",
+        "mode": "vehicle",
+        "labels": ["远处 → 近处","慢 → 快"],
+        "queries": [
+            {"layer": "hit", "label": "湿路车辆", "q": "湿路车辆", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "veh_moto",
+        "name": "摩托驶过",
+        "category": "车辆",
+        "mode": "vehicle",
+        "labels": ["远处 → 近处","慢 → 快"],
+        "queries": [
+            {"layer": "hit", "label": "摩托驶过", "q": "摩托驶过", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "cloth_cotton",
+        "name": "普通布料",
+        "category": "衣物摩擦",
+        "mode": "cloth",
+        "labels": ["轻擦 → 用力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "普通布料", "q": "普通布料", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "cloth_nylon",
+        "name": "尼龙外套",
+        "category": "衣物摩擦",
+        "mode": "cloth",
+        "labels": ["轻擦 → 用力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "尼龙外套", "q": "尼龙外套", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "cloth_leather",
+        "name": "皮革衣物",
+        "category": "衣物摩擦",
+        "mode": "cloth",
+        "labels": ["轻擦 → 用力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "皮革衣物", "q": "皮革衣物", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_knock",
+        "name": "敲木门",
+        "category": "门与开关",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "敲木门", "q": "敲木门", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_door",
+        "name": "门开合",
+        "category": "门与开关",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "门开合", "q": "门开合", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_bell",
+        "name": "门铃",
+        "category": "门与开关",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "门铃", "q": "门铃", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_keys",
+        "name": "键盘打字",
+        "category": "日常拟音",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "键盘打字", "q": "键盘打字", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_mouse",
+        "name": "鼠标点击",
+        "category": "日常拟音",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "鼠标点击", "q": "鼠标点击", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_camera",
+        "name": "相机快门",
+        "category": "日常拟音",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "相机快门", "q": "相机快门", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_pour",
+        "name": "倒水",
+        "category": "日常拟音",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "倒水", "q": "倒水", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_icebreak",
+        "name": "踩冰碎裂",
+        "category": "碰撞与转场",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "踩冰碎裂", "q": "踩冰碎裂", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_glass",
+        "name": "玻璃破碎",
+        "category": "碰撞与转场",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "玻璃破碎", "q": "玻璃破碎", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_clink",
+        "name": "玻璃轻碰",
+        "category": "碰撞与转场",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "玻璃轻碰", "q": "玻璃轻碰", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
+        ],
+    },
+    {
+        "id": "os_whoosh",
+        "name": "呼啸转场",
+        "category": "碰撞与转场",
+        "mode": "oneshot",
+        "labels": ["轻柔 → 有力","近身 → 远处"],
+        "queries": [
+            {"layer": "hit", "label": "呼啸转场", "q": "呼啸转场", "prob": 1.0,
+             "gain_db": 0.0, "trim_seconds": 1.2, "strength_gain": 4.0},
         ],
     },
 ]

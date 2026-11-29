@@ -250,6 +250,8 @@ def render_hit(
     x = min(max(float(x), 0.0), 1.0)
     y = min(max(float(y), 0.0), 1.0)
 
+    # 每种引擎的素材该多长：脚步/单击是短促一击，衣物摩擦要 2 秒，车辆驶过要整条 8 秒
+    trim_seconds = {"vehicle": 8.0, "cloth": 2.4, "steps": 1.2, "oneshot": 2.0}.get(recipe.mode, 0.9)
     cutoff = 18000 * (2500 / 18000) ** x        # 远处更闷
     gain_db = -9.0 * x                           # 远处更轻
     pitch_semi = 3.0 - 7.0 * y                   # 重步更低沉
@@ -259,7 +261,7 @@ def render_hit(
 
     # 指定了单个素材：只播这一条，不叠任何层（最干净）
     if sample:
-        single = _load_single(sample, 0.9)
+        single = _load_single(sample, trim_seconds)
         if single is not None:
             jitter_pitch = rng.uniform(-0.25, 0.25) * variation
             jitter_gain = rng.uniform(-1.5, 1.5) * variation
@@ -296,7 +298,7 @@ def render_hit(
                 continue
 
         if not layer.audio:
-            layer.ensure_audio(layer.trim_seconds)
+            layer.ensure_audio(max(layer.trim_seconds or 0.0, trim_seconds))
             # 干净优先：只保留最短的一批样本（长样本往往是一串脚步/带环境）
             if layer.audio:
                 layer.audio.sort(key=lambda arr: len(arr))
@@ -330,10 +332,19 @@ def render_hit(
         spec = spec * np.clip(freqs / 90.0, 0.0, 1.0)
         buffer = np.fft.irfft(spec, len(buffer)).astype(np.float32)
 
-    # 触发结果控制在 1.0 秒内，并做尾部淡出，避免"一步"拖着长长尾巴
-    limit = int(1.0 * TARGET_SR)
+    # 触发结果长度：脚步/单击 1 秒内，布料 2.4 秒，车辆整条（最多 9 秒）
+    limit = int({"vehicle": 9.0, "cloth": 2.4, "steps": 1.0, "oneshot": 2.4}.get(recipe.mode, 1.0) * TARGET_SR)
     if len(buffer) > limit:
         buffer = buffer[:limit]
+    # 车辆驶过：给整条加一个「远 → 近 → 远」的包络，否则就是一段生硬的车声
+    if recipe.mode == "vehicle" and buffer.size > TARGET_SR // 2:
+        n = buffer.size
+        t = np.linspace(0.0, 1.0, n, dtype=np.float32)
+        peak_at = 0.35 + 0.25 * x            # x 越远，最近点越靠后
+        sigma = 0.22 + 0.10 * (1.0 - x)
+        arc = np.exp(-0.5 * ((t - peak_at) / sigma) ** 2)
+        buffer = buffer * (0.15 + 0.85 * arc)
+
     tail = min(int(0.07 * TARGET_SR), len(buffer) // 3)
     if tail > 1:
         buffer[-tail:] *= np.linspace(1.0, 0.0, tail, dtype=np.float32)

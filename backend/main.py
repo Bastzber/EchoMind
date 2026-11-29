@@ -747,6 +747,8 @@ from api.routers import waveform as _waveform_router  # noqa: E402
 from api.routers import index_hash as _index_hash_router  # noqa: E402
 from api.routers import embed as _embed_router  # noqa: E402
 from api.routers import files_query as _files_query_router  # noqa: E402
+from api.routers import system as _system_router  # noqa: E402
+from api.routers import scan_import as _scan_import_router  # noqa: E402
 # _run_hash_backfill 被 db.py / knowledge.py 通过 _deps 桥按名字回 main 取，再导出一份。
 from api.routers.index_hash import _run_hash_backfill, _backfill_content_hashes  # noqa: E402,F401
 # _waveform_payload 搬进 waveform.py 了，files.py 通过 _deps 桥按名字回 main 取，再导出一份。
@@ -764,6 +766,8 @@ app.include_router(_waveform_router.router)
 app.include_router(_index_hash_router.router)
 app.include_router(_embed_router.router)
 app.include_router(_files_query_router.router)
+app.include_router(_system_router.router)
+app.include_router(_scan_import_router.router)
 app.include_router(_similar_router.router)
 app.include_router(_data_admin_router.router)
 app.include_router(_tts_stream_router.router)
@@ -946,129 +950,10 @@ async def websocket_scan_progress(websocket: WebSocket, client_id: str):
 
 # ==================== 健康检查 ====================
 
-@app.get("/api/v1/health", response_model=schemas.HealthResponse)
-def health_check():
-    """
-    健康检查接口
-
-    返回服务状态、版本号和当前设备信息
-    """
-    from core.audio_service import get_audio_service
-
-    audio_runtime = get_audio_service().runtime_status()
-    audio_decoder_available = bool(audio_runtime["available"])
-    return schemas.HealthResponse(
-        status="healthy" if audio_decoder_available else "degraded",
-        version=config.APP_VERSION,
-        device=config.get_device(),
-        model_loaded=is_embedder_loaded(),
-        audio_decoder_available=audio_decoder_available,
-    )
-
-
-@app.get(
-    "/api/v1/runtime/capabilities",
-    response_model=schemas.RuntimeCapabilitiesResponse,
-)
-async def get_runtime_capabilities():
-    """Report required and optional frozen-runtime capabilities.
-
-    The response is safe to show in a startup diagnostic: it never includes
-    local paths, environment variables, exception messages, or credentials.
-    """
-    from core.audio_service import get_audio_service
-
-    audio_runtime = get_audio_service().runtime_status()
-    return schemas.RuntimeCapabilitiesResponse(
-        status="ready" if audio_runtime["available"] else "degraded",
-        version=config.APP_VERSION,
-        audio_decoder=schemas.AudioDecoderCapability(**audio_runtime),
-        semantic_search=schemas.SemanticSearchCapability(
-            available=is_embedder_loaded()
-        ),
-        supported_audio_extensions=sorted(config.AUDIO_FORMAT_CAPABILITIES),
-    )
-
-
-@app.get("/api/v1/model/status")
-async def get_model_status():
-    """
-    获取 AI 模型加载状态
-
-    返回模型是否已预加载到内存，以及加载进度
-    """
-    from core.model_preloader import get_preloader
-    preloader = get_preloader()
-    # Polling this endpoint is also the recovery signal after the desktop app
-    # installs/replaces a previously missing local model package. Unchanged
-    # corrupt packages are not retried on every poll.
-    preloader.retry_if_source_changed()
-
-    return {
-        "status": "success",
-        "model_status": preloader.get_status(),
-        "embedder_available": preloader.get_embedder() is not None
-    }
 
 
 # ==================== 扫描与索引 ====================
 
-@app.post("/api/v1/scan", deprecated=True)
-async def scan_and_index(request: schemas.ScanRequest):
-    """Reject the pre-v0.2 path that wrote Chroma without durable SQLite state."""
-    raise SoundBotAPIError(
-        "legacy_scan_removed",
-        "该入口已停用；请使用项目导入作业接口",
-        status_code=410,
-        details={"replacement": "/api/v1/projects/{project_id}/imports"},
-    )
-
-
-# ==================== 仅扫描文件（不建索引）====================
-@app.post("/api/v1/scan-only", response_model=schemas.ScanResponse)
-async def scan_only(request: schemas.ScanRequest):
-    """
-    仅扫描音频文件，不建立索引（用于没有模型的情况）
-    """
-    # 验证路径安全性，防止路径遍历攻击
-    if not validate_path(request.folder_path):
-        raise HTTPException(status_code=400, detail="路径包含非法字符")
-    
-    folder = Path(request.folder_path)
-    
-    if not folder.exists():
-        raise HTTPException(status_code=404, detail=f"文件夹不存在: {request.folder_path}")
-    
-    if not folder.is_dir():
-        raise HTTPException(status_code=400, detail=f"路径不是文件夹: {request.folder_path}")
-    
-    try:
-        from core.scanner import AudioScanner
-        scanner = AudioScanner()
-        audio_files = await _run_audio_work(
-            scanner.scan, str(folder), request.recursive
-        )
-        
-        audio_file_list = []
-        for f in audio_files:
-            audio_file_list.append(schemas.AudioFile(
-                path=f.path,
-                filename=f.filename,
-                duration=f.duration,
-                sample_rate=f.sample_rate,
-                channels=f.channels,
-                format=f.format,
-                size=f.size
-            ))
-        
-        return schemas.ScanResponse(
-            total=len(audio_file_list),
-            files=audio_file_list
-        )
-        
-    except Exception as e:
-        logger.error(f"扫描失败: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
 
 
 # ==================== 异步导入（带进度推送） ====================
@@ -1141,72 +1026,8 @@ async def _start_folder_import(
     }
 
 
-@app.post("/api/v1/import/async", deprecated=True)
-async def import_folder_async(
-    request: schemas.ScanRequest,
-    background_tasks: BackgroundTasks,
-    client_id: str = Query(default="default"),
-):
-    """Compatibility adapter; new callers use the project-explicit route."""
-    project_id = getattr(config, "CURRENT_PROJECT_ID", "default") or "default"
-    return await _start_folder_import(
-        project_id,
-        request.folder_path,
-        request.recursive,
-        client_id,
-        background_tasks,
-    )
 
 
-@app.post("/api/v1/import/files", deprecated=True)
-async def import_selected_files(
-    request: schemas.ImportFilesRequest,
-    background_tasks: BackgroundTasks,
-):
-    """Persist and index files selected by Electron without copying bytes over IPC."""
-    from core.audio_service import get_audio_service
-
-    db_manager = get_db_manager()
-    project_id = request.project_id or getattr(config, 'CURRENT_PROJECT_ID', 'default')
-    if not is_safe_project_id(project_id) or not db_manager.get_project(project_id):
-        raise SoundBotAPIError("project_not_found", "工程不存在", status_code=404)
-    if project_id in _projects_deleting:
-        raise SoundBotAPIError("project_deleting", "工程正在删除", status_code=409)
-    audio_service = get_audio_service()
-    accepted: List[str] = []
-    rejected: List[Dict[str, str]] = []
-    for raw_path in request.file_paths:
-        path = Path(raw_path)
-        if not path.is_file():
-            rejected.append({"path": raw_path, "reason": "not_found"})
-        elif not audio_service.is_supported(path):
-            rejected.append({"path": raw_path, "reason": "unsupported_format"})
-        else:
-            accepted.append(str(path.resolve()))
-    if not accepted:
-        raise SoundBotAPIError(
-            "no_importable_files",
-            "没有可导入的音频文件",
-            details={"rejected": rejected},
-        )
-    job_id = db_manager.create_job(project_id, "file_import", len(accepted))
-    client_id = request.client_id or "default"
-    get_ws_manager().register_task(job_id, client_id)
-    background_tasks.add_task(
-        _import_selected_files_task,
-        job_id,
-        accepted,
-        project_id,
-        client_id,
-    )
-    return {
-        "job_id": job_id,
-        "task_id": job_id,
-        "project_id": project_id,
-        "state": "pending",
-        "total": len(accepted),
-        "rejected": rejected,
-    }
 
 
 async def _import_selected_files_task(

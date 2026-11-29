@@ -101,11 +101,34 @@ function stopStems() {
     if (btn) btn.classList.add('hidden');
 }
 
+// 声音配方折叠按钮（只绑一次）
+document.addEventListener('DOMContentLoaded', () => {
+    const btn = document.getElementById('recipeLayerToggle');
+    if (!btn || btn.dataset.bound === '1') return;
+    btn.dataset.bound = '1';
+    btn.addEventListener('click', () => {
+        const box = document.getElementById('recipeLayerList');
+        const caret = document.getElementById('recipeLayerCaret');
+        if (!box) return;
+        const open = !box.classList.contains('hidden');
+        box.classList.toggle('hidden', open);
+        if (caret) caret.textContent = open ? '▸' : '▾';
+    });
+});
+
 function renderRecipeLayers() {
     const box = document.getElementById('recipeLayerList');
     const recipe = recipeState.current;
     if (!box || !recipe) return;
     box.innerHTML = '';
+
+    // 层列表默认收起：层数多的时候（环境音 4 层）展开会把触控板和标题挤在一起
+    const layersCount = (recipe.layers || []).length;
+    const countEl = document.getElementById('recipeLayerCount');
+    if (countEl) countEl.textContent = layersCount + ' 层';
+    box.classList.add('hidden');
+    const caret = document.getElementById('recipeLayerCaret');
+    if (caret) caret.textContent = '▸';
     (recipe.layers || []).forEach((layer) => {
         const row = document.createElement('div');
         row.className = 'flex items-center gap-2 py-1 text-xs';

@@ -21,10 +21,9 @@ _hash_task_running = False
 
 
 def _is_shutting_down() -> bool:
-    try:
-        return bool(_d.attr("_shutting_down"))
-    except AttributeError:
-        return False
+    from core import runtime_state as _rs
+
+    return bool(_rs.shutting_down)
 
 async def _run_hash_backfill(project_id: str) -> None:
     """补算 sha256（大文件优先，限速避免打满机械盘）。可重复调用，跑完即退出。"""

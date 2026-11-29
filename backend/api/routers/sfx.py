@@ -42,8 +42,10 @@ def SoundBotAPIError(*a, **k):
     return _d.attr("SoundBotAPIError")(*a, **k)
 
 
-def _get_project_index_lock(*a, **k):
-    return _d.call("_get_project_index_lock", *a, **k)
+def _get_project_index_lock(project_id):
+    from core import runtime_state as _rs
+
+    return _rs.get_project_index_lock(project_id)
 
 
 def _get_project_searcher(*a, **k):

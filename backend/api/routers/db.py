@@ -41,7 +41,8 @@ def get_ws_manager():
 
 
 def _projects_deleting():
-    return _d.attr("_projects_deleting")
+    from core import runtime_state as _rs
+    return _rs.projects_deleting
 router = APIRouter(tags=["db"])
 
 

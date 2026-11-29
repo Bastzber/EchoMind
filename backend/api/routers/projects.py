@@ -44,6 +44,12 @@ def _get_active_text_indexer(*a, **k):
     return _d.call("_get_active_text_indexer", *a, **k)
 
 
+def _rs_state():
+    from core import runtime_state as _rs
+
+    return _rs
+
+
 def _get_project_index_lock(*a, **k):
     """同步函数：返回 asyncio.Lock（不是协程），调用方用 async with。"""
     return _d.call("_get_project_index_lock", *a, **k)
@@ -51,16 +57,18 @@ def _get_project_index_lock(*a, **k):
 
 
 
-def _soft_index_lock(*a, **k):
-    return _d.call("_soft_index_lock", *a, **k)
+def _soft_index_lock(project_id, timeout=0.6):
+    return _rs_state().soft_index_lock(project_id, timeout)
+
+
 def _projects_deleting():
     """正在删除的工程集合（主模块持有，这里取引用）。"""
-    return _d.attr("_projects_deleting")
+    return _rs_state().projects_deleting
 
 
 def _index_progress():
     """主模块里的 _index_progress() 是 dict（不是函数），要取对象本身。"""
-    return _d.attr("_index_progress")
+    return _rs_state().index_progress
 
 
 def _invalidate_text_metadata_for_paths_locked(*a, **k):
@@ -863,7 +871,8 @@ def get_ws_manager():
 
 
 def _automatic_index_tasks():
-    return _d.attr("_automatic_index_tasks")
+    from core import runtime_state as _rs
+    return _rs.automatic_index_tasks
 
 
 def reset_searcher(*a, **k):

@@ -100,8 +100,12 @@ _executor = ThreadPoolExecutor(max_workers=4)
 # 表现就是「导入进度长时间不动」（用户 11-01 18:2x 卡在 9%）。
 _db_executor = ThreadPoolExecutor(max_workers=1)
 _model_executor = ThreadPoolExecutor(max_workers=1)
-_project_index_locks: Dict[str, asyncio.Lock] = {}
-_projects_deleting: set[str] = set()
+from core import runtime_state as _rs
+
+# 锁 / 状态统一放 core/runtime_state.py（set、dict 用引用共享，改成员生效；
+# bool 一律写 runtime_state.shutting_down = True）
+_project_index_locks = _rs._project_index_locks
+_projects_deleting = _rs.projects_deleting
 
 # 大批量导入时不在导入循环里逐条算 CLAP/BGE 向量
 # （每文件 ~50ms，7 万条要好几个小时）；先入库 + 波形，向量标记 pending，
@@ -109,9 +113,9 @@ _projects_deleting: set[str] = set()
 IMPORT_INLINE_INDEX_LIMIT = 500
 
 # 索引进度心跳：影子索引完成前 ready 不会变，用这个让界面看出"在动"
-_index_progress = {"audio": 0, "text": 0, "target": 0, "active": False}
-_automatic_index_tasks: Dict[str, Dict[str, Any]] = {}
-_shutting_down = False
+_index_progress = _rs.index_progress
+_automatic_index_tasks = _rs.automatic_index_tasks
+_auto_chain_failures = _rs.auto_chain_failures
 
 
 async def _run_audio_work(function, *args, **kwargs):
@@ -136,46 +140,11 @@ async def _run_model_work(function, *args, **kwargs):
     )
 
 
-def _get_project_index_lock(project_id: str) -> asyncio.Lock:
-    return _project_index_locks.setdefault(str(project_id), asyncio.Lock())
+_get_project_index_lock = _rs.get_project_index_lock
 
 
-class _SoftIndexLock:
-    # 尽力拿工程索引锁，拿不到也放行。
-    #
-    # 背景：索引任务（导入 / 重扫 / 修复）会整段持有工程锁，几十秒到几分钟。
-    # 用户的改标签、改名、改描述、收藏这些操作只动一两行数据，
-    # 排在索引后面等会让界面一直转「保存中」（11-10 实测）。
-    #
-    # 这里给一个短等待窗口：拿得到就照常互斥，拿不到就直接干。
-    # SQLite 跑在 WAL 模式，写操作本身有事务保证；而且这些操作改的是
-    # files / tags 两张表，索引任务改的是 file_artifacts，不是同一批行。
-
-    def __init__(self, project_id: str, timeout: float = 0.6):
-        self._lock = _get_project_index_lock(project_id)
-        self._timeout = timeout
-        self._acquired = False
-
-    async def __aenter__(self):
-        try:
-            await asyncio.wait_for(self._lock.acquire(), timeout=self._timeout)
-            self._acquired = True
-        except (asyncio.TimeoutError, TimeoutError):
-            logger.debug('[IndexLock] busy, proceed without waiting')
-        return self
-
-    async def __aexit__(self, exc_type, exc, tb):
-        if self._acquired:
-            try:
-                self._lock.release()
-            except RuntimeError:
-                pass
-        return False
-
-
-def _soft_index_lock(project_id: str, timeout: float = 0.6) -> _SoftIndexLock:
-    # 给 routers 用的工厂：它们通过 _d.call 拿到本函数的返回值。
-    return _SoftIndexLock(project_id, timeout)
+_SoftIndexLock = _rs.SoftIndexLock
+_soft_index_lock = _rs.soft_index_lock
 
 
 async def _prepare_import_candidate(
@@ -409,8 +378,7 @@ def _ensure_current_project(db_manager) -> str:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """应用生命周期管理"""
-    global _shutting_down
-    _shutting_down = False
+    _rs.shutting_down = False
     logger.info(f"SoundBot API 启动中...")
     logger.info(f"设备: {config.get_device()}")
     logger.info(f"数据库路径: {config.get_db_path()}")
@@ -505,7 +473,7 @@ async def lifespan(app: FastAPI):
     event_loop = asyncio.get_running_loop()
 
     def on_model_progress(stage: str, _progress: float) -> None:
-        if stage == "complete" and not _shutting_down:
+        if stage == "complete" and not _rs.shutting_down:
             # 延后 60 秒：模型就绪立刻开跑会把启动阶段拖住，HTTP 端口迟迟不绑定
             def _later() -> None:
                 try:
@@ -680,7 +648,7 @@ async def lifespan(app: FastAPI):
 
     yield
 
-    _shutting_down = True
+    _rs.shutting_down = True
     logger.info("SoundBot API 关闭中...")
     logger.info("临时文件由用户自行管理，不执行自动清理")
     preloader.remove_progress_callback(on_model_progress)
@@ -3021,7 +2989,7 @@ async def _run_automatic_reconcile(
             _automatic_index_tasks.pop(project_id, None)
         # 一次只认领 512 条，跑完如果还有积压就接着排下一批（链式），
         # 这样大批量导入照样能连续跑完，但单次中断的损失被限制在 512 条。
-        if not _shutting_down and project_id not in _projects_deleting:
+        if not _rs.shutting_down and project_id not in _projects_deleting:
             processed = int((stats or {}).get("processed") or 0)
             failed = int((stats or {}).get("failures") or 0)
             made_progress = bool(processed) and processed > failed
@@ -3064,7 +3032,7 @@ def _schedule_project_reconcile(
     reason: str,
 ) -> Optional[str]:
     """Create one durable automatic reconcile job per project at a time."""
-    if _shutting_down or project_id in _projects_deleting:
+    if _rs.shutting_down or project_id in _projects_deleting:
         return None
     db_manager = get_db_manager()
     if not is_safe_project_id(project_id) or not db_manager.get_project(project_id):
@@ -3115,7 +3083,7 @@ def _fire_user_edit_index(project_id: str) -> None:
     entry = _user_edit_pending.pop(project_id, None)
     if not entry:
         return
-    if _shutting_down or project_id in _projects_deleting:
+    if _rs.shutting_down or project_id in _projects_deleting:
         return
     kinds = list(entry.get("kinds") or [])
     reasons = ",".join(entry.get("reasons") or []) or "user_edit"
@@ -3174,7 +3142,7 @@ def _defer_user_index(project_id: str, kinds: Sequence[str], reason: str = "user
 
     连续调用只会重置计时器，不会多排任务；最长推迟 _USER_EDIT_MAX_DELAY_SECONDS。
     """
-    if _shutting_down or not project_id or project_id in _projects_deleting:
+    if _rs.shutting_down or not project_id or project_id in _projects_deleting:
         return
     valid_kinds = [
         kind for kind in dict.fromkeys(kinds or ())
@@ -3225,7 +3193,7 @@ def _schedule_model_ready_reconcile() -> None:
     每次启动都全量对账会把 5 万文件重扫一遍，期间接口明显变慢、启动像卡住。
     这里加一个 24 小时节流：首次安装/导入仍会自动建索引，但不会每次开软件都跑。
     """
-    if _shutting_down:
+    if _rs.shutting_down:
         return
     # 如果有积压（上次导入/索引被进程退出打断），必须立刻补，不能被 24h 节流挡住。
     pending_backlog = 0

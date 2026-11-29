@@ -21,6 +21,7 @@
 - **点一下列表就闪一下**：`loadAndPlaySound` 播完、`ended`、`stopPlayback` 三处都在整表重绘（200 行 + 全部迷你波形），点一次闪一次。改成只调 `updatePlayButtonState()` 逐行更新播放态，DOM 不再被推倒重建 / The list used to fully re-render (200 rows plus every mini waveform) on every play, end and stop, which made each click flash; those three paths now only update the affected rows
 - 顺带修：`updateSelectionState()` 还在给「正在播」那行加/删 `.selected`，跟新的勾选状态互相打脸（会出现没勾选却带蓝条的幽灵行）。现在它只重画迷你波形，播放态归 `.playing` 管 / `updateSelectionState()` no longer toggles the selection class, which used to paint a blue bar on rows that were not actually selected
 - 历史操作记录的撤销窗口也统一成 **10 秒**（原来 30 秒），确认卡里的两处文案同步 / The activity log's undo window is now 10s too
+- **修：毛玻璃皮肤下顶栏下拉菜单被详情面板盖住**。根因是 `backdrop-filter` 让 `header` 变成**独立层叠上下文**，里面的下拉菜单（`z-50`）只有「相对顶栏」的层级，而顶栏自己 `z-index:auto` → 排在主区域前面，菜单就被后画的详情栏压住了。给顶栏/工具栏/播放条补上 `position: relative; z-index` 之后恢复正常 / Fixed header dropdowns being painted under the detail panel: backdrop-filter turns the header into its own stacking context, so the header needs its own z-index
 - **修：毛玻璃皮肤下弹窗被「挡住」**（其实不是层级问题，是弹窗背景太透 `.74`，背后详情面板的字透上来）。四款皮肤统一兜底：设置 / 皮肤选择 / 确认卡 / 下拉菜单背景提到 `rgba(14,16,22,.97)`，玻璃只留边缘质感；`skins/README.md` 记了这条坑 / Fixed frosted skins making modals look covered: modal backgrounds raised to .97 opacity
 - **四款半透明毛玻璃皮肤**（`skins/`，装到 `%APPDATA%\EchoMind\skins\` 即可在设置里切换）：
   - `aurora-cool` 流光 · 冷 —— 紫/青/薄荷光斑缓慢漂移，玻璃面板透出流光

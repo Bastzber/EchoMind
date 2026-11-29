@@ -54,3 +54,11 @@ header,
   backdrop-filter: blur(18px) saturate(140%) !important;
   -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
 }
+
+/* backdrop-filter 会让元素变成独立层叠上下文：
+   顶栏有了它，里面的下拉菜单（z-50）就只有「相对顶栏」的层级，
+   而顶栏自己是 z-index:auto → 会排到主区域后面，菜单就被详情面板盖住。
+   给顶栏/工具栏自己一个 z-index 抬回主区域之上。 */
+header { position: relative; z-index: 40; }
+#listToolbar { position: relative; z-index: 30; }
+#playerFooter { position: relative; z-index: 30; }

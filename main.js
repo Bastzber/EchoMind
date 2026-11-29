@@ -2029,6 +2029,68 @@ async function ensureBreezeServer() {
     console.warn('[TTS] 启动本地语音服务失败:', error?.message || error);
   }
 }
+/**
+ * Windows：给窗口套一层 DWM 亚克力模糊（SetWindowCompositionAttribute）。
+ *
+ * 为什么这么写：Electron 的 backdrop-filter 只糊「页面内」的内容，糊不到窗口后面的桌面；
+ * Win10 又没有 Win11 的 backgroundMaterial。真正能糊桌面的是 Win32 的 AccentPolicy，
+ * Node 里调不了，所以借 powershell 的 Add-Type 现场编译一小段 C# 去调。
+ * 零原生依赖、零 npm 包；失败只影响观感，不影响功能。
+ */
+function applyWindowsAcrylicBlur(win) {
+  if (process.platform !== 'win32' || !win || win.isDestroyed()) return;
+  let hwnd = '0';
+  try {
+    const buf = win.getNativeWindowHandle();
+    hwnd = buf.length >= 8 ? buf.readBigUInt64LE(0).toString() : String(buf.readUInt32LE(0));
+  } catch (error) {
+    console.warn('[Blur] 取不到窗口句柄:', error && error.message);
+    return;
+  }
+  const tint = process.env.ECHOMIND_ACRYLIC_TINT || '0x400A0A0A'; // AABBGGRR：深色 + 25% 不透明
+  const script = [
+    "$ErrorActionPreference='SilentlyContinue'",
+    'Add-Type -TypeDefinition @"',
+    'using System;',
+    'using System.Runtime.InteropServices;',
+    'public class EchoMindAccent {',
+    '  [StructLayout(LayoutKind.Sequential)] public struct AccentPolicy { public int AccentState; public int AccentFlags; public int GradientColor; public int AnimationId; }',
+    '  [StructLayout(LayoutKind.Sequential)] public struct WindowCompositionAttributeData { public int Attribute; public IntPtr Data; public int SizeOfData; }',
+    '  [DllImport("user32.dll")] public static extern int SetWindowCompositionAttribute(IntPtr hwnd, ref WindowCompositionAttributeData data);',
+    '  public static int Apply(IntPtr hwnd, int gradientColor) {',
+    '    AccentPolicy policy = new AccentPolicy();',
+    '    policy.AccentState = 4;            // ACCENT_ENABLE_ACRYLICBLURBEHIND',
+    '    policy.AccentFlags = 2;',
+    '    policy.GradientColor = gradientColor;',
+    '    policy.AnimationId = 0;',
+    '    int size = Marshal.SizeOf(policy);',
+    '    IntPtr ptr = Marshal.AllocHGlobal(size);',
+    '    Marshal.StructureToPtr(policy, ptr, false);',
+    '    WindowCompositionAttributeData data = new WindowCompositionAttributeData();',
+    '    data.Attribute = 19;               // WCA_ACCENT_POLICY',
+    '    data.SizeOfData = size;',
+    '    data.Data = ptr;',
+    '    int result = SetWindowCompositionAttribute(hwnd, ref data);',
+    '    Marshal.FreeHGlobal(ptr);',
+    '    return result;',
+    '  }',
+    '}',
+    '"@',
+    "[EchoMindAccent]::Apply([IntPtr]" + hwnd + ", " + tint + ") | Out-Null",
+  ].join('\n');
+  try {
+    const child = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+      stdio: 'ignore',
+      windowsHide: true,
+      detached: false,
+    });
+    child.on('error', (error) => console.warn('[Blur] 调用失败:', error && error.message));
+    child.on('exit', (code) => console.log('[Blur] 亚克力模糊已应用 hwnd=' + hwnd + ' exit=' + code));
+  } catch (error) {
+    console.warn('[Blur] 启动 powershell 失败:', error && error.message);
+  }
+}
+
 function createWindow() {
   rendererBridgeReady = false;
   rendererPreloadFailure = null;
@@ -2059,6 +2121,11 @@ function createWindow() {
   });
   // 透明窗口在部分 Windows 显卡驱动上要显式把背景刷成全透明
   try { mainWindow.setBackgroundColor('#00000000'); } catch (e) { /* 老版本 Electron 忽略 */ }
+
+  // 真·毛玻璃：让 DWM 把窗口后面的桌面糊掉（Win10 1803+ 的 AccentPolicy）。
+  // 只用系统自带的 powershell + Add-Type，不引入任何原生依赖；
+  // 失败就算了，界面照样能看（顶多是「透出清晰桌面」而不是「透出糊掉的桌面」）。
+  applyWindowsAcrylicBlur(mainWindow);
 
   // A preload failure removes every desktop API from the renderer while the
   // HTML can still look healthy. Capture it explicitly instead of allowing a

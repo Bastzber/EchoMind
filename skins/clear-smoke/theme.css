@@ -66,7 +66,7 @@ header [class*="rounded"], header [class*="badge"] {
 #settingsModal > div, #inputModal > div, #sfxModal > div, #recipeModal > div,
 #brokenFilesModal > div, #firstTimeSetupModal > div,
 #helpTip {
-  background-color: rgba(21, 24, 32, 0.76) !important;
+  background-color: rgba(21, 24, 32, 0.64) !important;
   backdrop-filter: blur(24px) saturate(160%) !important;
   -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
   border-color: rgba(255, 255, 255, 0.12) !important;
@@ -78,7 +78,8 @@ header [class*="rounded"], header [class*="badge"] {
 [class*="shadow-"][class*="fixed"] [class*="rounded"],
 [class*="shadow-"][class*="absolute"] [class*="rounded"],
 [class*="fixed inset-0"] [class*="rounded"] {
-  background-color: rgba(32, 36, 47, 0.55);
+  /* 别再刷深色：弹窗里每块圆角都刷一层暗底，整个窗口就变成一块块黑补丁 */
+  background-color: rgba(255, 255, 255, 0.035);
 }
 [class*="shadow-"][class*="fixed"] input,
 [class*="shadow-"][class*="absolute"] input,
@@ -96,12 +97,12 @@ header [class*="rounded"], header [class*="badge"] {
 [class*="fixed inset-0"],
 .dropdown-menu,
 #helpTip {
-  --bg-secondary: rgba(21, 24, 32, 0.76);
-  --bg-tertiary: rgba(32, 36, 47, 0.62);
+  --bg-secondary: rgba(255, 255, 255, 0.045);
+  --bg-tertiary: rgba(255, 255, 255, 0.075);
 }
 /* 弹窗的「卡片」（浮层直接子元素）稍实一点，保证正文压得住 */
 [class*="fixed inset-0"] > div {
-  background-color: rgba(21, 24, 32, 0.84) !important;
+  background-color: rgba(21, 24, 32, 0.68) !important;
   backdrop-filter: blur(26px) saturate(150%) !important;
   -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;

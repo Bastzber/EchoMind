@@ -7,6 +7,7 @@
 
 ### Fixed / 修复
 
+- **透视皮肤：弹窗里不再是一块块深色补丁**。之前给「浮层内所有圆角元素」刷了 `rgba(32,36,47,.55)` 的暗底，弹窗里每块圆角都叠一层，整个窗口就变成深浅不一的黑色拼块（用户截图里采样拟音就是这样）。改成极淡白 `rgba(255,255,255,.035)` + 作用域内 `--bg-secondary/--bg-tertiary` = 4.5%/7.5% 白，浮层本体透明度从 .76 降到 **.64**（菜单 .66），仍靠 `blur(24px)` 保证可读 / Dialog interiors no longer get painted with dark patches; inner surfaces are a faint white wash and dialogs sit at .64 alpha with blur
 - **透视皮肤：所有浮层统一玻璃**（不只右键菜单）。设置弹窗、设置/文件下拉、皮肤选择器、采样拟音、帮助气泡（`#helpTip`）、各种脚本动态拼出来的窗口，全部统一成 `rgba(21,24,32,.76)` + `blur(24px) saturate(160%)` + 1px 白描边 + 投影。命中方式不靠 id 穷举：`[class*="shadow-"][class*="fixed"]` / `[class*="shadow-"][class*="absolute"]` / `.dropdown-menu` / `#helpTip` + 几个已知弹窗 id，所以 `createElement` 拼的窗口也一起生效；浮层内 `--bg-secondary/--bg-tertiary` 同步成半透明表面色兜底 / Every floating surface in the see-through skins now shares one glass recipe — dialogs, dropdowns, skin picker, help tooltip and dynamically created windows
 - **透视皮肤的弹窗/右键菜单改回玻璃**（用户反馈刷成近黑跟透明皮肤不搭）：半透明 + 背景模糊，靠 `backdrop-filter` 糊掉背后内容保证可读 —— 弹窗卡片 `rgba(20,23,31,.82)` + `blur(26px) saturate(150%)`，右键菜单 `rgba(22,25,34,.72)` + `blur(22px) saturate(160%)` + 1px 白描边 + 文字投影；作用域内 `--bg-secondary/--bg-tertiary` 同步为 .72~.86 半透明，根上仍是 `transparent`（主界面照旧透）/ Dialogs and context menus in the see-through skins are translucent glass again instead of solid black
 - **搜索结果按匹配百分比排序**：结果列表不再被「最近导入 / 文件名」那套列表排序器重排（它按 id 字符串比，把 93%、72%、84%、58% 打成一锅粥）/ Search results are no longer reordered by id, which scrambled the match percentages

@@ -23,6 +23,8 @@
     "GET /api/v1/audio/effect-presets",
     "GET /api/v1/audio/{file_path:path}",
     "GET /api/v1/config/temp-dir",
+    "GET /api/v1/created-sounds",
+    "GET /api/v1/created-sounds/{source}",
     "GET /api/v1/data/usage",
     "GET /api/v1/db/broken-files",
     "GET /api/v1/db/duplicates/backups",

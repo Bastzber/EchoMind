@@ -1,0 +1,27 @@
+回声 EchoMind 测试版 V23 · 校验信息
+
+文件名    EchoMind测试版V23.zip
+版本号    0.3.0-beta.23
+构建号    r01
+打包时间  2026-11-30
+体积      7,251,165,491 字节（6.75 GB）
+SHA256    AD01C9C8827214C45366C14BA454ED852C5EEC567D15448970582C37204D24FD
+
+包内清单（解压后顶层）
+  EchoMind.exe              237.9 MB    主程序（Electron 45.2.2）
+  resources\app.asar        13 MB      界面与业务代码（打包版为解包目录）
+  resources\backend         后端（FastAPI + PyInstaller 冻结）
+  resources\models          CLAP + BGE 索引模型（约 0.8 GB）
+  breeze\                   本地语音引擎 + 音色模型（3.6 GB）
+  EchoMind-知识包.zip        152.6 MB   音效知识包
+  EchoMind-标签包.json       17.3 MB    系统标签词表
+  EchoMind-描述包.json       18.0 MB    六万条素材描述
+  premiere-panel\            PR 面板插件
+  安装说明.txt / 更新说明.txt
+
+不含    音效素材与用户库数据（在你的 %APPDATA%\EchoMind 里）
+不含    OmniVoice 声音克隆权重（约 3.1 GB，首次使用时自动下载）
+
+校验方法（PowerShell）
+  Get-FileHash .\EchoMind测试版V23.zip -Algorithm SHA256
+  比对结果应与上面的 SHA256 一致

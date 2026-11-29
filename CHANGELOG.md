@@ -161,6 +161,34 @@
 - 排序下拉的默认项从「最近导入」改成「匹配度」（新增项，排第一）：搜索结果按匹配百分比从高到低，整库列表保持后端下发的导入顺序；导入时间 / 文件名 / 时长 / 体积仍可手动切换 / The sort dropdown now defaults to a new Relevance (match percentage) entry, with import time, filename, duration and size still available
 - `assets/renderer/context-menu.js` 按功能拆成 5 个文件（菜单本体 / 转码 / 标签 / 文件操作 / 批量重命名），行数 1,317 → 307+135+237+97+558，全局语义不变，`index.html` 里补了 4 个 `script defer` 标签 / Split context-menu.js into five per-feature modules (menu core, transcode, tags, file ops, batch rename); all symbols stay global, four extra script tags added
 
+## [0.3.0-beta.23] - 2026-11-30 (Prerelease / 预发布)
+
+> 测试版 V23。这一轮把采样拟音从「能出声」做到「能交付」：素材换成专业拟音包、引擎重写、远近强弱真正可听，另加我创建的音效入口、新手引导、四套毛玻璃皮肤。
+
+### Added / 新增
+
+- 采样拟音补齐 **34 条配方 / 7 个分类**（环境音 10、脚步 6、车辆 3、衣物摩擦 3、门与开关 4、日常拟音 4、碰撞与转场 4），全部绑定专业拟音素材包，不再从通用库里随机抽样 / Sampling Foley now ships 34 recipes across 7 categories, all bound to a dedicated sound-design pack instead of random library samples
+- 「我创建的音效」入口：声音克隆 / AI 造音 / 采样拟音三类产物按来源聚合，点分类只看那一类 / New "Created by me" drawer groups voice-clone, AI sound and Foley output by source
+- 采样拟音保存新增「另存到文件夹」：直接复制成 <名字>.wav，不用等索引就能试听 / Recipe saves can now write straight to a chosen folder as a named WAV, usable without waiting for indexing
+- 新手引导：装完第一次启动强制弹窗，9 步带高亮的实操指引，右上角可跳过，设置里能重看 / First-run guided tour with nine highlighted steps, skippable and replayable from settings
+- 四套毛玻璃皮肤（V3 冷色 / 暖色，V4 轻纱 / 薄烟）：列表、工具栏、播放器、弹层全部透视，桌面图标透出时做模糊 / Four frosted-glass skins with transparent panels across list, toolbar, player and popups plus desktop blur
+
+### Changed / 变更
+
+- 采样拟音左栏改成两级分类：先列大类（带条数），点进看该类配方，顶部「‹ 全部分类」返回，并记住上次的分类 / Recipe panel now uses two-level navigation with per-category counts and a remembered selection
+- 触控板四角标签改从配方的 labels 读取，并按引擎真实轴向重写全部 34 条（原来上下轴是反的） / Pad corner labels come from each recipe and all 34 were rewritten to match the real axis order, which was previously inverted
+- 「声音配方」层列表改成可折叠下拉，标题与层数不再被触控板压住 / The layer list is now a collapsible dropdown so the recipe title is never overlapped
+- 远近与强弱改成 WebAudio 低通 + 增益两级处理：拖到远处高频从 10.4 kHz 压到 1.2 kHz，强弱把细节层增益拉开 2.5 倍 / Distance and intensity now drive a WebAudio low-pass plus gain, so far really sounds distant and intensity changes layer balance
+- 采样拟音输出统一为立体声（9 ms Haas 展开）并归一化到 −34 dBFS / Foley output is stereo with a Haas spread and normalized to −34 dBFS
+- 配方与分类图标补齐到 36 + 7 个，每个分类、每条配方都有自己的图形 / Every category and recipe now draws its own icon instead of a generic fallback
+
+### Fixed / 修复
+
+- 环境音「一截一截」且带强嗡嗡声：改用长素材完整解码 + 环形叠合无缝循环，低频搁架改为按配方生效，雨天另加 90 Hz 高通并抬高雨点层 / Ambience stuttered and hummed: layers now decode in full and loop seamlessly, the low shelf is per recipe, and rain gets a 90 Hz high-pass with louder droplets
+- 触控板拖动完全无反应：渲染脚本里同名全局变量导致 app-core.js 整份不执行，改掉名字并加了跨文件重名扫描 / Dragging the pad did nothing because a duplicate global stopped app-core.js from running; renamed and added a cross-file duplicate scan
+- 顶部菜单被详情面板遮住：header 建立独立层叠上下文，工具栏与播放条补 z-index / Header dropdowns were covered by the detail panel, fixed with explicit stacking contexts
+- 拖动窗口像卡住：Windows 上降级到 AccentState 3，并在移动期间暂停 backdrop-filter / Window dragging felt laggy, fixed by falling back to AccentState 3 and suspending backdrop-filter while moving
+
 ## [0.3.0-beta.22-r03] - 2026-11-27 (Prerelease / 预发布)
 
 > 测试版 V22-r03。这一轮只做界面与可用性：设置、造音、详情、标签显示全面收拾一遍。

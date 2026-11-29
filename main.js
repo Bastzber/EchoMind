@@ -1339,7 +1339,8 @@ function getBuildStamp() {
   // 所以界面上看不出装的是哪一次打包。buildStamp 每次打包时改，
   // 用来分辨「到底装没装上新包」。
   try {
-    return String(require('./package.json').build?.buildStamp || '');
+    const pkg = require('./package.json');
+    return String(pkg.build?.buildStamp || pkg.buildStamp || pkg.build?.extraMetadata?.buildStamp || '');
   } catch (_error) {
     return '';
   }

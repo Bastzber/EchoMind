@@ -126,6 +126,27 @@ def _lowpass(samples: np.ndarray, cutoff_hz: float) -> np.ndarray:
     return np.fft.irfft(spectrum, len(samples)).astype(np.float32)
 
 
+def _highpass(samples: np.ndarray, cutoff_hz: float) -> np.ndarray:
+    """一阶高通（频域实现）：削掉直流与低频轰鸣。
+
+    「风与气流」那几条长录音本身低频很足（文件名就叫「深沉低频风声震动」「低频轰鸣」），
+    四层叠起来再循环播放，低频会互相拍频，听起来就是一片嗡嗡声。
+    循环音轨里这层低频也最容易在循环点形成周期性起伏，所以统一在成床之前切掉。
+    """
+    if samples.size < 16:
+        return samples
+    cutoff = max(10.0, float(cutoff_hz))
+    if cutoff >= TARGET_SR / 2.2:
+        return samples
+    spectrum = np.fft.rfft(samples)
+    freqs = np.fft.rfftfreq(len(samples), 1.0 / TARGET_SR)
+    # 一阶高通响应：|H| = f / sqrt(f^2 + fc^2)
+    spectrum = spectrum * (freqs / np.sqrt(freqs ** 2 + cutoff ** 2 + 1e-9))
+    out = np.fft.irfft(spectrum, len(samples)).astype(np.float32)
+    out = out - float(np.mean(out))
+    return out
+
+
 def _onset_trim(samples: np.ndarray, max_seconds: float = 0.45) -> np.ndarray:
     """只保留第一个起音后的短片段：保证一次触发 = 一步，而不是一串脚步。"""
     if samples.size == 0:
@@ -666,6 +687,10 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
             # 短素材才撒事件（脚步/门这类本来就该是断续的）
             count = max(3, int(seconds / (2.0 + 2.0 * rng.random())))
             signal = _ring_events(pool, total, TARGET_SR, rng, count)
+
+        # 切低频：底声留一点厚度（35 Hz 起），细节层直接抬到 90 Hz，
+        # 免得四层低频叠在一起互相拍频变成嗡嗡声
+        signal = _highpass(signal, 70.0 if is_bed else 120.0)
 
         rms = float(np.sqrt(np.mean(np.square(signal)))) if signal.size else 0.0
         if rms <= 1e-9:

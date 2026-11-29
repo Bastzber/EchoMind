@@ -2616,24 +2616,6 @@ _RECIPE_DEFS = [
         ],
     },
     {
-        "id": "footstep_wood",
-        "name": "木板脚步",
-        "category": "脚步",
-        "queries": [
-            {"layer": "step", "q": "脚步", "prob": 1.0, "gain_db": 0.0, "pitch_span": 0.02,
-             "trim_seconds": 0.55, "require": ["脚步", "步", "footstep"]},
-        ],
-    },
-    {
-        "id": "footstep_concrete",
-        "name": "水泥脚步",
-        "category": "脚步",
-        "queries": [
-            {"layer": "step", "q": "脚步", "prob": 1.0, "pitch_span": 0.02,
-             "trim_seconds": 0.55, "require": ["脚步", "步", "footstep"]},
-        ],
-    },
-    {
         "id": "door_wood",
         "name": "木门开关",
         "category": "门与开关",

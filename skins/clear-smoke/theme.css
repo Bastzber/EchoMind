@@ -25,3 +25,27 @@ header, #leftAside, #listToolbar, #detailAside, #playerFooter {
 #dupModal > div, #brokenFilesModal > div, .dropdown-menu, #settingsDropdown, #fileDropdown {
   background: rgba(12,14,19,.97) !important;
 }
+
+/* ===== 透视款：连按钮/胶囊/输入/波形区也要透，不留深色底块 ===== */
+#waveformPanel, #waveformRow, #waveformContainer { background: transparent !important; }
+header button, header .menu-btn, #listToolbar button, #listToolbar select,
+#detailAside button, #detailAside [role="tab"], #playerFooter button,
+.om-btn, .quick-btn, .menu-btn {
+  background-color: rgba(255,255,255,.07) !important;
+  border-color: rgba(255,255,255,.14) !important;
+}
+header button:hover, #listToolbar button:hover, #detailAside button:hover,
+#playerFooter button:hover, .menu-btn:hover {
+  background-color: rgba(255,255,255,.13) !important;
+}
+#progressContainer { background-color: rgba(255,255,255,.14) !important; }
+#progressBar { background-color: var(--accent-color) !important; }
+input, select, textarea {
+  background-color: rgba(255,255,255,.07) !important;
+  border-color: rgba(255,255,255,.16) !important;
+}
+/* 顶栏那些状态胶囊（模型就绪 / 索引统计）不要黑底 */
+header [class*="rounded"], header [class*="badge"] {
+  background-color: rgba(255,255,255,.05) !important;
+  backdrop-filter: none !important;
+}

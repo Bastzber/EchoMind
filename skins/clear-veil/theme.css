@@ -53,55 +53,55 @@ header [class*="rounded"], header [class*="badge"] {
 /* 波形画布本身也不许有底色（画笔颜色来自 --bg-secondary，已设 transparent） */
 #mainWaveform, #waveformCanvasBottom { background: transparent !important; }
 
-/* ===== 弹窗 / 右键菜单 / 浮层：玻璃感保留，但要看得清 =====
-   透视款把 --bg-secondary / --bg-tertiary 设成 transparent（主界面才透得出桌面），
-   弹窗和菜单也吃这两个变量，于是整块变透明、背后列表直接透上来。
-   处理思路不是刷成黑底（跟透视皮肤打架），而是：半透明 + 强背景模糊 + 细描边 + 文字投影。
-   backdrop-filter 会把背后的内容糊掉，所以 .55~.72 的透明度已经足够可读。 */
-[class*="fixed inset-0"],
-[class*="fixed inset-0"] * {
-  --bg-secondary: rgba(20, 23, 31, 0.82);
-  --bg-tertiary: rgba(30, 34, 44, 0.86);
-}
-[class*="shadow-xl"][class*="fixed"],
-[class*="shadow-xl"][class*="fixed"] *,
-[class*="shadow-2xl"][class*="fixed"],
-[class*="shadow-2xl"][class*="fixed"] * {
-  --bg-secondary: rgba(22, 25, 34, 0.72);
-  --bg-tertiary: rgba(32, 36, 47, 0.78);
-}
-/* 弹窗卡片：玻璃 + 模糊 */
-#recipeModal > div, #recipeModal [class*="rounded-xl"],
-#sfxModal > div, #settingsModal > div, #inputModal > div,
+/* ===== 全部浮层统一玻璃：弹窗 / 菜单 / 抽屉 / 气泡 / 提示 =====
+   透视皮肤把 --bg-secondary/--bg-tertiary 设成 transparent，浮层跟着透明就看不见了；
+   但刷成黑底又跟皮肤不搭。所以统一成：半透明 + backdrop 模糊 + 细描边 + 投影。
+   覆盖范围不靠 id 穷举 —— 只要带 shadow-* 且是 fixed/absolute 的元素都算浮层，
+   这样脚本 createElement 动态拼出来的窗口也一起命中。 */
+[class*="shadow-"][class*="fixed"],
+[class*="shadow-"][class*="absolute"],
+.dropdown-menu,
+#settingsDropdown, #fileDropdown, #trimOutputMenu,
+#skinOverlay > div, #appConfirmOverlay .ac-panel,
+#settingsModal > div, #inputModal > div, #sfxModal > div, #recipeModal > div,
 #brokenFilesModal > div, #firstTimeSetupModal > div,
-#skinOverlay > div, #appConfirmOverlay .ac-panel {
-  background-color: rgba(20, 23, 31, 0.82) !important;
-  backdrop-filter: blur(26px) saturate(150%) !important;
-  -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
-  border-color: rgba(255, 255, 255, 0.13) !important;
+#helpTip {
+  background-color: rgba(21, 24, 32, 0.76) !important;
+  backdrop-filter: blur(24px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(160%) !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 18px 52px rgba(0, 0, 0, 0.52) !important;
+  color: var(--text-primary);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
 }
-/* 右键菜单 / 下拉：同样是玻璃，只是更薄一点 */
-[class*="shadow-xl"][class*="fixed"],
-[class*="shadow-2xl"][class*="fixed"] {
-  background-color: rgba(22, 25, 34, 0.72) !important;
-  backdrop-filter: blur(22px) saturate(160%) !important;
-  -webkit-backdrop-filter: blur(22px) saturate(160%) !important;
-  border: 1px solid rgba(255, 255, 255, 0.12) !important;
-  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55) !important;
+/* 浮层里的次级面（分组/卡片/输入框）用更薄的一层玻璃，别叠成黑 */
+[class*="shadow-"][class*="fixed"] [class*="rounded"],
+[class*="shadow-"][class*="absolute"] [class*="rounded"],
+[class*="fixed inset-0"] [class*="rounded"] {
+  background-color: rgba(32, 36, 47, 0.55);
 }
-[class*="shadow-xl"][class*="fixed"] * , [class*="shadow-2xl"][class*="fixed"] * {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-}
-/* 浮层里的输入框 */
-[class*="fixed inset-0"] input, [class*="fixed inset-0"] select, [class*="fixed inset-0"] textarea,
-[class*="shadow-xl"][class*="fixed"] input, [class*="shadow-xl"][class*="fixed"] select {
+[class*="shadow-"][class*="fixed"] input,
+[class*="shadow-"][class*="absolute"] input,
+[class*="fixed inset-0"] input,
+[class*="shadow-"][class*="fixed"] select,
+[class*="shadow-"][class*="absolute"] select,
+[class*="fixed inset-0"] select,
+[class*="fixed inset-0"] textarea {
   background-color: rgba(255, 255, 255, 0.09) !important;
   border-color: rgba(255, 255, 255, 0.16) !important;
 }
-
-/* 弹窗的「卡片」就是浮层的直接子元素：给它玻璃 + 模糊（里面的小块别再叠模糊，会糊成一团） */
+/* 浮层作用域内的变量也换成半透明表面色（给还在用 var 的老元素兜底） */
+[class*="shadow-"][class*="fixed"],
+[class*="shadow-"][class*="absolute"],
+[class*="fixed inset-0"],
+.dropdown-menu,
+#helpTip {
+  --bg-secondary: rgba(21, 24, 32, 0.76);
+  --bg-tertiary: rgba(32, 36, 47, 0.62);
+}
+/* 弹窗的「卡片」（浮层直接子元素）稍实一点，保证正文压得住 */
 [class*="fixed inset-0"] > div {
-  background-color: rgba(20, 23, 31, 0.82) !important;
+  background-color: rgba(21, 24, 32, 0.84) !important;
   backdrop-filter: blur(26px) saturate(150%) !important;
   -webkit-backdrop-filter: blur(26px) saturate(150%) !important;
   border: 1px solid rgba(255, 255, 255, 0.12) !important;

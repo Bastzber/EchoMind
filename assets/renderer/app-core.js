@@ -1153,8 +1153,9 @@ let stemsCtx = null;
 // x = 远近（0 远 / 1 近），y = 强度（0 轻 / 1 重）
 // 每条音轨在混音里的"角色权重"：底噪刻意压低，细节层才是主导
 const STEM_ROLE = {
-    base: 0.16, mid: 0.30, drops: 0.60, accent: 0.38,
-    gust: 0.45, strong: 0.62, surge: 0.50, foam: 0.40, air: 0.32,
+    // base = 连续底噪，权重最高且不随强度消失（否则中间会听成断档）；其余层只做浓淡
+    base: 0.62, mid: 0.34, drops: 0.30, accent: 0.22,
+    gust: 0.38, strong: 0.34, surge: 0.34, foam: 0.26, air: 0.24,
 };
 const STEM_HIGH = new Set(['drops', 'accent', 'foam', 'air']);
 

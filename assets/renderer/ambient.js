@@ -4,12 +4,14 @@
 function stemsGain(stemId, mix, x, y) {
     const near = x;          // 0 远 / 1 近
     const intensity = y;     // 0 轻 / 1 重
-    const role = STEM_ROLE[stemId] ?? 0.35;
-    // 强度决定层次：轻时只有底噪，重时细节全部打开
-    let gain = role * (0.18 + 0.82 * intensity);
+    const role = STEM_ROLE[stemId] ?? 0.45;
+    // 强度决定层次：轻时底噪为主，重时细节一起上（但底噪永远不会消失，才不会听成断档）
+    let gain = role * (0.45 + 0.55 * intensity);
     // 距离：远处整体变轻，高频衰减更多
-    gain *= STEM_HIGH.has(stemId) ? (0.30 + 0.70 * near) : (0.72 + 0.28 * near);
-    return Math.max(0, Math.min(1, gain * 0.55));
+    gain *= STEM_HIGH.has(stemId) ? (0.45 + 0.55 * near) : (0.80 + 0.20 * near);
+    // 整体电平：以前乘 0.55，四条腿合起来只有 -30 dBFS 左右，
+    // 加上细节层本来是稀疏事件，听感就是「时有时无」。现在抬到 1.45 并把上限卡在 0.9。
+    return Math.max(0, Math.min(0.9, gain * 1.45));
 }
 
 function applyStemsGains(x, y) {

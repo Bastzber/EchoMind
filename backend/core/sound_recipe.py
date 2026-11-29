@@ -505,6 +505,34 @@ def render_ambience_performance(
     return buffer
 
 
+_STEM_SOURCE_CACHE: Dict[str, np.ndarray] = {}
+
+
+def _decode_for_stems(path: str, max_seconds: float = 12.0) -> Optional[np.ndarray]:
+    """给「长循环音轨」用的解码：完整读进来（最多 max_seconds），带缓存。
+
+    不能复用 Layer.audio —— 那是给单次触发用的，已经被 _onset_trim 裁到 1~2 秒，
+    拿它做环床只会得到「一秒多的碎片反复循环」，听着就是一截一截的。
+    """
+    key = path + "|" + str(max_seconds)
+    hit = _STEM_SOURCE_CACHE.get(key)
+    if hit is not None:
+        return hit
+    samples = _decode(path)
+    if samples is None or samples.size == 0:
+        return None
+    limit = int(max_seconds * TARGET_SR)
+    if samples.size > limit:
+        # 取中段：开头常有淡入、结尾常有尾巴
+        start = max(0, (samples.size - limit) // 3)
+        samples = samples[start:start + limit]
+    out = np.asarray(samples, dtype=np.float32)
+    if len(_STEM_SOURCE_CACHE) > 48:
+        _STEM_SOURCE_CACHE.clear()
+    _STEM_SOURCE_CACHE[key] = out
+    return out
+
+
 def _circ_smooth(x: np.ndarray, win: int) -> np.ndarray:
     """环形滑动平均。循环点处也要连续，所以用首尾环绕填充。"""
     if win < 3 or x.size < win * 2:
@@ -603,12 +631,11 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
     base_pool: List[np.ndarray] = []
 
     for layer in layers:
-        if not layer.audio:
-            try:
-                layer.ensure_audio(layer.trim_seconds or 2.0)
-            except Exception:
-                pass
-        pool = [arr for arr in (layer.audio or []) if arr is not None and arr.size > TARGET_SR // 4]
+        pool = []
+        for _path in (layer.pool or [])[:6]:
+            _arr = _decode_for_stems(_path)
+            if _arr is not None and _arr.size > TARGET_SR // 2:
+                pool.append(_arr)
         borrowed = False
         if not pool:
             pool = list(base_pool)
@@ -620,10 +647,23 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
         if is_bed and not base_pool:
             base_pool.extend(pool)
 
-        if is_bed:
+        # 素材本身就是「长录音」时，这一层也做连续床，而不是撒事件。
+        # 大羽的配方里每一层都是长循环素材，XY 只做交叉淡化，所以任何位置都听不到断档；
+        # 我们之前把 gust/strong/accent 做成随机事件，中间有几秒空档，用户就听成「断断续续」。
+        try:
+            _durs = [float(np.asarray(a).size) / TARGET_SR for a in pool if a is not None]
+            _median = float(np.median(_durs)) if _durs else 0.0
+        except Exception:
+            _median = 0.0
+        continuous = is_bed or _median >= 8.0
+
+        if continuous:
             signal = _ring_bed(pool, total, TARGET_SR, rng)
+            # 细节层做连续床时压低一点，别把底声盖掉
+            if not is_bed:
+                signal = signal * 0.55
         else:
-            # 事件密度：按秒给一个可听的疏密（每 2~4 秒一次）
+            # 短素材才撒事件（脚步/门这类本来就该是断续的）
             count = max(3, int(seconds / (2.0 + 2.0 * rng.random())))
             signal = _ring_events(pool, total, TARGET_SR, rng, count)
 

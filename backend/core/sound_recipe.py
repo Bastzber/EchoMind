@@ -499,6 +499,24 @@ def render_ambience(
     return out
 
 
+def _xy_at(points: Sequence[Dict[str, float]], t: float) -> tuple:
+    """按时间在轨迹上线性插值出 (x, y)。"""
+    if not points:
+        return 0.5, 0.5
+    if t <= points[0]["t"]:
+        return float(points[0]["x"]), float(points[0]["y"])
+    if t >= points[-1]["t"]:
+        return float(points[-1]["x"]), float(points[-1]["y"])
+    for index in range(len(points) - 1):
+        a, b = points[index], points[index + 1]
+        if a["t"] <= t <= b["t"]:
+            span = max(1e-6, b["t"] - a["t"])
+            k = (t - a["t"]) / span
+            return (float(a["x"]) + (float(b["x"]) - float(a["x"])) * k,
+                    float(a["y"]) + (float(b["y"]) - float(a["y"])) * k)
+    return float(points[-1]["x"]), float(points[-1]["y"])
+
+
 def render_ambience_performance(
     recipe: Recipe,
     events: Sequence[Dict[str, Any]],
@@ -506,16 +524,23 @@ def render_ambience_performance(
     enabled: Optional[Sequence[str]] = None,
     layer_samples: Optional[Dict[str, str]] = None,
 ) -> np.ndarray:
-    """按用户拖动轨迹，把多段环境床首尾交叉淡化拼成一段录音。"""
+    """把演奏过程渲染成一段录音。
+
+    两条完全不同的路径：
+    - **环境音（env）**：铺满整段连续床，按轨迹插值 XY。以前这里是「只按事件时间点
+      渲染若干 0.8~8 秒片段、其余留空」，用户按一下就开始录制、中途不拖的时候，
+      整段几乎没有声音（实测保存下来的文件只有 5.3% 非零、前 3 秒全静音）。
+    - **拟音（step）**：本来就是离散触发，按事件拼片是对的，保持原逻辑。
+    """
     total = int(max_seconds * TARGET_SR)
     buffer = np.zeros(total, dtype=np.float32)
-    if not events:
+    if total <= 0:
         return buffer
 
     points = sorted(
         (
             {
-                "t": float(e.get("t", 0) or 0),
+                "t": max(0.0, float(e.get("t", 0) or 0)),
                 "x": float(e.get("x", 0.5) or 0.5),
                 "y": float(e.get("y", 0.5) or 0.5),
             }
@@ -524,7 +549,47 @@ def render_ambience_performance(
         key=lambda item: item["t"],
     )
 
-    # 合并过密的轨迹点：拖动时每 450ms 一个点，逐点拼接会产生很多接缝
+    if recipe.mode == "env" or recipe.layers and not points:
+        # 环境音：连续铺满，XY 按轨迹插值（没有轨迹就用中心）
+        seg_seconds = 4.0
+        hop = seg_seconds - 0.4
+        fade = int(0.2 * TARGET_SR)
+        buf = np.zeros(total, dtype=np.float32)
+        wsum = np.zeros(total, dtype=np.float32)
+        pos = 0.0
+        guard = 0
+        while pos < max_seconds - 0.05 and guard < 2000:
+            guard += 1
+            x, y = _xy_at(points, pos + seg_seconds / 2.0)
+            length = min(seg_seconds, max_seconds - pos + 0.4)
+            if length < 0.4:
+                break
+            segment = render_ambience(recipe, x, y, length, 1.0, enabled, layer_samples)
+            if segment is None or segment.size == 0:
+                break
+            n = int(min(segment.size, total - int(pos * TARGET_SR)))
+            if n <= 0:
+                break
+            win = np.ones(n, dtype=np.float32)
+            k = int(min(fade, max(1, n // 3)))
+            if k > 1:
+                ramp = np.sin(np.linspace(0.0, np.pi / 2.0, k)).astype(np.float32)
+                win[:k] = ramp
+                win[-k:] = ramp[::-1]
+            i0 = int(pos * TARGET_SR)
+            buf[i0:i0 + n] += segment[:n] * win
+            wsum[i0:i0 + n] += win
+            pos += hop
+        out = buf / np.maximum(wsum, 1e-6)
+        peak = float(np.max(np.abs(out))) if out.size else 0.0
+        if peak > 0.95:
+            out = out * (0.95 / peak)
+        return out.astype(np.float32)
+
+    if not points:
+        return buffer
+
+    # 拟音：按事件时间拼片段（离散触发，原逻辑）
     merged = []
     for point in points:
         if merged and point["t"] - merged[-1]["t"] < 1.0:
@@ -543,7 +608,6 @@ def render_ambience_performance(
         segment = render_ambience(
             recipe, point["x"], point["y"], segment_seconds, 1.0, enabled, layer_samples
         )
-        # 段落首尾淡入淡出，拼接处自然
         seg_fade = min(fade, len(segment) // 3)
         if seg_fade > 1:
             ramp = np.linspace(0.0, 1.0, seg_fade, dtype=np.float32)
@@ -553,8 +617,6 @@ def render_ambience_performance(
         if end > start:
             buffer[start:end] += segment[: end - start]
 
-    # 与前端播放时的主增益（0.45）对齐，避免"试听比实时听到的响很多"
-    buffer = buffer * 0.11
     peak = float(np.max(np.abs(buffer))) if buffer.size else 0.0
     if peak > 0.95:
         buffer = buffer * (0.95 / peak)

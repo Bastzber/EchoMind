@@ -37,7 +37,7 @@
         state.loading = true;
         try {
             const projectId = (typeof currentProject !== 'undefined' && currentProject && currentProject.id) || 'default';
-            const data = await rendererApi.get('/api/v1/created-sounds?project_id=' + encodeURIComponent(projectId) + '&recent=3');
+            const data = await rendererApi.get('/api/v1/created-sounds?project_id=' + encodeURIComponent(projectId) + '&recent=0');
             state.groups = (data && data.groups) || [];
             state.total = Number((data && data.total) || 0);
             const badge = document.getElementById('createdCount');
@@ -59,43 +59,22 @@
             box.innerHTML = '<div class="px-2 py-2 text-[11px] opacity-50">还没有创建过的声音</div>';
             return;
         }
+        // 三个分类就是三个按钮：点哪个，右侧主列表就只显示哪一类。
+        // 不做展开、不列最近几条 —— 那种多一层的东西在抽屉里反而是负担。
         box.innerHTML = state.groups.map((group) => {
             const on = state.active === group.source;
-            const open = state.expanded === group.source;
-            const rows = (group.recent || []).map((item) => {
-                const name = String(item.name || '').replace(/</g, '&lt;');
-                return '<div class="flex items-center gap-1.5 pl-6 pr-1 py-0.5 text-[11px] opacity-70">'
-                    + '<span class="truncate flex-1">' + name + '</span>'
-                    + '<span class="opacity-60">' + (item.created_at ? String(item.created_at).slice(5, 16).replace('T', ' ') : '') + '</span>'
-                    + '</div>';
-            }).join('');
-            return '<div class="created-group">'
-                + '<div class="created-row flex items-center gap-1.5 px-2 py-1 rounded cursor-pointer text-[12px]" '
+            return '<div class="created-row flex items-center gap-2 px-2 py-1.5 rounded cursor-pointer text-[12px]" '
                 + 'data-source="' + group.source + '" '
-                + 'style="' + (on ? 'background: var(--bg-tertiary);' : '') + '">'
-                + '<button type="button" class="created-toggle w-3 h-3 shrink-0 opacity-60" data-toggle="' + group.source + '">'
-                + (open ? '▾' : '▸') + '</button>'
+                + 'style="' + (on ? 'background: var(--bg-tertiary); font-weight: 600;' : '') + '">'
                 + icon(group.icon)
                 + '<span class="truncate">' + group.label + '</span>'
                 + '<span class="ml-auto text-[10px] opacity-60">' + (group.count || 0) + '</span>'
-                + '</div>'
-                + (open ? rows : '')
                 + '</div>';
         }).join('');
-
-        box.querySelectorAll('[data-toggle]').forEach((btn) => {
-            btn.addEventListener('click', (event) => {
-                event.stopPropagation();
-                const source = btn.getAttribute('data-toggle');
-                state.expanded = state.expanded === source ? null : source;
-                renderList();
-            });
-        });
         box.querySelectorAll('[data-source]').forEach((row) => {
             row.addEventListener('click', () => {
                 const source = row.getAttribute('data-source');
                 state.active = source;
-                state.expanded = source;
                 renderList();
                 showSource(source);
             });

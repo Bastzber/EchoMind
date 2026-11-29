@@ -25,8 +25,8 @@
             items: [
                 { label: '标签管理', icon: 'tags', action: 'tagpanel' },
                 { label: '操作记录', icon: 'history', badge: 'usageCount', action: 'history' },
-                { label: '损坏文件', icon: 'alert-triangle', badge: 'brokenCount', action: 'btn:#brokenFilesBtn', danger: true },
                 { label: '我创建的音效', icon: 'sparkles', badge: 'createdCount', action: 'created' },
+                { label: '损坏文件', icon: 'alert-triangle', badge: 'brokenCount', action: 'btn:#brokenFilesBtn', danger: true },
             ],
         },
 

@@ -20,3 +20,14 @@
 - Windows 10 没有系统级 Mica/Acrylic（那是 Win11 的 `backgroundMaterial`），
   所以「连桌面一起糊」做不到；想那样得在主进程里调 Win32 `SetWindowCompositionAttribute`。
 - 流光动画对 `prefers-reduced-motion: reduce` 会自动静止。
+## 弹窗不透明度（必须看）
+
+毛玻璃皮肤最容易犯的错：把弹窗（设置 / 皮肤选择 / 确认卡 / 下拉菜单）也做成半透明，
+结果背后详情面板的字透上来，看着像「弹窗被挡住了」。所以四款皮肤最后都有一段兜底：
+
+```css
+#settingsModal > div, #appConfirmOverlay .ac-panel, #skinOverlay > div,
+#dupModal > div, .dropdown-menu … { background: rgba(14,16,22,.97) !important; }
+```
+
+写新皮肤时照抄这段，别把弹窗也做成玻璃。

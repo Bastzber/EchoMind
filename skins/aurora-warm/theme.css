@@ -35,3 +35,19 @@ header, #leftAside, #listToolbar, #detailAside, #playerFooter, #quickBar,
   backdrop-filter: blur(26px) saturate(170%);
   -webkit-backdrop-filter: blur(26px) saturate(170%);
 }
+
+/* 弹窗要够不透明：玻璃只做边缘质感，不能让背后内容（详情面板/列表）透上来 */
+#settingsModal > div,
+#appConfirmOverlay .ac-panel,
+#skinOverlay > div,
+#dupModal > div,
+#brokenFilesModal > div,
+#openProjectModal > div,
+#batchRenameModal > div,
+.dropdown-menu,
+#settingsDropdown,
+#fileDropdown {
+  background: rgba(14,16,22,.97) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+}

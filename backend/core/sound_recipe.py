@@ -651,7 +651,7 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
     stems: Dict[str, np.ndarray] = {}
     base_pool: List[np.ndarray] = []
 
-    for layer in layers:
+    for _layer_index, layer in enumerate(layers):
         pool = []
         for _path in (layer.pool or [])[:6]:
             _arr = _decode_for_stems(_path)
@@ -690,6 +690,10 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
 
         # 切低频：底声留一点厚度（35 Hz 起），细节层直接抬到 90 Hz，
         # 免得四层低频叠在一起互相拍频变成嗡嗡声
+        # 微失谐：同一份素材在多层出现时，±6 音分就能打散完全相关的叠加
+        if _layer_index > 0:
+            signal = _pitch_shift(signal, 0.12 * (_layer_index % 2) - 0.06)
+
         signal = _highpass(signal, 70.0 if is_bed else 120.0)
 
         rms = float(np.sqrt(np.mean(np.square(signal)))) if signal.size else 0.0

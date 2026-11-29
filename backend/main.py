@@ -2171,182 +2171,68 @@ async def _scan_and_import_task_locked(
 
 _RECIPE_CACHE: Dict[str, Any] = {}
 _RECIPE_FILES: Dict[str, Dict[str, List[str]]] = {
-    # 每个配方每层点名的「专用素材」（从库内一次性挑定的长录音，40~90 秒）。
-    # 有值时不再走关键词随机池 —— 这是参考大羽「每个配方绑固定素材包」的做法，
-    # 目的是让同一个配方每次听都是同一个声音，只随 XY 轴变浓淡远近。
+    # 直接引用大羽音效库自带的 sound-design 素材包（本机 %APPDATA%\\DayuSoundLibrary\\resource-packs\\），
+    # 文件名与他们的配方表一一对应（wind-soft / wind-gust / wind-storm / rain-1 …）。
+    # 这是他们「每个配方绑固定素材」的真正含义：素材是专用包，不是从通用音效库抽。
     "amb_wind": {
-        "base": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\风1 (fcp3).wav",
-            
-            "F:\\CJ音效库整合包V1\\自然与天气\\风\\微风.wav",
-        ],
-        "gust": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\风\\低频轰鸣呼啸风声.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\风\\呼啸风声夹杂尖锐划过.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\风\\2风的呼啸－mcx20070416.wav",
-        ],
-        "strong": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\山林大风，近处大风.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\风\\树木在大风中摇晃.mp3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\雨\\树枝 下雨 大风.mp3",
-        ],
-        "accent": [
-            "F:\\CJ音效库整合包V1\\生活与器具\\钥匙钱币与小物\\颗粒搅动沙沙声.mp3",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\在自然户外环境中，脚步声伴随着在树叶和草地上的行走与奔跑.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\风吹动树叶 沙沙声（我们忘了记录TT）.wav",
-        ],
-    },
-    "amb_rain": {
-        "base": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\风声雨声环境.mp3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\雷\\下雨有雷声-WQ20070525.mp3",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\雷雨声.mp3",
-        ],
-        "gust": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\大暴雨响亮金属屋顶雨滴.wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\雨声环境，从大到小，雨滴湿润了住宅区的每个角落，滴滴答答地落在金属屋顶上.wav",
-        ],
-        "strong": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\雷雨声.mp3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\雨\\暴雨伴随沉闷雷声.mp3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\雷\\暴雨.wav",
-        ],
-        "accent": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\小溪喷泉流水声.mp3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\急流咕噜流水声.mp3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\有节奏划水行船水声.mp3",
-        ],
-    },
-    "amb_forest": {
-        "base": [
-            "F:\\CJ音效库整合包V1\\撞击与材质\\撞击与摩擦\\鸟鸣30 (fcp2).MP3",
-            "F:\\CJ音效库整合包V1\\撞击与材质\\撞击与摩擦\\鸟鸣64 (fcp2).MP3",
-            "F:\\CJ音效库整合包V1\\撞击与材质\\撞击与摩擦\\鸟鸣60 (fcp2).MP3",
-        ],
-        "gust": [
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\动物动作\\林子深处的鸟叫.mp3",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\鸟类\\丛林鸟叫-2.wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\鸟类\\夜晚－虫鸟叫－隐约的钟声-mcx20070416.wav",
-        ],
-        "strong": [
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\鸟类\\丛林鸟叫-2.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\_待归类\\丛林－昆虫鸣叫－mcx20070416.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\_待归类\\丛林－鸟－昆虫－mcx20070416.wav",
-        ],
-        "accent": [
-            "F:\\CJ音效库整合包V1\\撞击与材质\\撞击与摩擦\\虫鸣6 (fcp2).wav",
-            "F:\\CJ音效库整合包V1\\撞击与材质\\撞击与摩擦\\虫鸣4 (fcp2).wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\昆虫\\密集高频昆虫鸣叫.mp3",
-        ],
-    },
-    "amb_sea": {
-        "base": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\海浪，海风3 (fcp2).wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\海浪，海风10 (fcp2).wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\海浪，海风11 (fcp2).wav",
-        ],
-        "gust": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\水面平静，小波浪轻轻拍打着附近，溅起水花.wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\港口边，小波浪轻轻拍打.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\海滩波浪环境.wav",
-        ],
-        "strong": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\风\\海浪拍岸转强风环境音.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\海浪拍岸持续环境音.wav",
-        ],
-        "accent": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\水面平静，小波浪轻轻拍打着附近，溅起水花.wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\鸟类\\海鸥群鸣.wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\鸟类\\海鸥叫声.mp3",
-        ],
-    },
-    "amb_fire": {
-        "base": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\元素-B 火焰燃烧 长 4.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\火焰燃烧木柴噼啪.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\元素-B 火焰燃烧 长 1.wav",
-        ],
-        "gust": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\元素-B 火焰燃烧 长 4.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\火焰燃烧木柴噼啪.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\元素-B 火焰燃烧 长 1.wav",
-        ],
-        "strong": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\户外火堆3.wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\户外火堆2.wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\烧火篝火.mp3",
-        ],
-        "accent": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\火焰燃烧木柴噼啪.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\火-长-闷-噼啪声5-LTT20070523.mp3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\火\\火-长-闷-噼啪声6-LTT20070523.mp3",
-        ],
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wind-soft.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wind-gust.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wind-storm.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wind-gust.wav"],
     },
     "amb_city": {
-        "base": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\城市33 (fcp2).wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\城市街道.wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\城市11 (fcp2).wav",
-        ],
-        "gust": [
-            "F:\\CJ音效库整合包V1\\环境氛围\\公共场所\\嘈杂人群交谈环境音.wav",
-            "F:\\CJ音效库整合包V1\\环境氛围\\公共场所\\0846-嘈杂声(男声美声).wav",
-            "F:\\CJ音效库整合包V1\\环境氛围\\城市道路\\嘈杂交通.wav",
-        ],
-        "strong": [
-            "F:\\CJ音效库整合包V1\\环境氛围\\城市道路\\嘈杂交通.wav",
-            "F:\\CJ音效库整合包V1\\环境氛围\\城市道路\\城市风声混合交通音效.wav",
-            "F:\\CJ音效库整合包V1\\环境氛围\\城市道路\\城市风声混合交通音效.mp3",
-        ],
-        "accent": [
-            "F:\\CJ音效库整合包V1\\环境氛围\\公共场所\\嘈杂人群交谈与脚步环境声.mp3",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\在自然户外环境中，脚步声伴随着在树叶和草地上的行走与奔跑.wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\街道鸟鸣脚步声公园人群.wav",
-        ],
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\city-air.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\city-people.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\city-traffic.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\city-people.wav"],
+    },
+    "amb_rain": {
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\rain-1.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\rain-2.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\rain-3.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\rain-2.wav"],
+    },
+    "amb_forest": {
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\forest-1.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\forest-2.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\forest-1.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\forest-2.wav"],
     },
     "amb_night": {
-        "base": [
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\昆虫\\夜晚昆虫高频鸣叫环境音.wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\家养动物\\乡村夜晚－风声－有狗叫－其他动物-mcx20070416.wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\鸟类\\夜晚－虫鸟叫－隐约的钟声-mcx20070416.wav",
-        ],
-        "gust": [
-            "F:\\CJ音效库整合包V1\\撞击与材质\\撞击与摩擦\\虫鸣6 (fcp2).wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\昆虫\\昆虫翅膀飞过 半透明长持续.wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\昆虫\\昆虫翅膀飞过-调制长版.wav",
-        ],
-        "strong": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\_待归类\\沼泽－蛙－昆虫－mcx20070416.wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\其他动物\\伊比利亚沼泽蛙成年雄性叫声.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\雨\\1雨林－蛙－昆虫－mcx20070416.wav",
-        ],
-        "accent": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\脚步声在碎石路上响起，人们行走奔跑，略带泥泞，鸟鸣蝉鸣交织.wav",
-            "F:\\CJ音效库整合包V1\\动物与昆虫\\动物动作\\晚上 蝉鸣 车子.mp3",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\清晨，公鸡啼叫，昆虫和蝉鸣声交织成自然的氛围.wav",
-        ],
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\night-1.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\night-2.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\night-1.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\night-2.wav"],
+    },
+    "amb_sea": {
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sea-1.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sea-2.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sea-1.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sea-2.wav"],
     },
     "amb_stream": {
-        "base": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\小溪喷泉流水声.mp3",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\小溪，河3 (fcp2).wav",
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\小溪，河4 (fcp2).wav",
-        ],
-        "gust": [
-            "F:\\CJ音效库整合包V1\\转场与设计\\持续氛围\\独木舟木浆划水的水流声3.MP3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\水流-近.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\水流-中.wav",
-        ],
-        "strong": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\瀑布-远.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\瀑布-近.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\急流咕噜流水声.mp3",
-        ],
-        "accent": [
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\雨 伞 - 大接近滴水.MP3",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\洞穴－滴水-mcx20070416.wav",
-            "F:\\CJ音效库整合包V1\\自然与天气\\水\\水滴4-ltt20070412.wav",
-        ],
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\river-1.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\river-2.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\river-1.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\river-2.wav"],
+    },
+    "amb_fire": {
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\fire-1.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\fire-2.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\fire-1.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\fire-2.wav"],
+    },
+    "amb_cafe": {
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cafe-1.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cafe-2.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cafe-1.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cafe-2.wav"],
+    },
+    "amb_windowrain": {
+        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-1.wav"],
+        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-2.wav"],
+        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-1.wav"],
+        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-2.wav"],
     },
 }
 
@@ -2476,6 +2362,34 @@ _RECIPE_DEFS = [
              "trim_seconds": 1.2, "prob_min": 0.15, "prob_max": 0.9, "require": ["浪花", "海水"]},
             {"layer": "strong", "label": "海风", "q": "海风", "prob": 0.2, "gain_db": -14.0,
              "trim_seconds": 1.4, "strength_gain": 5.0, "prob_min": 0.05, "prob_max": 0.5, "require": ["海风"]},
+        ],
+    },
+    {
+        "id": "amb_cafe",
+        "synth": "cafe",
+        "name": "室内人群",
+        "category": "环境音",
+        "mode": "env",
+        "labels": ["咖啡馆 · 安静", "咖啡馆 · 热闹", "近身 · 安静", "近身 · 热闹"],
+        "queries": [
+            {"layer": "base", "label": "室内底噪", "q": "室内", "prob": 1.0, "gain_db": -9.0, "trim_seconds": 2.4},
+            {"layer": "gust", "label": "人声细节", "q": "人群", "prob": 0.5, "gain_db": -13.0, "trim_seconds": 1.6},
+            {"layer": "strong", "label": "嘈杂起来", "q": "嘈杂", "prob": 0.3, "gain_db": -12.0, "trim_seconds": 1.8},
+            {"layer": "accent", "label": "杯具点缀", "q": "盘子", "prob": 0.12, "gain_db": -16.0, "trim_seconds": 0.8},
+        ],
+    },
+    {
+        "id": "amb_windowrain",
+        "synth": "rain",
+        "name": "窗边听雨",
+        "category": "环境音",
+        "mode": "env",
+        "labels": ["疏雨 → 密雨", "近处 → 远处", "疏雨 · 近", "密雨 · 近"],
+        "queries": [
+            {"layer": "base", "label": "窗边雨声", "q": "雨", "prob": 1.0, "gain_db": -8.0, "trim_seconds": 2.6},
+            {"layer": "gust", "label": "雨打窗面", "q": "雨滴", "prob": 0.45, "gain_db": -13.0, "trim_seconds": 1.4},
+            {"layer": "strong", "label": "雨势加大", "q": "暴雨", "prob": 0.25, "gain_db": -11.0, "trim_seconds": 1.8},
+            {"layer": "accent", "label": "滴水", "q": "滴水", "prob": 0.1, "gain_db": -16.0, "trim_seconds": 0.8},
         ],
     },
     {

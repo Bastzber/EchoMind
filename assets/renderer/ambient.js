@@ -1,32 +1,79 @@
 /* ambient.js —— 环境音：4 条音轨
  * 从 index.html 原样搬出的完整顶层函数。
  */
+// 环境音的「远近 / 强弱」以前只改音量，听感上几乎没变化 ——
+// 真实的「远」主要是高频被空气吸收，所以这里是 WebAudio：
+//   audio → 低通(距离决定截止频率) → 增益(强弱 + 距离) → 输出
+// 拿不到 AudioContext 时退回纯音量控制（老机器兜底）。
+// 这几个集合原来定义在 app-core.js 里；跨文件引用不保证可见（实测会 ReferenceError，
+// 而 stemsGain 一抛异常，整条拖动改音量的 ticker 就死了 —— 表现就是「拖了没反应」）。
+// 这里本地再定义一份，优先复用外部的（如果可见）。
+const STEM_HIGH_LOCAL = (typeof STEM_HIGH !== 'undefined' && STEM_HIGH) ? STEM_HIGH : new Set(['drops', 'accent', 'foam', 'air']);
+const STEM_DETAIL_LOCAL = new Set(['gust', 'strong', 'accent', 'drops', 'surge', 'foam', 'air', 'mid']);
+
+let stemsAudioCtx = null;
+let stemsMixBus = null;
+
+function ensureStemsCtx() {
+    if (stemsAudioCtx) return stemsAudioCtx;
+    try {
+        const Ctor = window.AudioContext || window.webkitAudioContext;
+        if (!Ctor) return null;
+        stemsAudioCtx = new Ctor();
+        stemsMixBus = stemsAudioCtx.createGain();
+        stemsMixBus.gain.value = 1;
+        stemsMixBus.connect(stemsAudioCtx.destination);
+    } catch (error) {
+        console.warn('[环境音] AudioContext 不可用，退回音量控制', error && error.message);
+        stemsAudioCtx = null;
+    }
+    return stemsAudioCtx;
+}
+
 function stemsGain(stemId, mix, x, y) {
-    const near = x;          // 0 远 / 1 近
+    const near = x;          // 0 近身 / 1 远处
     const intensity = y;     // 0 轻 / 1 重
-    const role = STEM_ROLE[stemId] ?? 0.45;
-    // 强度决定层次：轻时底噪为主，重时细节一起上（但底噪永远不会消失，才不会听成断档）
-    let gain = role * (0.45 + 0.55 * intensity);
-    // 距离：远处整体变轻，高频衰减更多
-    gain *= STEM_HIGH.has(stemId) ? (0.45 + 0.55 * near) : (0.80 + 0.20 * near);
-    // 整体电平：1.45 是「换连续床」那轮为了盖住稀疏感抬上去的，实测偏响一档；
-    // 现在按 -6 dB（一半）收到 0.72，上限仍卡 0.9。
-    return Math.max(0, Math.min(0.9, gain * 0.72));
+    const isDetail = STEM_HIGH_LOCAL.has(stemId) || STEM_DETAIL_LOCAL.has(stemId);
+    // 强弱：轻的时候只有底噪，重的时候细节层全开
+    const level = isDetail ? (0.10 + 0.90 * intensity) : (0.55 + 0.45 * intensity);
+    // 距离：远处整体衰减（细节层衰减更多，因为高频先没）
+    const dist = isDetail ? (1.0 - 0.75 * near) : (1.0 - 0.45 * near);
+    return Math.max(0, Math.min(0.95, level * dist));
+}
+
+// 距离 → 低通截止：近身 16k（全开），远处 900Hz（闷、像隔着距离）
+function stemsCutoff(x) {
+    const near = Math.min(Math.max(x, 0), 1);
+    return 16000 * Math.pow(900 / 16000, near);
 }
 
 function applyStemsGains(x, y) {
     if (!stemsState) return;
     stemsState.targets = stemsState.audios.map((item) => stemsGain(item.id, item.mix, x, y));
+    stemsState.targetCutoff = stemsCutoff(x);
     if (stemsTicker) return;
     stemsTicker = setInterval(() => {
         if (!stemsState) { clearInterval(stemsTicker); stemsTicker = null; return; }
         let moving = false;
         stemsState.audios.forEach((item, i) => {
             const target = stemsState.targets[i];
-            const current = item.el.volume;
-            const next = current + (target - current) * 0.35;
-            if (Math.abs(next - target) > 0.004) moving = true;
-            item.el.volume = Math.max(0, Math.min(1, next));
+            if (item.gain && stemsAudioCtx) {
+                const now = item.gain.gain.value;
+                const next = now + (target - now) * 0.35;
+                if (Math.abs(next - target) > 0.003) moving = true;
+                item.gain.gain.value = Math.max(0, Math.min(1, next));
+            } else {
+                const now = item.el.volume;
+                const next = now + (target - now) * 0.35;
+                if (Math.abs(next - target) > 0.003) moving = true;
+                item.el.volume = Math.max(0, Math.min(1, next));
+            }
+            if (item.filter && stemsAudioCtx && stemsState.targetCutoff) {
+                const nowF = item.filter.frequency.value;
+                const nextF = nowF + (stemsState.targetCutoff - nowF) * 0.3;
+                if (Math.abs(nextF - stemsState.targetCutoff) > 20) moving = true;
+                item.filter.frequency.value = nextF;
+            }
         });
         if (!moving) { clearInterval(stemsTicker); stemsTicker = null; }
     }, 40);
@@ -44,13 +91,9 @@ async function startStems(x, y) {
         applyStemsGains(x, y);
         return;
     }
-    // 同一份音轨正在加载时别再发一遍（45 秒 × 4 条的合成很贵）
     if (recipeState.stemsLoading) return;
     recipeState.stemsLoading = true;
     stopStems();
-    // stopStems() 会把 ambiencePlaying 清成 false、把「停止环境音」按钮藏起来。
-    // 但这里只是「换一条配置重新加载」，必须把状态和入口补回来 ——
-    // 否则加载完之后：拖动不再改音量（updateStems 第一行就 return 了），停止按钮也点不到。
     recipeState.ambiencePlaying = true;
     if (btn) btn.classList.remove('hidden');
     try {
@@ -60,14 +103,36 @@ async function startStems(x, y) {
             { seconds: 45 },
             { timeoutMs: 60000 }
         );
-        // 用多个 <audio> 元素循环播放（WebAudio 在部分机器上会导致渲染进程崩溃）
+        const ctx = ensureStemsCtx();
+        // 不要 await resume()：没有真实用户手势时这个 Promise 可能永远不 settle，会把整段加载挂住
+        try { if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {}); } catch (_e) { /* 忽略 */ }
         const audios = (data.stems || []).map((stem) => {
             const el = new Audio(base + stem.url);
             el.loop = true;
             el.preload = 'auto';
-            el.volume = 0;
+            let filter = null;
+            let gain = null;
+            if (ctx) {
+                try {
+                    const src = ctx.createMediaElementSource(el);
+                    filter = ctx.createBiquadFilter();
+                    filter.type = 'lowpass';
+                    filter.Q.value = 0.7;
+                    filter.frequency.value = stemsCutoff(x);
+                    gain = ctx.createGain();
+                    gain.gain.value = 0;
+                    src.connect(filter);
+                    filter.connect(gain);
+                    gain.connect(stemsMixBus);
+                } catch (error) {
+                    console.warn('[环境音] WebAudio 接线失败，退回音量控制', error && error.message);
+                    filter = null;
+                    gain = null;
+                }
+            }
+            if (!gain) el.volume = 0;
             el.play().catch(() => {});
-            return { el, mix: stem.mix, id: stem.id };
+            return { el, mix: stem.mix, id: stem.id, filter, gain };
         });
         stemsState = { recipeId: recipeState.current.id, audios, targets: [] };
         applyStemsGains(x, y);
@@ -93,6 +158,8 @@ function stopStems() {
     if (stemsState) {
         stemsState.audios.forEach((item) => {
             try { item.el.pause(); item.el.src = ''; } catch (_) { }
+            try { item.gain && item.gain.disconnect(); } catch (_) { }
+            try { item.filter && item.filter.disconnect(); } catch (_) { }
         });
         stemsState = null;
     }
@@ -570,3 +637,20 @@ async function saveRecipeSession() {
     }
 }
 
+// 调试钩子：给自动化测试/排查用（生产里只是多一个只读函数，不影响播放）
+window.__stemsDebug = function stemsDebug() {
+    const state = (typeof stemsState !== 'undefined') ? stemsState : null;
+    if (!state) return { ready: false, ctx: stemsAudioCtx ? stemsAudioCtx.state : null };
+    return {
+        ready: true,
+        ctx: stemsAudioCtx ? stemsAudioCtx.state : null,
+        count: state.audios.length,
+        items: state.audios.map((a) => ({
+            id: a.id,
+            filter: a.filter ? Math.round(a.filter.frequency.value) : null,
+            gain: a.gain ? Number(a.gain.gain.value.toFixed(3)) : null,
+            volume: Number((a.el.volume || 0).toFixed(3)),
+            playing: !a.el.paused,
+        })),
+    };
+};

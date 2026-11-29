@@ -20,6 +20,21 @@ logger = logging.getLogger(__name__)
 
 TARGET_SR = 48000
 
+# 配方级高通：床层默认 30 Hz（只去次声），个别素材本身低频很浑的切深一点
+_STEM_HPASS: Dict[str, float] = {
+    "amb_rain": 90.0,
+    "amb_windowrain": 90.0,
+    "amb_night": 70.0,
+    "amb_stream": 60.0,
+}
+
+# 配方级低频搁架：只有「素材本身偏薄」的配方才补，否则雨天/虫鸣这类会补出一片嗡嗡
+_STEM_SHELF: Dict[str, List[Tuple[float, float]]] = {
+    "amb_wind": [(250.0, 5.0), (150.0, 7.0)],
+    "amb_fire": [(200.0, 3.0)],
+}
+
+
 
 @dataclass
 class Layer:
@@ -802,10 +817,14 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
         if _layer_index > 0:
             signal = _pitch_shift(signal, 0.12 * (_layer_index % 2) - 0.06)
 
-        signal = _highpass(signal, 30.0 if is_bed else 80.0)
+        signal = _highpass(signal, (_STEM_HPASS.get(recipe.id, 30.0) if is_bed else 80.0))
         if is_bed:
-            signal = _low_shelf(signal, 250.0, 5.0)
-            signal = _low_shelf(signal, 150.0, 7.0)
+            # 低频搁架只给「素材本身偏薄」的配方。雨天/虫鸣/溪流这类素材低频本来就足，
+            # 再补 150Hz 会把雨声压成一团嗡嗡（用户反馈「雨天嗡得厉害、雨点反而听不见」）。
+            _shelf = _STEM_SHELF.get(recipe.id)
+            if _shelf:
+                for _freq, _db in _shelf:
+                    signal = _low_shelf(signal, _freq, _db)
 
         # 慢速阵风：大羽的导出实测包络动态 25 dB、调制主频 0.40 Hz，
         # 我们的渲染是 0 dB（完全平），听起来就是一片死噪。这里给床叠一个慢 LFO。

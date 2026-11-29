@@ -504,19 +504,91 @@ def render_ambience_performance(
     return buffer
 
 
+def _circ_smooth(x: np.ndarray, win: int) -> np.ndarray:
+    """环形滑动平均。循环点处也要连续，所以用首尾环绕填充。"""
+    if win < 3 or x.size < win * 2:
+        return x
+    k = np.ones(win, dtype=np.float32) / float(win)
+    pad = np.concatenate([x[-win:], x, x[:win]])
+    y = np.convolve(pad, k, mode="same")
+    return y[win:win + x.size]
+
+
+def _ring_bed(pool: List[np.ndarray], total: int, sr: int, rng, cross: float = 0.6) -> np.ndarray:
+    """把样本以等功率交叉淡化的方式「环绕」铺进一个环，得到恒定电平、首尾天然相接的环境床。
+
+    跟「首尾拼接」相比的关键差别：每一段都在环上随机位置叠进去，重叠处按权重归一化，
+    所以既没有拼接缝（前一段的尾巴和后一段的头是同时存在的），也不会在接缝处掉电平。
+    环是模运算写入的，写到结尾会绕回开头继续叠 → 循环点本身就不是「接缝」。
+    """
+    buf = np.zeros(total, dtype=np.float32)
+    wsum = np.zeros(total, dtype=np.float32)
+    xf = max(8, int(cross * sr))
+    pos = 0
+    guard = 0
+    while pos < total and guard < 4000:
+        guard += 1
+        piece = np.asarray(pool[rng.randrange(len(pool))], dtype=np.float32).flatten()
+        if piece.size < 64:
+            continue
+        # 单段最长 6 秒，避免一段长录音把整张床「刷」成同一个声音
+        max_len = int(6.0 * sr)
+        if piece.size > max_len:
+            start = rng.randrange(0, piece.size - max_len)
+            piece = piece[start:start + max_len]
+        n = int(piece.size)
+        k = int(min(xf, max(1, n // 2)))
+        win = np.ones(n, dtype=np.float32)
+        if k > 1:
+            ramp = np.sin(np.linspace(0.0, np.pi / 2.0, k)).astype(np.float32)
+            win[:k] = ramp
+            win[-k:] = ramp[::-1]
+        seg = piece * win
+        first = int(min(n, total - pos))
+        buf[pos:pos + first] += seg[:first]
+        wsum[pos:pos + first] += win[:first]
+        rest = n - first
+        if rest > 0:
+            buf[:rest] += seg[first:]
+            wsum[:rest] += win[first:]
+        pos += max(1, n - k)
+    # 权重包络也要环形平滑：直接按逐点权重归一化，循环点会留一个台阶（实测接缝 0.126）
+    smooth = _circ_smooth(wsum, max(3, int(0.04 * sr)))
+    return (buf / np.maximum(smooth, 1e-6)).astype(np.float32)
+
+
+def _ring_events(pool: List[np.ndarray], total: int, sr: int, rng, count: int) -> np.ndarray:
+    """细节层：把样本当成事件随机撒在环上（环绕写入，所以跨越循环点也连续）。"""
+    buf = np.zeros(total, dtype=np.float32)
+    if not pool:
+        return buf
+    max_len = int(2.5 * sr)
+    for _ in range(max(1, count)):
+        piece = np.asarray(pool[rng.randrange(len(pool))], dtype=np.float32).flatten()
+        if piece.size < 64:
+            continue
+        if piece.size > max_len:
+            start = rng.randrange(0, piece.size - max_len)
+            piece = piece[start:start + max_len]
+        gain = 0.35 + 0.65 * rng.random()
+        start = rng.randrange(0, total)
+        n = int(piece.size)
+        first = int(min(n, total - start))
+        buf[start:start + first] += piece[:first] * gain
+        rest = n - first
+        if rest > 0:
+            buf[:rest] += piece[first:] * gain
+    return buf
+
+
 def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[str, np.ndarray]]:
     """把配方的层素材拼成 4 条「可无缝循环」的音轨（真实录音，不是噪声合成）。
 
-    为什么要有这个：环境音以前走 noise_ambience.synth_stems（频域噪声合成），
-    听感是「一片沙沙」而不是真实的自然声；配方层其实早就从库里挑好了真实素材
-    （风声/雨声/浪声……），只是都在 render_hit / render_ambience 里用，
-    /stems 这条「长按演奏」的路径没用上。这个函数把真实素材做成长循环音轨。
-
-    做法：
-    - 每层取 pool 里的样本，按 80ms 等功率交叉淡化依次拼接，直到铺满 seconds；
-    - 把「本该接在结尾之后」的那段叠回开头 → 循环点连续，不会有咔哒声；
-    - 每条按 RMS 归一到统一电平，再按层 gain_db 拉开层次，最后削峰防爆音；
-    - 某层没有素材（比如雨天没有雷声）时借用底声并压低，避免出现一条静音轨。
+    连续性怎么保证（这是跟「首尾拼接」最大的不同）：
+    - 底声层（base/bed/open/step）用 _ring_bed：样本环绕叠进一个环，重叠处按权重归一化，
+      电平恒定、没有拼接缝，循环点天然连续；
+    - 细节层（gust/strong/accent/drops…）用 _ring_events：事件随机撒在环上，环绕写入；
+    - 每条按 RMS 归一到统一电平，再按层 gain_db 拉开层次，最后削峰防爆音。
     """
     layers = [layer for layer in (recipe.layers or []) if layer is not None][:4]
     if not layers:
@@ -526,8 +598,6 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
 
     rng = _random.Random()
     total = int(max(2.0, seconds) * TARGET_SR)
-    xfade = int(0.08 * TARGET_SR)
-    loop_fade = int(0.30 * TARGET_SR)
     stems: Dict[str, np.ndarray] = {}
     base_pool: List[np.ndarray] = []
 
@@ -549,46 +619,17 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
         if is_bed and not base_pool:
             base_pool.extend(pool)
 
-        chunks: List[np.ndarray] = []
-        filled = 0
-        guard = 0
-        while filled < total + xfade * 2 and guard < 600:
-            guard += 1
-            piece = np.asarray(rng.choice(pool), dtype=np.float32).flatten()
-            if piece.size < 16:
-                continue
-            if not is_bed:
-                piece = piece * (0.35 + 0.65 * rng.random())  # 细节层每次音量不同，避免机械感
-            chunks.append(piece)
-            filled += max(1, piece.size - xfade)
-        if not chunks:
-            continue
-
-        signal = chunks[0].copy()
-        for piece in chunks[1:]:
-            k = int(min(xfade, signal.size, piece.size))
-            if k <= 1:
-                signal = np.concatenate([signal, piece])
-                continue
-            ramp = np.linspace(0.0, np.pi / 2.0, k, dtype=np.float32)
-            merged = signal[-k:] * np.cos(ramp) + piece[:k] * np.sin(ramp)
-            signal = np.concatenate([signal[:-k], merged, piece[k:]])
-
-        if signal.size >= total + loop_fade:
-            head = signal[:total].astype(np.float32).copy()
-            ramp = np.linspace(0.0, 1.0, loop_fade, dtype=np.float32)
-            head[:loop_fade] = head[:loop_fade] * ramp + signal[total:total + loop_fade] * (1.0 - ramp)
-        elif signal.size >= total:
-            head = signal[:total].astype(np.float32).copy()
+        if is_bed:
+            signal = _ring_bed(pool, total, TARGET_SR, rng)
         else:
-            reps = int(np.ceil(total / max(1, signal.size)))
-            head = np.tile(signal, reps)[:total].astype(np.float32)
+            # 事件密度：按秒给一个可听的疏密（每 2~4 秒一次）
+            count = max(3, int(seconds / (2.0 + 2.0 * rng.random())))
+            signal = _ring_events(pool, total, TARGET_SR, rng, count)
 
-        rms = float(np.sqrt(np.mean(np.square(head)))) if head.size else 0.0
+        rms = float(np.sqrt(np.mean(np.square(signal)))) if signal.size else 0.0
         if rms <= 1e-9:
             continue
-        # 统一到跟原来噪声音轨一样响（实测噪声轨 base 约 0.17），再按层 gain_db 压
-        head = head * (0.42 / rms)
+        head = signal * (0.42 / rms)
         head = head * _db_to_gain(layer.gain_db or 0.0)
         if borrowed:
             head = head * 0.5

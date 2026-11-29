@@ -11,6 +11,7 @@
     "--border-color": "rgba(255,255,255,.15)",
     "--text-primary": "#f2f4fa",
     "--text-secondary": "#c2c9d8",
-    "--accent-color": "#6b8afd"
+    "--accent-color": "#6b8afd",
+    "--waveform-bg": "transparent"
   }
 }

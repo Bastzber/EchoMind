@@ -27,6 +27,7 @@ ALLOWED_VARS = {
     "--border-color", "--text-primary", "--text-secondary", "--text-muted",
     "--accent-color", "--accent-hover", "--waveform-color", "--waveform-active",
     "--sidebar-bg", "--header-bg", "--card-bg",
+    "--waveform-bg",
 }
 
 FORBIDDEN_PATTERNS = [

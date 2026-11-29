@@ -52,3 +52,33 @@ header [class*="rounded"], header [class*="badge"] {
 
 /* 波形画布本身也不许有底色（画笔颜色来自 --bg-secondary，已设 transparent） */
 #mainWaveform, #waveformCanvasBottom { background: transparent !important; }
+
+/* ===== 弹窗 / 右键菜单 / 浮层：必须能看清 =====
+   透视款把 --bg-secondary / --bg-tertiary 设成了 transparent（为了让面板透出桌面），
+   但弹窗和菜单也是吃这两个变量的，结果采样拟音那种面板直接变成透明、和背景叠在一起。
+   这里把这些浮层作用域内的表面色改回实色 —— 不管弹窗是写死在 index.html 里，
+   还是脚本 createElement 动态拼出来的，都按 class 特征命中。 */
+[class*="fixed inset-0"],
+[class*="fixed inset-0"] * {
+  --bg-secondary: rgba(17,19,25,.97);
+  --bg-tertiary: rgba(26,28,36,.97);
+}
+[class*="shadow-xl"][class*="fixed"],
+[class*="shadow-xl"][class*="fixed"] *,
+[class*="shadow-2xl"][class*="fixed"],
+[class*="shadow-2xl"][class*="fixed"] * {
+  --bg-secondary: rgba(15,17,23,.97);
+  --bg-tertiary: rgba(24,26,34,.97);
+}
+/* 已知的几个大件，直接点名兜底 */
+#recipeModal > div, #recipeModal [style*="border-color"],
+#sfxModal > div, #settingsModal > div, #inputModal > div,
+#brokenFilesModal > div, #firstTimeSetupModal > div,
+#skinOverlay > div, #appConfirmOverlay .ac-panel {
+  background-color: rgba(15,17,23,.97) !important;
+}
+/* 弹窗里的列表行/输入框也补一层底色，不然行和行会糊在一起 */
+[class*="fixed inset-0"] input, [class*="fixed inset-0"] select, [class*="fixed inset-0"] textarea,
+[class*="shadow-xl"][class*="fixed"] input, [class*="shadow-xl"][class*="fixed"] select {
+  background-color: rgba(255,255,255,.07) !important;
+}

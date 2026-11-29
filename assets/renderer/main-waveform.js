@@ -25,7 +25,12 @@ function drawMainWaveform() {
     // 有音频时显示 Canvas 波形
     if (canvas && waveContainer) {
         rendererWaveform.setStatus('ready', '', { translate: key => i18n.t(key) });
-        const bgColor = getComputedStyle(document.documentElement).getPropertyValue('--bg-secondary').trim() || '#141414';
+        // 波形底的专用变量：皮肤想「透出桌面」时给 --waveform-bg: transparent，
+        // 就不会被 --bg-secondary（弹窗表面色）牵连。
+        const _rootStyle = getComputedStyle(document.documentElement);
+        const bgColor = _rootStyle.getPropertyValue('--waveform-bg').trim()
+            || _rootStyle.getPropertyValue('--bg-secondary').trim()
+            || '#141414';
         const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim() || '#e5e5e5';
         const secondaryColor = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim() || '#a3a3a3';
         const progress = displayProgressRatio();

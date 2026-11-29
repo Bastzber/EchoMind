@@ -284,7 +284,20 @@ document.addEventListener('DOMContentLoaded', async () => {
         stopRecipeAudio();
         stopAmbience();
     });
-    document.getElementById('recipeSaveBtn')?.addEventListener('click', () => saveRecipeSession());
+    document.getElementById('recipeSaveBtn')?.addEventListener('click', (event) => {
+        // 两选一：存进音效库（要等索引）／直接另存到文件夹（立刻能用）
+        const session = (typeof recipeState !== 'undefined' && recipeState.lastSession) || null;
+        if (!session) { showNotification('先录一段再保存', 'info'); return; }
+        if (typeof openRecipeSaveMenu === 'function') {
+            openRecipeSaveMenu(event.currentTarget, {
+                name: (recipeState.current ? recipeState.current.name : 'recipe') + '-' + Date.now(),
+                file_path: session.file_path,
+                url: session.url,
+            });
+        } else {
+            saveRecipeSession();
+        }
+    });
     document.getElementById('recipeResetLayers')?.addEventListener('click', () => {
         if (recipeState.current) selectRecipe(recipeState.current);
     });

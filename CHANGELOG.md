@@ -7,6 +7,7 @@
 
 ### Fixed / 修复
 
+- **采样拟音的「保存」加「另存到文件夹」**（用户反馈：存进音效库要等波形/索引建好才能试听，不方便）：行内「保存」按钮和顶部紫色「保存到音效库」都改成两选一菜单 —— 「保存到音效库」（入库后等索引）与「另存到文件夹…」（选目录，直接复制成 `<名字>.wav`，立刻能用）。后端 `/api/v1/audio/stems/save` 增加可选 `rename` 映射，复制时按给的名字落盘（原来只会用临时文件名 `recipe_xxxx.wav`）/ Recipe saves now offer 「另存到文件夹」 alongside 「保存到音效库」; the stems-save endpoint accepts an optional rename map
 - **采样拟音「保存到音效库」后试听没声音**（实测保存下来的文件只有 **5.3% 非零、前 3 秒全静音**）：根因在 `render_ambience_performance()` —— 它只按「录制时产生的拖动事件」渲染几段 0.8~8 秒的片段，其余时间留空。用户点一下开始录制、中途不拖，就整段几乎没声。修法：**环境音（env）改成铺满整段连续床**，XY 按轨迹插值（无轨迹就用中心），片段之间 0.2 秒等功率交叉淡化并按权重归一化；拟音（step）保持原来按事件拼片的逻辑。修复后同样「只点一下录 23 秒」→ 非零占比 **99.9%**、RMS −32.6 dBFS、每秒都有内容 / Fixed recipe saves being nearly silent: env-mode sessions now render a continuous bed across the whole duration instead of only around drag events
 - **「我创建的音效」按反馈收敛成最简单一版**：① 顺序改成「标签管理 → 操作记录 → **我创建的音效** → 损坏文件」；② 抽屉里三个分类**去掉展开箭头和最近几条**，就是三个按钮，点谁右侧主列表只显示谁 / Simplified the created-sounds drawer: nav order fixed and the three categories are plain filter buttons with no expandable recent list
 - **新增「我创建的音效」入口**（左侧「整理」组，损坏文件下面）：把 **声音克隆 / AI 造音 / 采样拟音** 三类产出单独聚出来，不再混在 6.5 万条库里。抽屉里三行分类带计数、可展开看最近 3 条，点分类把右侧主列表筛成该来源。实现：① `files.source` 落来源标记 —— `/api/v1/sfx/save` 收 `origin`（`ai_sfx` / `recipe`），声音克隆入库前后各打一次 `voice_clone`；② 新增 `GET /api/v1/created-sounds`（三类计数 + 各自最近几条）与 `/{source}`（该类全量）；③ `assets/renderer/created-sounds.js` 负责抽屉渲染与筛选，`o-nav.js` 加导航行与角标 / New 「My created sounds」 entry grouping voice-clone / AI-generated / recipe output by `files.source`, with a three-category drawer and source-filtered list

@@ -376,7 +376,7 @@ function renderRecipeTakes() {
         save.style.background = '#8b5cf6';
         save.style.color = '#fff';
         save.textContent = '保存';
-        save.addEventListener('click', () => saveTakeToLibrary(take));
+        save.addEventListener('click', (event) => openRecipeSaveMenu(event.currentTarget, take));
 
         const copy = document.createElement('button');
         copy.className = 'px-2 py-0.5 rounded flex-1';
@@ -387,6 +387,56 @@ function renderRecipeTakes() {
         actions.append(play, save, copy);
         box.appendChild(row);
     });
+}
+
+// 保存录音：两选一 —— 存进音效库（要等索引，稍后才能试听）／直接另存到指定文件夹（立刻能用）
+function openRecipeSaveMenu(anchor, take) {
+    document.getElementById('recipeSaveMenu')?.remove();
+    const rect = anchor && anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : null;
+    const menu = document.createElement('div');
+    menu.id = 'recipeSaveMenu';
+    menu.className = 'fixed rounded-lg border py-1 w-56 text-xs';
+    menu.style.cssText = 'z-index:900;background:var(--bg-secondary);border-color:var(--border-color);'
+        + 'box-shadow:0 12px 32px rgba(0,0,0,.45)';
+    if (rect) {
+        menu.style.left = Math.round(Math.min(rect.left, window.innerWidth - 240)) + 'px';
+        menu.style.top = Math.round(rect.bottom + 6) + 'px';
+    }
+    const item = (label, hint, onClick) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'w-full text-left px-3 py-1.5 hover:bg-white/5';
+        btn.innerHTML = '<div>' + label + '</div>'
+            + (hint ? '<div class="opacity-45 text-[10px] mt-0.5">' + hint + '</div>' : '');
+        btn.addEventListener('click', () => { menu.remove(); onClick(); });
+        menu.appendChild(btn);
+    };
+    item('保存到音效库', '入库后要等索引完成才能试听', () => saveTakeToLibrary(take));
+    item('另存到文件夹…', '直接复制成文件，立刻能用', () => saveTakeToFolder(take));
+    document.body.appendChild(menu);
+    setTimeout(() => {
+        const close = (event) => {
+            if (!menu.contains(event.target)) { menu.remove(); document.removeEventListener('mousedown', close, true); }
+        };
+        document.addEventListener('mousedown', close, true);
+    }, 0);
+}
+
+async function saveTakeToFolder(take) {
+    try {
+        const picked = await window.electronAPI?.fileImport?.selectFolder({ title: '选择保存到的文件夹' });
+        if (!picked || !picked.success || !picked.folder) return;
+        const baseName = String(take.name || 'recipe').replace(/[\\/:*?"<>|]/g, '_').slice(0, 80);
+        const res = await rendererApi.post('/api/v1/audio/stems/save', {
+            files: [take.file_path],
+            target_dir: picked.folder,
+            rename: { [take.file_path]: baseName + '.wav' },
+        }, { timeoutMs: 120000 });
+        const saved = (res && (res.saved || res.count)) || null;
+        showNotification('已另存到 ' + picked.folder + (typeof saved === 'number' ? '（' + saved + ' 个）' : ''), 'success');
+    } catch (error) {
+        showNotification('另存失败: ' + (error && error.message), 'error');
+    }
 }
 
 async function saveTakeToLibrary(take) {

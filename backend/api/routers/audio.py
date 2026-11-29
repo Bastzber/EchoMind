@@ -75,6 +75,8 @@ class StemsSaveRequest(BaseModel):
     files: List[str]
     target_dir: str
     overwrite: bool = False
+    # 可选改名：{原路径或文件名: 目标文件名}
+    rename: Optional[Dict[str, str]] = None
 
 
 def _library_roots_for_guard() -> list:
@@ -214,7 +216,13 @@ async def save_stems(payload: StemsSaveRequest):
         if not src.is_file():
             skipped.append({'path': str(src), 'reason': 'not_found'})
             continue
-        dest = target / src.name
+        wanted = None
+        if payload.rename:
+            wanted = payload.rename.get(str(raw)) or payload.rename.get(src.name)
+        safe_name = ""
+        if wanted:
+            safe_name = Path(str(wanted)).name
+        dest = target / (safe_name or src.name)
         if dest.exists() and not payload.overwrite:
             stem, suffix = src.stem, src.suffix
             index = 1

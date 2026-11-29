@@ -588,7 +588,7 @@
             const resp = await apiFetch('/api/v1/sfx/save', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ audio_path: c.audio_path, name: c.name, tags: tags }),
+                body: JSON.stringify({ audio_path: c.audio_path, name: c.name, tags: tags, origin: 'ai_sfx' }),
                 timeoutMs: 60000
             });
             const data = await resp.json();

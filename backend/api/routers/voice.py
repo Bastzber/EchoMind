@@ -478,6 +478,13 @@ async def voice_save_to_library_endpoint(
     if not audio_service.is_supported(target):
         raise SoundBotAPIError("unsupported_audio_format", "这个音频格式不支持入库", status_code=415)
 
+    # 先打来源标记（入库任务随后跑；set_file_source 对不存在的行是空更新，
+    # 所以入库完成后再补一次 —— 两处都打，保证最终一定是 voice_clone）
+    try:
+        db_manager.set_file_source(str(target), "voice_clone", project_id)
+    except Exception as exc:
+        logger.debug("[克隆] 标记来源失败: %s", exc)
+
     job_id = db_manager.create_job(project_id, "file_import", 1)
     client_id = "default"
     try:
@@ -485,14 +492,14 @@ async def voice_save_to_library_endpoint(
     except Exception:
         pass
     # 入库任务本体还在 main.py 里，走 _deps 桥取（不能 import main，打包后会二次执行入口）
-    background_tasks.add_task(
-        _run_main_async,
-        "_import_selected_files_task",
-        job_id,
-        [str(target)],
-        project_id,
-        client_id,
-    )
+    async def _import_then_mark() -> None:
+        await _run_main_async("_import_selected_files_task", job_id, [str(target)], project_id, client_id)
+        try:
+            get_db_manager().set_file_source(str(target), "voice_clone", project_id)
+        except Exception as exc:
+            logger.debug("[克隆] 入库后标记来源失败: %s", exc)
+
+    background_tasks.add_task(_import_then_mark)
     logger.info("[克隆] 已复制进素材库 %s，入库任务 %s", target, job_id)
     return {
         "success": True,

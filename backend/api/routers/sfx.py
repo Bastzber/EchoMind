@@ -141,6 +141,11 @@ async def sfx_save(request: Dict[str, Any], background_tasks: BackgroundTasks):
 
     import shutil
 
+    # 来源标记：AI 造音保存是 ai_sfx，采样拟音保存是 recipe（前端传 origin）
+    origin = str(request.get("origin") or "ai_sfx").strip().lower()
+    if origin not in ("ai_sfx", "recipe", "voice_clone"):
+        origin = "ai_sfx"
+
     audio_path_str = str(request.get("audio_path") or "").strip()
     if not audio_path_str:
         raise HTTPException(status_code=422, detail="audio_path 不能为空")
@@ -198,6 +203,11 @@ async def sfx_save(request: Dict[str, Any], background_tasks: BackgroundTasks):
             size,
             tags=json.dumps(tags, ensure_ascii=False),
         )
+        # 打来源标记 —— 「我创建的音效」就是按这个分的
+        try:
+            db_manager.set_file_source(str(save_path), origin, current_project_id)
+        except Exception as exc:
+            logger.debug("标记来源失败: %s", exc)
         record = db_manager.get_file(str(save_path), current_project_id)
         if record:
             now = datetime.now().isoformat()

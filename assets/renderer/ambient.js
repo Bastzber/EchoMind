@@ -396,6 +396,7 @@ async function saveTakeToLibrary(take) {
             audio_path: take.file_path,
             name,
             tags: ['环境音', recipeState.current ? recipeState.current.category : '拟音'],
+            origin: 'recipe',
         }, { timeoutMs: 120000 });
         showNotification('已保存到音效库：' + name, 'success');
         await loadFilesFromDatabase({ reset: true });
@@ -469,6 +470,7 @@ async function saveRecipeSession() {
             audio_path: session.file_path,
             name,
             tags: ['声音配方', recipeState.current.category],
+                    origin: 'recipe',
         }, { timeoutMs: 120000 });
         showNotification('已保存到音效库：' + name, 'success');
         await loadFilesFromDatabase({ reset: true });

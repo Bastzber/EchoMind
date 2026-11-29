@@ -26,6 +26,7 @@
                 { label: '标签管理', icon: 'tags', action: 'tagpanel' },
                 { label: '操作记录', icon: 'history', badge: 'usageCount', action: 'history' },
                 { label: '损坏文件', icon: 'alert-triangle', badge: 'brokenCount', action: 'btn:#brokenFilesBtn', danger: true },
+                { label: '我创建的音效', icon: 'sparkles', badge: 'createdCount', action: 'created' },
             ],
         },
 
@@ -49,6 +50,10 @@
         }
         if (kind === 'favCount') {
             const el = document.getElementById('favoritesCount');
+            return el ? el.textContent.trim() : '';
+        }
+        if (kind === 'createdCount') {
+            const el = document.getElementById('createdCount');
             return el ? el.textContent.trim() : '';
         }
         if (kind === 'brokenCount') {
@@ -76,6 +81,7 @@
             folder: document.getElementById('folderPanelSection'),
             tag: document.getElementById('tagPanelSection'),
             history: document.getElementById('historyPanels'),
+            created: document.getElementById('createdPanels'),
         };
         Object.keys(panels).forEach((key) => {
             const el = panels[key];
@@ -180,6 +186,15 @@
         }
         if (action === 'recent') {
             showRecentUsed();
+            return;
+        }
+        if (action === 'created') {
+            // 我创建的音效：抽屉换成三个来源分类；再点一次收起
+            const panel = document.getElementById('createdPanels');
+            const on = panel && panel.classList.contains('o-drawer-on');
+            if (on) { showDrawer(null); return; }
+            showDrawer('created');
+            if (typeof openCreatedSounds === 'function') openCreatedSounds();
             return;
         }
         if (action === 'tagpanel') { showDrawer('tag'); return; }

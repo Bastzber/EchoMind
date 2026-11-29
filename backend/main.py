@@ -753,6 +753,10 @@ app.include_router(_sfx_router.router)
 app.include_router(_duplicates_router.router)
 app.include_router(_maintenance_router.router)
 app.include_router(_recipes_router.router)
+
+from api.routers import created_sounds as _created_sounds_router
+
+app.include_router(_created_sounds_router.router)
 app.include_router(_assistant_router.router)
 app.include_router(_ai_router.router)
 app.include_router(_search_router.router)

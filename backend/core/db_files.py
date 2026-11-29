@@ -296,6 +296,56 @@ class FilesMixin:
             是否成功
         """
         return self.upsert_file(record, project_id) is not None
+    def set_file_source(self, path: str, source: str, project_id: str = "default") -> int:
+        """给一条库记录打「来源」标记：voice_clone / ai_sfx / recipe / user。
+
+        界面上的「我创建的音效」就是按这个字段分三类；以前一律是 user，
+        所以三个功能生成的东西混在库里找不到。
+        """
+        if not path:
+            return 0
+        try:
+            canonical = canonicalize_path(path)
+        except Exception:
+            canonical = path
+        with self.get_cursor() as cursor:
+            cursor.execute(
+                "UPDATE files SET source=? WHERE project_id=? AND (canonical_path=? OR path=?)",
+                (str(source), str(project_id), str(canonical or ""), str(path)),
+            )
+            cursor.connection.commit()
+            return int(cursor.rowcount or 0)
+
+    def count_files_by_source(self, project_id: str = "default") -> Dict[str, int]:
+        """按来源统计条数（给「我创建的音效」三个分类的角标用）。"""
+        with self.get_cursor() as cursor:
+            rows = cursor.execute(
+                "SELECT COALESCE(NULLIF(source,''),'user') AS s, COUNT(*) AS c "
+                "FROM files WHERE project_id=? GROUP BY s",
+                (str(project_id),),
+            ).fetchall()
+        return {str(r[0]): int(r[1]) for r in rows}
+
+    def recent_by_source(self, source: str, project_id: str = "default", limit: int = 3) -> List[Dict[str, Any]]:
+        """取某个来源最近的几条（抽屉里展开时列出来）。"""
+        with self.get_cursor() as cursor:
+            rows = cursor.execute(
+                "SELECT file_uuid, filename, path, duration, created_at FROM files "
+                "WHERE project_id=? AND COALESCE(NULLIF(source,''),'user')=? "
+                "ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (str(project_id), str(source), int(limit)),
+            ).fetchall()
+        return [
+            {
+                "id": r[0],
+                "name": r[1],
+                "path": r[2],
+                "duration": float(r[3] or 0),
+                "created_at": r[4],
+            }
+            for r in rows
+        ]
+
     def add_file_simple(
         self,
         path: str,

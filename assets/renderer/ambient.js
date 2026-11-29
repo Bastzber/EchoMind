@@ -174,6 +174,26 @@ function renderRecipeLayers() {
     });
 }
 
+// 触控板四角标签：全部来自配方的 labels 字段
+//  - 后端给的 labels 是 4 条时直接用（左上/右上/左下/右下）
+//  - 只有 2 条时（Dayu 那种 ["强度 X 轴", "距离 Y 轴"]）按轴拼：
+//    左右用第一条的两端，上下用第二条的两端
+function padCornerLabels(recipe) {
+    const fallback = ['远处 · 轻', '远处 · 重', '近处 · 轻', '近处 · 重'];
+    const raw = (recipe && Array.isArray(recipe.labels)) ? recipe.labels.filter(Boolean) : [];
+    if (raw.length >= 4) return raw.slice(0, 4).map((s) => String(s));
+    if (raw.length === 2) {
+        const split = (text) => {
+            const parts = String(text).split(/[→>\-]+/).map((s) => s.trim()).filter(Boolean);
+            return parts.length >= 2 ? [parts[0], parts[parts.length - 1]] : [String(text), String(text)];
+        };
+        const [low, high] = split(raw[0]);      // X 轴：左 → 右
+        const [far, near] = split(raw[1]);      // Y 轴：上 → 下
+        return [far + ' · ' + low, far + ' · ' + high, near + ' · ' + low, near + ' · ' + high];
+    }
+    return fallback;
+}
+
 function selectRecipe(recipe) {
     recipeState.current = recipe;
     // 记住所属分类：下次打开弹窗还停在这一类
@@ -190,12 +210,7 @@ function selectRecipe(recipe) {
     renderRecipeLayers();
     const pad = document.getElementById('recipePad');
     if (pad) {
-        const fallback = recipe.mode === 'env'
-            ? ['远处 · 轻', '远处 · 重', '近处 · 轻', '近处 · 重']
-            : ['远处 · 轻', '远处 · 重', '近处 · 轻', '近处 · 重'];
-        const labels = (Array.isArray(recipe.labels) && recipe.labels.length === 4)
-            ? recipe.labels
-            : fallback;
+        const labels = padCornerLabels(recipe);
         const spans = pad.querySelectorAll('span');
         if (spans.length >= 4) {
             // 左上 / 右上 / 左下 / 右下

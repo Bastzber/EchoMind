@@ -7,6 +7,7 @@
 
 ### Fixed / 修复
 
+- **触控板四角标签改从配方的 `labels` 字段读**：之前的标签是写死在 HTML 里的「远处 · 轻步 / 重步…」，所有配方共用一套字。现在新增 `padCornerLabels()`：后端给 4 条就按「左上/右上/左下/右下」直接用；只给 2 条（像 Dayu 那种 `[强度 X 轴, 距离 Y 轴]`）就按轴拼成四角。实测环境音显示「远处 · 微风 / 远处 · 强风 / 近处 · 微风 / 近处 · 强风」，脚步是「近身 · 轻步 / 近身 · 重步 / 远处 · 轻步 / 远处 · 重步」，敲木门是「近身 · 轻柔 …」 / Pad corner labels now come from each recipe's `labels` instead of one hard-coded set
 - **采样拟音：声音配方改成折叠下拉，标题不再被触控板压住**：① 标题/层信息从「绝对定位浮在顶部」改回正常文档流（`shrink-0`），触控板在剩余空间居中，层数多也不会叠字 —— 实测标题底 319px、触控板顶 396px，**无重叠**；② 「声音配方」变成一行可点开的下拉（`▸ 声音配方 4 层`），默认收起，展开后限高 150px 滚动；选中配方时自动收起并更新层数 / The layer list is now a collapsible dropdown and the recipe title sits in normal flow so the pad cannot overlap it
 - **采样拟音：左侧配方改成两级分类**（对齐用户要的 V1 版式）+ **弹窗收小** + **触控板绝对居中** + **输出全部改成立体声**：① 左栏先列 7 个大类（环境音 10 / 脚步 6 / 门与开关 4 / 车辆 3 / 衣物摩擦 3 / 日常拟音 4 / 碰撞与转场 4），点进去看该类配方，顶部「‹ 全部分类」返回，并记住上次的分类；② 弹窗 `1080px → 880px`、`max-h 86vh → 82vh`，左栏 208→192px、右栏 288→248px；③ 进度条标题浮到顶部、触控板在整列里正中（实测 dx=0 dy=0，之前偏下 22px）；④ `to_wav_bytes()` 默认输出立体声 —— 新增 `to_stereo()`（右声道 9 ms Haas 延迟 + 12% 交叉混合），实测 L/R 相关度 0.13~0.26（不是双单声道，但单声道折叠也不塌）/ Recipe panel now has two-level category navigation, a smaller dialog with a perfectly centred pad, and all rendered audio is stereo
 - **删掉两条旧脚步配方**（`footstep_wood` / `footstep_concrete`）：它们是从通用库按关键词随机抽样的，实测带机械底噪，而且和新增的 `step_wood` / `step_concrete`（大羽素材包）重名重复。现在「脚步」只剩木板 / 林地 / 沙地 / 水泥 / 碎石 / 冰面 6 条，全部走专用素材包。配方总数 36 → **34** / Removed the two legacy footstep recipes that pulled random library samples and had mechanical noise

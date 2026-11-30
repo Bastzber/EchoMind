@@ -190,8 +190,7 @@
         { id: 'exportdesc', label: '导出描述包', icon: 'file-up', help: '把当前库的描述和标签导出成 json，方便换机或分享。', run: () => document.getElementById('descPackExportBtn')?.click() },
         { id: 'sfx', label: 'AI 造音', icon: 'sparkles', help: 'AI 现造：库里没有的声音，点几档参数让 AI 生成（需联网、会计费）。', run: () => document.getElementById('sfxMenuBtn')?.click() },
         { id: 'recipe', label: '采样拟音', icon: 'sliders-horizontal', help: '拿你库里的采样分层拼：毫秒级、免费，用触控板演奏并录下来。', run: () => document.getElementById('recipeMenuBtn')?.click() },
-        { id: 'update', label: '检查更新', icon: 'download', help: '检查是否有新版本。', run: () => document.getElementById('checkUpdateMenuBtn')?.click() },
-        { id: 'cleartemp', label: '清理临时文件', icon: 'trash-2', help: '清理裁切/转码产生的临时文件。', run: () => document.getElementById('clearTempClipsBtn')?.click() }
+        { id: 'update', label: '检查更新', icon: 'download', help: '检查是否有新版本。', run: () => document.getElementById('checkUpdateMenuBtn')?.click() }
     ];
     const DEFAULTS = ['dup', 'tags', 'fx', 'transcode', 'devocal', 'rename', 'repair', 'reindex_audio', 'reindex_text'];
     // 重要新功能：老用户的已保存配置里没有的，也自动补上

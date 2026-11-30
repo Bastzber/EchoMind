@@ -3534,6 +3534,104 @@ ipcMain.handle('dialog-save', async (event, options) => {
     }
   });
 
+  // ==================== 全局搜索小窗：两条拖拽导出管线 ====================
+  // 共用「临时裁切目录」（设置里能指到剪辑工程的音效文件夹）：
+  //   clip —— 波形条拖出去：只导选区那一段，WAV，命名 <原名>_<起>-<止>.wav
+  //   copy —— 列表行拖出去：原格式原名拷一份，绝不把库里的源路径甩给外部软件
+  // 铁律：不覆盖已有文件、不删任何文件。同名同大小直接复用，同名不同内容另起 (2)。
+
+  const CLIP_STEM_LIMIT = 80;
+
+  function sanitizeClipStem(raw) {
+    const base = String(raw || '').replace(/\.(wav|mp3|ogg|flac|aif|aiff|m4a|aac|wma|opus)$/i, '');
+    const cleaned = base
+      .replace(/[\\/:*?"<>|]/g, '_')
+      .replace(/[\u0000-\u001f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    return (cleaned || 'clip').slice(0, CLIP_STEM_LIMIT);
+  }
+
+  async function resolveClipDir() {
+    const payload = await requestBackendJson(`${apiBaseUrl}/config/temp-dir`, { timeoutMs: 15000 });
+    const dir = String(payload?.temp_dir || '');
+    if (!dir) throw new Error('拿不到临时裁切目录');
+    await fs.promises.mkdir(dir, { recursive: true });
+    return dir;
+  }
+
+  async function fileSizeOrNull(target) {
+    try {
+      const st = await fs.promises.stat(target);
+      return st.isFile() ? st.size : null;
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  // 波形条拖拽：裁一段（选区）或整条，落地成全字节 WAV
+  ipcMain.handle('global-search:prepare-clip', async (_event, payload = {}) => {
+    try {
+      const srcPath = String(payload.path || '');
+      const start = Number(payload.start);
+      const end = Number(payload.end);
+      if (!srcPath || !fs.existsSync(srcPath)) return { ok: false, error: '源文件不存在' };
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) {
+        return { ok: false, error: '裁切范围不对' };
+      }
+      const dir = await resolveClipDir();
+      const stem = sanitizeClipStem(payload.filename || path.basename(srcPath));
+      const target = path.join(dir, `${stem}_${start.toFixed(2)}-${end.toFixed(2)}.wav`);
+      // 同名且不是空壳 = 同一段早裁过，直接复用，省一次重新编码
+      const existing = await fileSizeOrNull(target);
+      if (existing !== null && existing > 44) return { ok: true, file: target, reused: true };
+      const result = await requestBackendJson(`${backendOrigin}/api/export/clip`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        // temp_file 必须显式 false：schema 里它默认 true，一旦走 temp 分支
+        // 后端就自己起 clip_<时间戳>_<随机>.wav 的名字，把我们传的 output 整个忽略掉。
+        body: JSON.stringify({ path: srcPath, start, end, output: target, temp_file: false }),
+        timeoutMs: 180000
+      });
+      if (!result?.success || !result.output_path) {
+        return { ok: false, error: result?.message || '裁切失败' };
+      }
+      return { ok: true, file: result.output_path, reused: false };
+    } catch (error) {
+      console.error('[GlobalSearch] 裁切导出失败:', error);
+      return { ok: false, error: error?.message || '裁切失败' };
+    }
+  });
+
+  // 列表行拖拽：原格式原样拷一份，名字不动，方便 PR 里认
+  ipcMain.handle('global-search:prepare-copy', async (_event, payload = {}) => {
+    try {
+      const srcPath = String(payload.path || '');
+      if (!srcPath) return { ok: false, error: '源文件不存在' };
+      const srcStat = await fs.promises.stat(srcPath);
+      if (!srcStat.isFile()) return { ok: false, error: '源文件不存在' };
+      const dir = await resolveClipDir();
+      const baseName = path.basename(srcPath);
+      const target = path.join(dir, baseName);
+      const existing = await fileSizeOrNull(target);
+      if (existing !== null && existing === srcStat.size) {
+        return { ok: true, file: target, reused: true };
+      }
+      // 同名但内容不同：不覆盖用户手里的东西，另起一个序号
+      let finalTarget = target;
+      const ext = path.extname(baseName);
+      const stem = path.basename(baseName, ext);
+      for (let i = 2; fs.existsSync(finalTarget) && i < 1000; i += 1) {
+        finalTarget = path.join(dir, `${stem} (${i})${ext}`);
+      }
+      await fs.promises.copyFile(srcPath, finalTarget);
+      return { ok: true, file: finalTarget, reused: false };
+    } catch (error) {
+      console.error('[GlobalSearch] 复制副本失败:', error);
+      return { ok: false, error: error?.message || '复制失败' };
+    }
+  });
+
   // 拖拽文件
   ipcMain.handle('start-drag', async (event, filePath) => {
     try {
@@ -3544,10 +3642,36 @@ ipcMain.handle('dialog-save', async (event, options) => {
       const iconPath = path.join(__dirname, 'assets', 'audio-icon.png');
       const finalIconPath = fs.existsSync(iconPath) ? iconPath : undefined;
 
-      mainWindow.webContents.startDrag({
-        file: filePath,
-        icon: finalIconPath
-      });
+      // 用发起方的 webContents：全局搜索小窗拖出去的 OLE 拖拽要挂在小窗自己的 HWND 上
+      const source = (event && event.sender) ? event.sender : mainWindow.webContents;
+      // 拖起来的时候把来源窗口调淡，好让用户看清 PR 里的落点（小窗是 alwaysOnTop 的）
+      const sourceWindow = BrowserWindow.fromWebContents(source) || mainWindow;
+      const dim = () => {
+        try {
+          if (sourceWindow && !sourceWindow.isDestroyed() && sourceWindow.setOpacity) {
+            sourceWindow.setOpacity(0.35);
+          }
+        } catch (_error) { /* 忽略 */ }
+      };
+      const undim = () => {
+        try {
+          if (sourceWindow && !sourceWindow.isDestroyed() && sourceWindow.setOpacity) {
+            sourceWindow.setOpacity(1);
+          }
+        } catch (_error) { /* 忽略 */ }
+      };
+      dim();
+      // 兜底：OLE 拖拽的返回时机在 Windows 上不稳，6 秒后无条件恢复
+      const restoreTimer = setTimeout(undim, 6000);
+      try {
+        source.startDrag({
+          file: filePath,
+          icon: finalIconPath
+        });
+      } finally {
+        clearTimeout(restoreTimer);
+        undim();
+      }
 
       return { success: true };
     } catch (error) {

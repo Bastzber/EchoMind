@@ -358,6 +358,10 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // 小窗里按 Ctrl+Enter：把这条音效交给主窗口选中
     openInMainWindow: (payload) =>
       ipcRenderer.invoke('global-search:open-in-main', payload),
+    // 拖拽导出两条管线（主进程负责落地文件 + 起 OLE 拖拽）
+    // clip：波形条拖出去，按选区裁一段 WAV；copy：列表行拖出去，原格式原样拷一份
+    prepareClipDrag: (payload) => ipcRenderer.invoke('global-search:prepare-clip', payload),
+    prepareCopyDrag: (payload) => ipcRenderer.invoke('global-search:prepare-copy', payload),
     ready: () => ipcRenderer.send('global-search:popup-ready'),
     onOpened: (callback) => {
       const listener = () => { try { callback(); } catch (_e) { /* 忽略 */ } };

@@ -1201,10 +1201,9 @@
                             <button id="resetTempDirBtn" class="om-panel-act">
                                 <i data-lucide="rotate-ccw" class="om-ico"></i><span data-i18n="settings.temp.dir.reset">恢复默认位置</span>
                             </button>
-                            <button id="clearTempClipsBtn" class="om-panel-act om-danger">
-                                <i data-lucide="trash-2" class="om-ico"></i><span data-i18n="settings.cache.clear">清理临时裁切文件</span>
-                            </button>
-                            <div class="om-panel-hint">清理只删裁切产物，不影响音效库</div>
+                            <!-- 清理按钮删掉了：这个目录可能被指到剪辑工程的音效文件夹，
+                                 一键清理等于一键删工程素材。要看、要删，用户自己开文件夹。 -->
+                            <div class="om-panel-hint">拖拽导出和裁切件都落在这个目录里。它可以是剪辑工程的音效文件夹，所以软件不再提供一键清理 —— 要删请自己打开文件夹确认。</div>
                         </div>
                     </div>
                 </div>

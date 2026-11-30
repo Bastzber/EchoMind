@@ -114,6 +114,56 @@
   }
   .hidden { display: none !important; }
 
+  /* ---- 波形带：40px 波形（点=定位，横向拖=选区）+ 16px 拖拽条 ---- */
+  #wave {
+    flex: 0 0 auto;
+    border-top: 1px solid #1d1d20;
+    padding: 6px 10px 0;
+    background: #0e0e11;
+  }
+  #waveBody {
+    position: relative;
+    height: 40px;
+    border-radius: 6px;
+    overflow: hidden;
+    background: #14141a;
+  }
+  #waveCanvas {
+    display: block;
+    width: 100%;
+    height: 40px;
+    cursor: text;
+  }
+  #waveEmpty {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    color: #4a4a52;
+    pointer-events: none;
+  }
+  #dragStrip {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    height: 16px;
+    margin-top: 2px;
+    padding: 0 4px;
+    font-size: 10px;
+    color: #6b6b73;
+    border-radius: 4px;
+    cursor: grab;
+  }
+  #dragStrip:hover { background: #1b1b20; color: #9a9aa3; }
+  #dragStrip.busy { cursor: progress; color: #6b6b73; }
+  #dragStrip.ready #dragAction { color: #8fa6ff; }
+  #dragStrip.failed #dragAction { color: #ff8080; }
+  #dragRange { font-variant-numeric: tabular-nums; }
+  #dragAction { white-space: nowrap; }
+
   #bottombar {
     display: flex;
     align-items: center;
@@ -148,11 +198,23 @@
   <div id="list"></div>
   <div id="empty">输入关键词开始搜索</div>
 
+  <div id="wave">
+    <div id="waveBody">
+      <canvas id="waveCanvas"></canvas>
+      <div id="waveEmpty">选一条，点波形定位，拖下面的条进剪辑软件</div>
+    </div>
+    <div id="dragStrip" draggable="true" title="按住这里拖到 PR 的项目面板 / 时间线">
+      <span id="dragRange">—</span>
+      <span id="dragAction">拖到剪辑软件</span>
+    </div>
+  </div>
+
   <div id="bottombar">
     <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
     <span><kbd>Enter</kbd> 播放</span>
     <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 在回声里打开</span>
-    <span><kbd>Esc</kbd> 关闭</span>
+    <span><kbd>Esc</kbd> 清空</span>
+    <span>拖波形条 = 裁一段 · 拖列表行 = 拷原件</span>
   </div>
 
   <script src="assets/renderer/search-popup.js"></script>

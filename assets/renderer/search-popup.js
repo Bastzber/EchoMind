@@ -2,6 +2,11 @@
  *
  * 这个页面跑在独立的 BrowserWindow 里，和主窗口不共享 JS 环境，
  * 所以它自己拿 token、自己调后端，不能引用主窗口的任何函数。
+ *
+ * 波形：吃后端 peaks_json 的 2000 点（跟主窗口同一个数据源），前端不解码音频。
+ * 拖拽：两条管线，主进程负责落文件和起 OLE 拖拽。
+ *   clip —— 拖波形条：按选区（或整条）裁成 WAV，名字 <原名>_<起>-<止>.wav
+ *   copy —— 拖列表行：原格式原名拷一份，绝不把库里的源路径甩给外部软件
  */
 (function () {
   'use strict';
@@ -11,15 +16,36 @@
   const listEl = $('list');
   const emptyEl = $('empty');
   const hintEl = $('hint');
+  const waveCanvas = $('waveCanvas');
+  const waveEmpty = $('waveEmpty');
+  const dragStrip = $('dragStrip');
+  const dragRangeEl = $('dragRange');
+  const dragActionEl = $('dragAction');
 
   let results = [];
   let activeIndex = 0;
   let seq = 0;              // 每次输入 +1，丢弃慢回来的旧请求
   let debounceTimer = null;
   let audioEl = null;
+  let rafId = 0;
+  let loadedPath = '';   // 当前 audioEl 里装的是哪条文件
+
+  // 当前选中项的波形
+  let peaks = null;
+  let peaksItemId = '';
+  let peaksToken = 0;
+  const peaksCache = new Map();   // fileId → peaks[]
+
+  // 选区（单位：秒）。只给导出用，不影响播放。
+  let selection = null;           // { a, b }
+
+  // 拖拽预生成状态
+  let clipPrep = { key: '', file: null, pending: null, error: null };
+  let copyPrep = { key: '', file: null, pending: null, error: null };
 
   const api = window.electronAPI || {};
   const globalSearch = api.globalSearch || {};
+  const backendAPI = api.backendAPI || {};
 
   // ---------- 后端调用 ----------
   // 主进程注入了 token 头，这里只管发请求
@@ -67,6 +93,7 @@
       emptyEl.textContent = queryEl.value.trim()
         ? '没找到匹配的音效'
         : '输入关键词开始搜索';
+      paintWave();
       return;
     }
     listEl.classList.remove('hidden');
@@ -76,6 +103,8 @@
       const row = document.createElement('div');
       row.className = 'row' + (index === activeIndex ? ' active' : '');
       row.dataset.index = String(index);
+      // 整行可拖（位移超过阈值才算拖，原地松手仍是播放）
+      row.draggable = true;
 
       const name = document.createElement('div');
       name.className = 'name';
@@ -96,8 +125,7 @@
       row.appendChild(meta);
 
       row.addEventListener('mouseenter', () => {
-        activeIndex = index;
-        paintActive();
+        if (activeIndex !== index) setActive(index);
       });
       row.addEventListener('click', (event) => {
         // Ctrl/Cmd 点等于「在回声里打开」
@@ -105,17 +133,50 @@
         else playItem(item);
       });
 
+      row.addEventListener('pointerdown', (event) => {
+        if (event.button !== 0) return;
+        // 按下就去准备副本，等真拖起来文件已经在了
+        prepareCopy(item);
+      });
+      row.addEventListener('dragstart', (event) => {
+        if (copyPrep.file) {
+          event.preventDefault();
+          api.startDrag?.(copyPrep.file);
+          setHint('▶ 拖 ' + (item.filename || ''));
+          return;
+        }
+        event.preventDefault();
+        setHint(copyPrep.error ? ('副本准备失败：' + copyPrep.error) : '副本还在准备…');
+      });
+
       listEl.appendChild(row);
     });
 
+    paintWave();
     scrollActiveIntoView();
+  }
+
+  function setHint(text) {
+    hintEl.textContent = text;
+  }
+
+  function setActive(index) {
+    activeIndex = index;
+    const rows = listEl.querySelectorAll('.row');
+    rows.forEach((row, i) => row.classList.toggle('active', i === index));
+    scrollActiveIntoView();
+    const item = results[activeIndex];
+    if (item) {
+      // 选中就预生成，省得用户抓着拖的时候还在等裁切
+      prepareCopy(item);
+      scheduleClipPrep();
+      loadPeaks(item);
+    }
   }
 
   function paintActive() {
     const rows = listEl.querySelectorAll('.row');
-    rows.forEach((row, index) => {
-      row.classList.toggle('active', index === activeIndex);
-    });
+    rows.forEach((row, index) => row.classList.toggle('active', index === activeIndex));
     scrollActiveIntoView();
   }
 
@@ -139,7 +200,7 @@
         id: file.id || file.file_uuid || '',
         filename: file.filename || '',
         path: file.path || '',
-        duration: file.duration || 0,
+        duration: Number(file.duration) || 0,
         format: file.format || '',
         score: r.score || 0
       };
@@ -152,24 +213,25 @@
       results = [];
       activeIndex = 0;
       render();
-      hintEl.textContent = '';
+      setHint('');
       return;
     }
 
     const mySeq = ++seq;
-    hintEl.textContent = '搜索中…';
+    setHint('搜索中…');
     try {
       const data = await backendPost('/api/v1/search', buildPayload(query));
       if (mySeq !== seq) return;   // 又输新词了，丢弃这次
       results = normalizeResults(data);
       activeIndex = 0;
-      hintEl.textContent = results.length ? results.length + ' 条' : '';
+      setHint(results.length ? results.length + ' 条' : '');
       render();
+      if (results[0]) setActive(0);
     } catch (error) {
       if (mySeq !== seq) return;
       results = [];
       activeIndex = 0;
-      hintEl.textContent = '搜索失败';
+      setHint('搜索失败');
       render();
       emptyEl.textContent = '搜索失败：' + (error.message || error);
     }
@@ -182,24 +244,272 @@
     debounceTimer = setTimeout(() => runSearch(value), 130);
   }
 
-  // ---------- 动作 ----------
+  // ---------- 波形数据 ----------
+  async function fetchPeaks(item) {
+    if (!item || !item.id) return null;
+    if (peaksCache.has(item.id)) return peaksCache.get(item.id);
+    let payload = null;
+    try {
+      if (backendAPI.getWaveformById) {
+        payload = await backendAPI.getWaveformById(item.id, 'default');
+      }
+    } catch (_error) {
+      payload = null;
+    }
+    if ((!payload || !Array.isArray(payload.peaks)) && item.id) {
+      try {
+        const res = await fetch('http://127.0.0.1:8000/api/v1/files/' +
+          encodeURIComponent(item.id) + '/waveform?project_id=default');
+        if (res.ok) payload = await res.json();
+      } catch (_error) { /* 拿不到就画空 */ }
+    }
+    const data = payload && Array.isArray(payload.peaks) ? payload.peaks : null;
+    if (data && data.length) peaksCache.set(item.id, data);
+    return data;
+  }
+
+  async function loadPeaks(item) {
+    if (!item || !item.id) { peaks = null; peaksItemId = ''; paintWave(); return; }
+    if (item.id === peaksItemId) { paintWave(); return; }
+    peaksItemId = item.id;
+    peaks = peaksCache.get(item.id) || null;
+    paintWave();
+    if (peaks) return;
+    const myToken = ++peaksToken;
+    const data = await fetchPeaks(item);
+    if (myToken !== peaksToken) return;
+    if (peaksItemId !== item.id) return;
+    peaks = data;
+    paintWave();
+  }
+
+  // ---------- 波形绘制 ----------
+  function currentDuration() {
+    if (audioEl && Number.isFinite(audioEl.duration) && audioEl.duration > 0) return audioEl.duration;
+    const item = results[activeIndex];
+    return (item && item.duration) || 0;
+  }
+
+  function paintWave() {
+    const rect = waveCanvas.getBoundingClientRect();
+    const width = Math.max(1, Math.round(rect.width));
+    const height = 40;
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    const pixelWidth = Math.max(1, Math.round(width * dpr));
+    const pixelHeight = Math.max(1, Math.round(height * dpr));
+    if (waveCanvas.width !== pixelWidth || waveCanvas.height !== pixelHeight) {
+      waveCanvas.width = pixelWidth;
+      waveCanvas.height = pixelHeight;
+    }
+    const ctx = waveCanvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const duration = currentDuration();
+    const data = peaks && peaks.length ? peaks : null;
+
+    // 选区底色
+    if (selection && duration > 0) {
+      const x1 = (Math.max(0, Math.min(1, selection.a / duration))) * width;
+      const x2 = (Math.max(0, Math.min(1, selection.b / duration))) * width;
+      ctx.fillStyle = 'rgba(107,138,253,0.16)';
+      ctx.fillRect(Math.min(x1, x2), 0, Math.max(1, Math.abs(x2 - x1)), height);
+    }
+
+    const middle = height / 2;
+    if (!data) {
+      ctx.strokeStyle = '#2a2a31';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, middle + 0.5);
+      ctx.lineTo(width, middle + 0.5);
+      ctx.stroke();
+    } else {
+      // pow(x,0.55) 压动态范围，跟主窗口一个观感
+      ctx.strokeStyle = '#6b8afd';
+      ctx.lineWidth = 1;
+      ctx.globalAlpha = 0.95;
+      ctx.beginPath();
+      const n = data.length;
+      for (let i = 0; i < n; i += 1) {
+        const value = Math.max(0, Math.min(1, Number(data[i]) || 0));
+        const amplitude = Math.pow(value, 0.55) * (middle - 1.5);
+        const x = (i / Math.max(n - 1, 1)) * width;
+        ctx.moveTo(x, middle - amplitude);
+        ctx.lineTo(x, middle + amplitude);
+      }
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // 播放头
+    if (audioEl && duration > 0 && audioEl.src) {
+      const ratio = Math.max(0, Math.min(1, audioEl.currentTime / duration));
+      const x = ratio * width;
+      ctx.strokeStyle = '#f2f2f4';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x + 0.5, 0);
+      ctx.lineTo(x + 0.5, height);
+      ctx.stroke();
+    }
+
+    waveEmpty.classList.toggle('hidden', Boolean(data));
+    paintStrip(duration);
+  }
+
+  function rangeNow() {
+    const duration = currentDuration();
+    if (selection) {
+      return {
+        start: Math.max(0, Math.min(selection.a, selection.b)),
+        end: Math.min(duration || Infinity, Math.max(selection.a, selection.b)),
+        whole: false
+      };
+    }
+    return { start: 0, end: duration, whole: true };
+  }
+
+  function paintStrip(duration) {
+    const item = results[activeIndex];
+    const dur = duration != null ? duration : currentDuration();
+    if (!item || !dur) {
+      dragRangeEl.textContent = '—';
+      dragActionEl.textContent = '拖到剪辑软件';
+      dragStrip.classList.remove('ready', 'busy', 'failed');
+      return;
+    }
+    const range = rangeNow();
+    const span = Math.max(0, (range.end || 0) - (range.start || 0));
+    dragRangeEl.textContent = range.whole
+      ? '整条 ' + (dur.toFixed(2)) + 's'
+      : range.start.toFixed(2) + '–' + (range.end || 0).toFixed(2) + 's / ' + span.toFixed(2) + 's';
+
+    dragStrip.classList.remove('ready', 'busy', 'failed');
+    if (clipPrep.pending) {
+      dragStrip.classList.add('busy');
+      dragActionEl.textContent = '裁切中…';
+    } else if (clipPrep.error) {
+      dragStrip.classList.add('failed');
+      dragActionEl.textContent = '裁切失败';
+    } else if (clipPrep.file) {
+      dragStrip.classList.add('ready');
+      dragActionEl.textContent = '⇱ 拖到 PR（裁切件）';
+    } else {
+      dragActionEl.textContent = '拖到剪辑软件';
+    }
+  }
+
+  // ---------- 拖拽预生成 ----------
+  function prepareCopy(item) {
+    if (!item || !item.path) return null;
+    if (copyPrep.key === item.path && (copyPrep.file || copyPrep.pending)) return copyPrep.pending;
+    copyPrep = { key: item.path, file: null, pending: null, error: null };
+    if (!globalSearch.prepareCopyDrag) return null;
+    copyPrep.pending = globalSearch.prepareCopyDrag({ path: item.path })
+      .then((res) => {
+        if (res && res.ok && res.file) copyPrep.file = res.file;
+        else copyPrep.error = (res && res.error) || '复制失败';
+        return copyPrep.file;
+      })
+      .catch((error) => {
+        copyPrep.error = error && error.message ? error.message : String(error);
+        return null;
+      })
+      .finally(() => { copyPrep.pending = null; });
+    return copyPrep.pending;
+  }
+
+  let clipPrepTimer = null;
+  function scheduleClipPrep() {
+    clearTimeout(clipPrepTimer);
+    clipPrepTimer = setTimeout(() => {
+      const item = results[activeIndex];
+      if (item) prepareClip(item);
+    }, 200);
+  }
+
+  function prepareClip(item) {
+    const target = item || results[activeIndex];
+    if (!target || !target.path) return null;
+    const duration = currentDuration() || target.duration;
+    const range = selection
+      ? { start: Math.min(selection.a, selection.b), end: Math.max(selection.a, selection.b) }
+      : { start: 0, end: duration };
+    if (!(range.end > range.start)) return null;
+    const key = target.path + '|' + range.start.toFixed(2) + '|' + range.end.toFixed(2);
+    if (clipPrep.key === key && (clipPrep.file || clipPrep.pending)) return clipPrep.pending;
+    clipPrep = { key, file: null, pending: null, error: null };
+    paintStrip(duration);
+    if (!globalSearch.prepareClipDrag) return null;
+    clipPrep.pending = globalSearch.prepareClipDrag({
+      path: target.path,
+      filename: target.filename,
+      start: range.start,
+      end: range.end
+    })
+      .then((res) => {
+        if (res && res.ok && res.file) clipPrep.file = res.file;
+        else clipPrep.error = (res && res.error) || '裁切失败';
+        return clipPrep.file;
+      })
+      .catch((error) => {
+        clipPrep.error = error && error.message ? error.message : String(error);
+        return null;
+      })
+      .finally(() => { clipPrep.pending = null; paintStrip(); });
+    return clipPrep.pending;
+  }
+
+  // ---------- 播放 ----------
+  function ensureAudio() {
+    if (!audioEl) {
+      audioEl = new Audio();
+      audioEl.addEventListener('ended', () => {
+        audioEl.currentTime = 0;
+        drawHeadStop();
+      });
+      audioEl.addEventListener('loadedmetadata', () => paintWave());
+    }
+    return audioEl;
+  }
+
+  function tickHead() {
+    paintWave();
+    if (audioEl && !audioEl.paused && !audioEl.ended) {
+      rafId = requestAnimationFrame(tickHead);
+    } else {
+      rafId = 0;
+    }
+  }
+
+  function drawHeadStop() {
+    if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+    paintWave();
+  }
+
   async function playItem(item) {
     if (!item || !item.path) return;
     try {
-      // 走主进程的音频协议，它内部有库根边界校验
+      const el = ensureAudio();
       const url = 'soundmind-audio://local/' + encodeURIComponent(item.path);
-      if (!audioEl) audioEl = new Audio();
-      audioEl.src = url;
-      await audioEl.play();
-      hintEl.textContent = '▶ ' + (item.filename || '');
+      if (loadedPath !== item.path) {
+        el.src = url;
+        loadedPath = item.path;
+        selection = null;
+      }
+      await el.play();
+      setHint('▶ ' + (item.filename || ''));
+      if (!rafId) rafId = requestAnimationFrame(tickHead);
     } catch (error) {
-      hintEl.textContent = '播放失败：' + (error.message || error);
+      setHint('播放失败：' + (error.message || error));
     }
   }
 
   async function openInApp(item) {
     if (!item || !item.path) return;
-    hintEl.textContent = '正在打开…';
+    setHint('正在打开…');
     try {
       await globalSearch.openInMainWindow?.({
         filePath: item.path,
@@ -207,32 +517,143 @@
       });
       globalSearch.hide?.();
     } catch (error) {
-      hintEl.textContent = '打开失败：' + (error.message || error);
+      setHint('打开失败：' + (error.message || error));
     }
   }
+
+  function clearAll() {
+    queryEl.value = '';
+    results = [];
+    activeIndex = 0;
+    seq++;
+    selection = null;
+    peaks = null;
+    peaksItemId = '';
+    clipPrep = { key: '', file: null, pending: null, error: null };
+    copyPrep = { key: '', file: null, pending: null, error: null };
+    loadedPath = '';
+    if (audioEl) {
+      try { audioEl.pause(); audioEl.removeAttribute('src'); audioEl.load(); } catch (_error) { /* 忽略 */ }
+    }
+    drawHeadStop();
+    setHint('');
+    render();
+    queryEl.focus();
+  }
+
+  // ---------- 波形上的交互：点=定位，横向拖=选区 ----------
+  let dragSelect = null;
+
+  function ratioFromEvent(event) {
+    const rect = waveCanvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(rect.width, event.clientX - rect.left));
+    return rect.width > 0 ? x / rect.width : 0;
+  }
+
+  waveCanvas.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const item = results[activeIndex];
+    const duration = currentDuration();
+    if (!item || !duration) return;
+    waveCanvas.setPointerCapture?.(event.pointerId);
+    dragSelect = { anchor: ratioFromEvent(event) * duration, moved: false, duration };
+  });
+
+  waveCanvas.addEventListener('pointermove', (event) => {
+    if (!dragSelect) return;
+    const duration = dragSelect.duration;
+    const cur = ratioFromEvent(event) * duration;
+    const minSpan = Math.min(0.05, duration / 10);
+    if (!dragSelect.moved && Math.abs(cur - dragSelect.anchor) < minSpan) return;
+    dragSelect.moved = true;
+    let a = Math.min(dragSelect.anchor, cur);
+    let b = Math.max(dragSelect.anchor, cur);
+    if (b - a < minSpan) b = Math.min(duration, a + minSpan);
+    selection = { a, b };
+    paintWave();
+    scheduleClipPrep();
+  });
+
+  waveCanvas.addEventListener('pointerup', (event) => {
+    if (!dragSelect) return;
+    const moved = dragSelect.moved;
+    dragSelect = null;
+    if (moved) { scheduleClipPrep(); return; }
+    // 没拖动 = 点定位
+    const item = results[activeIndex];
+    if (!item) return;
+    const duration = currentDuration();
+    if (!duration) return;
+    const target = ratioFromEvent(event) * duration;
+    selection = null;
+    const el = ensureAudio();
+    const url = 'soundmind-audio://local/' + encodeURIComponent(item.path);
+    if (loadedPath !== item.path) {
+      el.src = url;
+      loadedPath = item.path;
+      el.addEventListener('loadedmetadata', () => {
+        try { el.currentTime = Math.min(target, (el.duration || duration) - 0.01); } catch (_e) { /* 忽略 */ }
+        paintWave();
+      }, { once: true });
+      el.play().catch(() => {});
+    } else {
+      try { el.currentTime = Math.min(target, duration - 0.01); } catch (_e) { /* 忽略 */ }
+      if (el.paused) el.play().catch(() => {});
+    }
+    if (!rafId) rafId = requestAnimationFrame(tickHead);
+    paintWave();
+    scheduleClipPrep();
+  });
+
+  waveCanvas.addEventListener('dblclick', () => {
+    selection = null;
+    paintWave();
+    scheduleClipPrep();
+  });
+
+  // ---------- 拖拽条：唯一往外甩裁切件的入口 ----------
+  dragStrip.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const item = results[activeIndex];
+    if (item) prepareClip(item);
+  });
+
+  dragStrip.addEventListener('dragstart', (event) => {
+    const item = results[activeIndex];
+    if (!item) { event.preventDefault(); return; }
+    if (clipPrep.file) {
+      event.preventDefault();
+      api.startDrag?.(clipPrep.file);
+      setHint('▶ 拖 ' + (item.filename || ''));
+      return;
+    }
+    event.preventDefault();
+    setHint(clipPrep.error ? ('裁切失败：' + clipPrep.error) : '裁切中，再拖一次…');
+    prepareClip(item);
+  });
 
   // ---------- 键盘 ----------
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       event.preventDefault();
-      queryEl.value = '';
-      globalSearch.hide?.();
+      // 钉住的窗口，Esc 只清空，不关窗（关窗交给热键）
+      clearAll();
       return;
     }
 
     if (event.key === 'ArrowDown') {
       event.preventDefault();
       if (!results.length) return;
-      activeIndex = (activeIndex + 1) % results.length;
-      paintActive();
+      const next = (activeIndex + 1) % results.length;
+      setActive(next);
       return;
     }
 
     if (event.key === 'ArrowUp') {
       event.preventDefault();
       if (!results.length) return;
-      activeIndex = (activeIndex - 1 + results.length) % results.length;
-      paintActive();
+      const prev = (activeIndex - 1 + results.length) % results.length;
+      setActive(prev);
       return;
     }
 
@@ -247,19 +668,14 @@
 
   queryEl.addEventListener('input', () => {
     activeIndex = 0;
+    selection = null;
     scheduleSearch();
   });
 
   // 每次被唤起时清空，从干净状态开始
   if (globalSearch.onOpened) {
     globalSearch.onOpened(() => {
-      queryEl.value = '';
-      results = [];
-      activeIndex = 0;
-      seq++;
-      hintEl.textContent = '';
-      render();
-      queryEl.focus();
+      clearAll();
     });
   }
 
@@ -271,6 +687,8 @@
 
   // 让主进程知道这个页面活着，热键唤起时可以安全地发事件
   try { globalSearch.ready?.(); } catch (_error) { /* 忽略 */ }
+
+  window.addEventListener('resize', () => paintWave());
 
   window.addEventListener('error', (event) => {
     console.error('[SearchPopup] 未捕获错误:', event.message);

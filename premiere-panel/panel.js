@@ -317,6 +317,26 @@
     }
   }
 
+  async function insertToTimeline(item) {
+    var path = (item.path || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    var result = await evalScript('EchoMindInsertA1("' + path + '")');
+    if (result === 'OK') {
+      toast('已插到 A1 播放头：' + item.filename);
+    } else if (result === 'NO_PROJECT') {
+      toast('PR 里还没有打开项目，先新建/打开一个再插', true);
+    } else if (result === 'NO_SEQUENCE') {
+      toast('还没有打开时间线序列，双击一个序列再试', true);
+    } else if (result === 'NO_AUDIO_TRACK') {
+      toast('这条序列里没有音频轨，先建一条 A1', true);
+    } else if (result === 'NOT_FOUND') {
+      toast('导入成功但没在项目里找到这条素材，去项目面板手动拖一下', true);
+    } else if (result === 'NO_CEP') {
+      toast('不在 PR 里运行，无法插入（浏览器预览模式）', true);
+    } else {
+      toast('插入失败：' + result, true);
+    }
+  }
+
   function copyPath(item) {
     var text = item.path || '';
     try {
@@ -390,11 +410,16 @@
       importBtn.className = 'main';
       importBtn.textContent = '导入到项目';
       importBtn.onclick = function () { importToProject(item); };
+      var insertBtn = document.createElement('button');
+      insertBtn.textContent = '插到A1';
+      insertBtn.title = '导入并在 A1 轨道的播放头位置插入';
+      insertBtn.onclick = function () { insertToTimeline(item); };
       var copyBtn = document.createElement('button');
       copyBtn.textContent = '复制路径';
       copyBtn.onclick = function () { copyPath(item); };
       acts.appendChild(playBtn);
       acts.appendChild(importBtn);
+      acts.appendChild(insertBtn);
       acts.appendChild(copyBtn);
       row.appendChild(acts);
 

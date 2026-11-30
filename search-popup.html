@@ -84,6 +84,8 @@
     cursor: pointer;
   }
   .row.active { background: #1e1e22; }
+  /* 悬停只给一层很淡的底色，不动选中态 */
+  .row:hover:not(.active) { background: #16161a; }
   .row .name {
     flex: 1;
     font-size: 14px;
@@ -211,7 +213,7 @@
 
   <div id="bottombar">
     <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
-    <span><kbd>Enter</kbd> 播放</span>
+    <span><kbd>Enter</kbd>/<kbd>空格</kbd> 播放·暂停</span>
     <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 在回声里打开</span>
     <span><kbd>Esc</kbd> 清空</span>
     <span>拖波形条 = 裁一段 · 拖列表行 = 拷原件</span>

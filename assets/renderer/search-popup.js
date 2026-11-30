@@ -124,10 +124,13 @@
       }
       row.appendChild(meta);
 
-      row.addEventListener('mouseenter', () => {
-        if (activeIndex !== index) setActive(index);
-      });
+      // 悬停什么都不改（底色交给 CSS 的 :hover）。
+      // 以前这里是 setActive(index)，鼠标划过就换选中、换波形、换预生成，
+      // 手一抖波形就跳走了 —— 选中只认点击和 ↑↓。
       row.addEventListener('click', (event) => {
+        // 点下去就是「选中 + 试听」。active 必须同步，
+        // 否则空格暂停时会去操作上一条（音频在放 A、activeIndex 还停在 B）。
+        setActive(index);
         // Ctrl/Cmd 点等于「在回声里打开」
         if (event.ctrlKey || event.metaKey) openInApp(item);
         else playItem(item);
@@ -135,6 +138,8 @@
 
       row.addEventListener('pointerdown', (event) => {
         if (event.button !== 0) return;
+        // 按下顺手把它选中：手比脑子快，抓哪条就拖哪条
+        if (activeIndex !== index) setActive(index);
         // 按下就去准备副本，等真拖起来文件已经在了
         prepareCopy(item);
       });
@@ -309,13 +314,13 @@
     const duration = currentDuration();
     const data = peaks && peaks.length ? peaks : null;
 
-    // 选区底色
-    if (selection && duration > 0) {
-      const x1 = (Math.max(0, Math.min(1, selection.a / duration))) * width;
-      const x2 = (Math.max(0, Math.min(1, selection.b / duration))) * width;
-      ctx.fillStyle = 'rgba(107,138,253,0.16)';
-      ctx.fillRect(Math.min(x1, x2), 0, Math.max(1, Math.abs(x2 - x1)), height);
-    }
+    // 选区（先算几何，波形画完再压暗外面 —— 提亮里面在 40px 高的带子上立不住）
+    const sel = selection && duration > 0
+      ? {
+          a: Math.max(0, Math.min(1, Math.min(selection.a, selection.b) / duration)) * width,
+          b: Math.max(0, Math.min(1, Math.max(selection.a, selection.b) / duration)) * width
+        }
+      : null;
 
     const middle = height / 2;
     if (!data) {
@@ -341,6 +346,33 @@
       }
       ctx.stroke();
       ctx.globalAlpha = 1;
+    }
+
+    // 选区：外面压暗 + 亮蓝框 + 两端把手
+    if (sel) {
+      const xa = Math.min(sel.a, sel.b);
+      const xb = Math.max(sel.a, sel.b);
+      ctx.fillStyle = 'rgba(0,0,0,0.45)';
+      if (xa > 0) ctx.fillRect(0, 0, xa, height);
+      if (xb < width) ctx.fillRect(xb, 0, width - xb, height);
+      ctx.strokeStyle = 'rgba(143,166,255,0.95)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(xa + 0.5, 0);
+      ctx.lineTo(xa + 0.5, height);
+      ctx.moveTo(xb - 0.5, 0);
+      ctx.lineTo(xb - 0.5, height);
+      ctx.moveTo(xa, 0.5);
+      ctx.lineTo(xb, 0.5);
+      ctx.moveTo(xa, height - 0.5);
+      ctx.lineTo(xb, height - 0.5);
+      ctx.stroke();
+      // 顶部两个小方块把手，抓的时候有落点
+      if (xb - xa > 8) {
+        ctx.fillStyle = 'rgba(143,166,255,0.95)';
+        ctx.fillRect(xa, 0, 2, 3);
+        ctx.fillRect(xb - 2, 0, 2, 3);
+      }
     }
 
     // 播放头
@@ -498,6 +530,9 @@
         el.src = url;
         loadedPath = item.path;
         selection = null;
+      } else {
+        // 同一条再点 = 从头再听一遍（换行才归零，暂停不归零）
+        try { el.currentTime = 0; } catch (_error) { /* 忽略 */ }
       }
       await el.play();
       setHint('▶ ' + (item.filename || ''));
@@ -632,8 +667,34 @@
     prepareClip(item);
   });
 
+  // 空格：播放 / 暂停切换。
+  // 焦点在输入框里的时候不抢 —— 「door slam」这种带空格的关键词还得能打。
+  function togglePlay() {
+    const item = results[activeIndex];
+    if (!item || !item.path) return;
+    const el = ensureAudio();
+    if (loadedPath !== item.path) { playItem(item); return; }
+    if (!el.paused && !el.ended) {
+      el.pause();
+      drawHeadStop();
+      setHint('⏸ ' + (item.filename || ''));
+      return;
+    }
+    el.play().then(() => {
+      setHint('▶ ' + (item.filename || ''));
+      if (!rafId) rafId = requestAnimationFrame(tickHead);
+    }).catch((error) => setHint('播放失败：' + (error.message || error)));
+  }
+
   // ---------- 键盘 ----------
   document.addEventListener('keydown', (event) => {
+    const typing = document.activeElement === queryEl;
+    if ((event.key === ' ' || event.key === 'Spacebar' || event.code === 'Space') && !typing) {
+      event.preventDefault();
+      togglePlay();
+      return;
+    }
+
     if (event.key === 'Escape') {
       event.preventDefault();
       // 钉住的窗口，Esc 只清空，不关窗（关窗交给热键）

@@ -188,7 +188,7 @@
     if (!api?.getDragSize) return;
     try {
       const size = await api.getDragSize();
-      paintDragSize(size?.key || 'small');
+      paintDragSize(size?.key || 'min');
     } catch (_error) { /* 读不到就保持原样 */ }
   }
 

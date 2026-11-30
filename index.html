@@ -2514,15 +2514,17 @@
                         <div class="mb-6">
                             <h4 class="text-sm font-medium mb-1">拖拽缩略图大小<span class="help-dot ml-1" data-help="拖进剪辑软件时，缩略图贴光标显示的大小。让它的高度贴近你 PR 里音轨的高度，观感才对。">?</span></h4>
                             <div class="flex items-center gap-2 mb-2" id="dragSizeGroup">
+                                <button type="button" data-drag-size="min"
+                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5">最小 96×28</button>
                                 <button type="button" data-drag-size="small"
-                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5">小 96×28</button>
+                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5">小 128×38</button>
                                 <button type="button" data-drag-size="medium"
-                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5">中 128×38</button>
+                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5">中 176×56</button>
                                 <button type="button" data-drag-size="large"
-                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5">大 176×56</button>
+                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5">大 224×72</button>
                             </div>
                             <div id="dragSizeHint" class="text-xs" style="color: var(--text-secondary); opacity: 0.6;">
-                                拖进 PR 时缩略图贴在光标右侧。音轨调到最小时选「小」。
+                                对应 PR 的 4 级轨道高度。也可以在小窗蓝条上按住 Ctrl 滚滚轮当场换档，换过就记住。
                             </div>
                         </div>
 

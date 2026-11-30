@@ -45,8 +45,8 @@
   let copyPrep = { key: '', file: null, pending: null, error: null };
 
   // 拖影：这条音频自己的波形缩略图（不是软件 logo）
-  // 拖影档位（设置页里可调，默认为最小，贴着剪辑软件的音轨高度）
-  let dragSize = { width: 96, height: 28 };
+  // 拖影档位：对齐 PR 的 4 级轨道高度。蓝条上 Ctrl+滚轮换档，换过就写盘。
+  let dragSize = { key: 'min', width: 96, height: 28 };
   (async () => {
     try {
       const s = await globalSearch.getDragSize?.();
@@ -707,6 +707,38 @@
     paintWave();
     paintStrip();
   });
+
+  // 蓝条上按住 Ctrl 滚滚轮：换缩略图档位，立刻写盘（下次开工程还是这个）
+  // 连滚几下必须排队走 —— 每个事件都要读到上一个的结果，否则三步并成一档。
+  let wheelChain = Promise.resolve();
+  async function cycleDragSize(step) {
+    const order = (dragSize && dragSize.order && dragSize.order.length)
+      ? dragSize.order
+      : ['min', 'small', 'medium', 'large'];
+    const current = order.indexOf(dragSize.key);
+    const nextIndex = Math.max(0, Math.min(order.length - 1, (current < 0 ? 0 : current) + step));
+    const nextKey = order[nextIndex];
+    if (!nextKey || nextKey === dragSize.key) return;
+    try {
+      const saved = await globalSearch.setDragSize?.(nextKey);
+      if (saved && saved.width) {
+        dragSize = {
+          key: saved.key,
+          width: saved.width,
+          height: saved.height,
+          order: saved.order || order
+        };
+        setHint('缩略图 ' + saved.width + '×' + saved.height);
+      }
+    } catch (_error) { /* 写盘失败就维持原档 */ }
+  }
+
+  dragStrip.addEventListener('wheel', (event) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    const step = event.deltaY > 0 ? 1 : -1;
+    wheelChain = wheelChain.then(() => cycleDragSize(step)).catch(() => {});
+  }, { passive: false });
 
   // ---------- 拖拽条：唯一往外甩裁切件的入口 ----------
   dragStrip.addEventListener('pointerdown', (event) => {

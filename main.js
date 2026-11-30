@@ -228,6 +228,36 @@ async function getLibraryRoots() {
   }
 }
 
+// 库根改名后，库里存的绝对路径会指向旧根，文件看着「不存在」。
+// 这里按当前库根 + 尾部相对路径重映射一次，返回真实存在的路径（找不到返回空串）。
+async function remapLibraryPath(target) {
+  if (!target) return '';
+  try {
+    if (fs.existsSync(target)) return target;
+  } catch (_e) { /* 忽略 */ }
+  let roots = [];
+  try { roots = (await getLibraryRoots()) || []; } catch (_e) { roots = []; }
+  const normalized = String(target).replace(/\\/g, '/');
+  const parts = normalized.split('/').filter(Boolean);
+  for (const root of roots) {
+    const rootPath = typeof root === 'string' ? root : (root && (root.path || root.root_path));
+    if (!rootPath) continue;
+    const rootNorm = String(rootPath).replace(/\\/g, '/').replace(/\/$/, '');
+    if (normalized.toLowerCase().startsWith(rootNorm.toLowerCase() + '/')) {
+      const rel = normalized.slice(rootNorm.length + 1);
+      const candidate = path.join(rootPath, rel);
+      try { if (fs.existsSync(candidate)) return candidate; } catch (_e) { /* 忽略 */ }
+    }
+    // 旧根名字变了：用尾部 5~1 段逐层试
+    for (let take = Math.min(5, parts.length - 1); take >= 1; take--) {
+      const suffix = parts.slice(parts.length - take).join(path.sep);
+      const candidate = path.join(rootPath, suffix);
+      try { if (fs.existsSync(candidate)) return candidate; } catch (_e) { /* 忽略 */ }
+    }
+  }
+  return '';
+}
+
 function assertInsideRoots(targetPath, roots) {
   const raw = String(targetPath || '');
   if (!raw) throw Object.assign(new Error('缺少路径'), { code: 'PATH_REQUIRED' });
@@ -3327,28 +3357,47 @@ ipcMain.handle('dialog-save', async (event, options) => {
           const ok = [], failed = [];
           for (const target of list) {
             try {
-              if (!target || !fs.existsSync(target)) { failed.push({ path: target, error: '文件不存在' }); continue; }
+              if (!target) { failed.push({ path: target, error: '路径为空' }); continue; }
+              // 库根改名后，库里存的旧绝对路径要先重映射到新根，否则一律「文件不存在」
+              const resolved = await remapLibraryPath(target);
+              if (!resolved) { failed.push({ path: target, error: '文件不存在' }); continue; }
+              const realTarget = resolved;
               // 只许删素材库以内的文件：串到别处就是把用户其它资料送进回收站
               try {
-                assertInsideRoots(target, await getLibraryRoots());
+                assertInsideRoots(realTarget, await getLibraryRoots());
               } catch (boundaryError) {
                 console.warn('[fs-guard] trash-files 拒绝: ' + boundaryError.message);
                 failed.push({ path: target, error: boundaryError.message });
                 continue;
               }
-              await shell.trashItem(target);   // 送系统回收站，可还原
-              ok.push(target);
+              await shell.trashItem(realTarget);   // 送系统回收站，可还原
+              ok.push(realTarget);
             } catch (error) {
               failed.push({ path: target, error: error?.message || String(error) });
             }
           }
           return { success: failed.length === 0, ok, failed };
         }
+        case 'open-folder': {
+          const dir = typeof payload === 'string' ? payload : (payload?.dir || payload?.filePath || '');
+          if (!dir) return { success: false, error: '目录为空' };
+          const exists = fs.existsSync(dir);
+          if (!exists) return { success: false, error: '目录不存在: ' + dir };
+          const opened = await shell.openPath(dir);
+          return opened ? { success: false, error: opened } : { success: true };
+        }
         case 'reveal-in-explorer': {
           // 在系统资源管理器中定位文件
-          const target = typeof payload === 'string' ? payload : (payload?.filePath || '');
+          const rawTarget = typeof payload === 'string' ? payload : (payload?.filePath || '');
+          const target = (await remapLibraryPath(rawTarget)) || rawTarget;
           console.log('[FileOps] reveal-in-explorer target=', target, 'exists=', fs.existsSync(target));
           if (!target || !fs.existsSync(target)) {
+            // 文件没了但目录还在：打开目录，别让用户以为按钮没反应
+            const dir = path.dirname(rawTarget || target || '');
+            if (dir && fs.existsSync(dir)) {
+              const opened = await shell.openPath(dir);
+              return opened ? { success: false, error: opened } : { success: true, fallback: 'opened-dir' };
+            }
             return { success: false, error: '文件不存在' };
           }
           try {

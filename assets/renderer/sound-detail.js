@@ -416,7 +416,7 @@ function renderSoundDetail(sound) {
             return;
         }
         saveBtn.disabled = false;
-        saveBtn.textContent = '保存改动（' + parts.join(' · ') + '）';
+        saveBtn.textContent = '保存（' + parts.join(' · ') + '）';
         undoBtn.disabled = false;
     }
     descInput.addEventListener('input', updateDirty);

@@ -65,8 +65,22 @@ async function batchDeleteSounds(targets, deleteSource) {
     try {
         if (deleteSources) {
             const trashed = await window.electronAPI?.fileImport?.trashFiles?.(paths);
-            if (trashed && trashed.failed && trashed.failed.length) {
-                console.warn('[Delete] 部分文件未能送回收站:', trashed.failed.slice(0, 5));
+            const failed = (trashed && trashed.failed) || [];
+            if (failed.length) {
+                // 源文件没进回收站就不能删记录：以前照样调后端删库，
+                // 表现是「文件还在、记录没了」，还显示成功。
+                console.warn('[Delete] 部分文件未能送回收站:', failed.slice(0, 5));
+                const reasons = failed.slice(0, 3).map((item) => {
+                    const name = (item.path || item.file || '').split(/[\\/]/).pop() || item.path;
+                    return name + '（' + (item.reason || item.error || '文件不存在或没有权限') + '）';
+                }).join('；');
+                showNotification(
+                    '有 ' + failed.length + ' 个源文件没能删除，记录已保留：' + reasons
+                    + (failed.length > 3 ? ' 等' : ''),
+                    'error'
+                );
+                await loadFilesFromDatabase({ reset: true });
+                return;
             }
         }
         const result = await rendererApi.post('/api/v1/db/files/delete', { paths, delete_source: deleteSources },

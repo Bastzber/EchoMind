@@ -1304,20 +1304,64 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
             "samples": plan[:20],
         }
 
+    # files 上有 UNIQUE(project_id, canonical_path)：目标被别人占着时直接 UPDATE 会抛
+    # IntegrityError，整批回滚（用户看到 14 条一条没落库 + 500）。逐条处理：
+    #   目标被占 → 标签并过去、删掉悬空记录（merged）；否则 UPDATE（updated）；
+    #   每条套一个 SAVEPOINT，单条冲突不影响其余。
     updated = 0
+    merged = 0
+    conflicts = 0
+    failed_items = []
     with db_manager.get_cursor() as cursor:
         for item in plan:
-            cursor.execute(
-                "UPDATE files SET path=?, canonical_path=?, updated_at=? WHERE file_uuid=?",
-                (item["new"], canonicalize_path(item["new"]), datetime.now().isoformat(), item["file_uuid"]),
-            )
-            updated += cursor.rowcount
+            new_path = item["new"]
+            new_canonical = canonicalize_path(new_path)
+            sp_name = "repair_" + uuid.uuid4().hex[:12]
+            cursor.execute("SAVEPOINT " + sp_name)
+            try:
+                cursor.execute(
+                    "SELECT id FROM files WHERE project_id=? AND canonical_path=? AND file_uuid<>? LIMIT 1",
+                    (project_id, new_canonical, item["file_uuid"]),
+                )
+                occupied = cursor.fetchone()
+                if occupied:
+                    target_id = occupied[0]
+                    cursor.execute(
+                        "SELECT id FROM files WHERE file_uuid=? AND project_id=?",
+                        (item["file_uuid"], project_id),
+                    )
+                    dangling = cursor.fetchone()
+                    if dangling:
+                        cursor.execute(
+                            "INSERT OR IGNORE INTO file_tags(file_id, tag_id) "
+                            "SELECT ?, tag_id FROM file_tags WHERE file_id=?",
+                            (target_id, dangling[0]),
+                        )
+                        cursor.execute("DELETE FROM file_tags WHERE file_id=?", (dangling[0],))
+                        cursor.execute("DELETE FROM files WHERE id=?", (dangling[0],))
+                    merged += 1
+                else:
+                    cursor.execute(
+                        "UPDATE files SET path=?, canonical_path=?, updated_at=? WHERE file_uuid=?",
+                        (new_path, new_canonical, datetime.now().isoformat(), item["file_uuid"]),
+                    )
+                    updated += cursor.rowcount
+                cursor.execute("RELEASE " + sp_name)
+            except Exception as exc:
+                cursor.execute("ROLLBACK TO " + sp_name)
+                cursor.execute("RELEASE " + sp_name)
+                conflicts += 1
+                if len(failed_items) < 20:
+                    failed_items.append({"old": item.get("old"), "new": new_path, "error": str(exc)})
     return {
         "success": True,
         "dry_run": False,
         "missing": len(missing),
         "fixable": len(plan),
         "updated": updated,
+        "merged": merged,
+        "conflicts": conflicts,
+        "failed": failed_items,
         "ambiguous": ambiguous,
         "not_found": not_found,
     }

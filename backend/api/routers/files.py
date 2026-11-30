@@ -288,6 +288,23 @@ async def set_file_description(
     description = str(payload.get("description") or "").strip()[:500]
     db_manager = get_db_manager()
     record = db_manager.get_file_by_uuid(file_uuid, project_id)
+    # 列表里点进来带的是 file_uuid，搜索结果里也可能是数值 id；工程 ID 还可能对不上
+    # （前端默认 default，文件其实属于别的工程）。原来直接 404，用户看到「文件不存在」。
+    if not record:
+        try:
+            with db_manager.get_cursor() as cursor:
+                cursor.execute(
+                    "SELECT project_id FROM files WHERE file_uuid=? OR CAST(id AS TEXT)=? LIMIT 1",
+                    (file_uuid, file_uuid),
+                )
+                row = cursor.fetchone()
+        except Exception:
+            row = None
+        if row:
+            actual_project = row[0] if not isinstance(row, dict) else row.get("project_id")
+            record = db_manager.get_file_by_uuid(file_uuid, actual_project)
+            if record:
+                project_id = actual_project
     if not record:
         raise HTTPException(status_code=404, detail="文件不存在")
     path = getattr(record, "path", None) or getattr(record, "file_path", None)

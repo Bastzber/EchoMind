@@ -89,8 +89,9 @@ function showTranscodeModal(sounds) {
                 salvaged += result.salvaged || 0;
                 (result.results || []).forEach((item) => {
                     const name = String(item.source || '').split(/[\\/]/).pop();
-                    if (!item.destination) firstOutput = '';
-                    else if (!firstOutput) firstOutput = item.destination;
+                    // 只认成功落盘的结果：失败项的 destination 是不存在的路径，
+                    // 拿它去「打开」就会静默无反应（B12）。
+                    if (item.ok !== false && item.destination && !firstOutput) firstOutput = item.destination;
                     if (item.ok && item.salvaged) addRow(name, 'warn', '救回（部分数据损坏）');
                     else if (item.ok) addRow(name, 'ok', '');
                     else addRow(name, 'fail', (item.error || '失败').slice(0, 60));
@@ -109,7 +110,16 @@ function showTranscodeModal(sounds) {
                 outHint.innerHTML = '输出目录：<span class="opacity-80">' + dir + '</span>'
                     + ' <button id="tcOpenOut" class="ml-1 underline">打开</button>';
                 outHint.querySelector('#tcOpenOut')?.addEventListener('click', () => {
-                    window.electronAPI?.fileImport?.revealInExplorer?.(firstOutput);
+                    const openDir = dir;
+                    const api = window.electronAPI?.fileImport;
+                    const run = api?.openFolder ? api.openFolder(openDir) : api?.revealInExplorer?.(firstOutput);
+                    Promise.resolve(run).then((res) => {
+                        if (res && res.success === false) {
+                            showNotification('打开目录失败：' + (res.error || '目录不存在'), 'error');
+                        }
+                    }).catch((error) => {
+                        showNotification('打开目录失败：' + (error?.message || error), 'error');
+                    });
                 });
             } else if (!outDir) {
                 outHint.textContent = '输出位置：每个源文件同级的「_转码」子文件夹';

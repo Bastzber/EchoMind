@@ -868,9 +868,11 @@
         .detail-chip-mine{background:rgba(139,92,246,.18);color:#c3a8ff}
         .detail-chip .x{opacity:.55;cursor:pointer;font-size:10px}
         .detail-chip .x:hover{opacity:1;color:#ef4444}
-        .detail-foot{display:flex;justify-content:flex-end;gap:8px;padding-top:12px;margin-top:12px;
+        .detail-foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding-top:12px;margin-top:12px;
             border-top:1px solid var(--border-color)}
-        .detail-btn{height:30px;padding:0 12px;border-radius:8px;font-size:12.5px;cursor:pointer;
+        /* 保存按钮的文案会带脏值计数（"保存（描述 1 · 系统标签 12）"），固定 30px 高会溢出框 */
+        .detail-btn{height:auto;min-height:30px;padding:5px 12px;border-radius:8px;font-size:12.5px;cursor:pointer;
+            line-height:1.25;white-space:normal;word-break:break-word;flex:0 0 auto;
             border:1px solid var(--border-color);background:transparent;color:var(--text-secondary)}
         .detail-btn:hover{background:rgba(255,255,255,.06);color:var(--text-primary)}
         .detail-btn:disabled{opacity:.45;cursor:default}

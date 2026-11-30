@@ -3639,12 +3639,8 @@ ipcMain.handle('dialog-save', async (event, options) => {
         return { success: false, error: '文件不存在' };
       }
 
-      // 拖影图标：512px 的原图在 Windows 上会拖出一块巨大的半透明方块，
-      // 直接盖住你要落的轨道/项目面板格。用 48px 的版本。
-      const smallIcon = path.join(__dirname, 'assets', 'audio-icon-drag.png');
-      const bigIcon = path.join(__dirname, 'assets', 'audio-icon.png');
-      const iconPath = fs.existsSync(smallIcon) ? smallIcon : bigIcon;
-      const finalIconPath = fs.existsSync(iconPath) ? iconPath : undefined;
+      // 拖影不再传 icon：不传的时候 Windows 用它自己的文件拖影（文件类型图标 + 文件名），
+      // 拖的什么文件一眼就认得出。以前传的是软件 logo，一大块商标糊在轨道上。
 
       // 用发起方的 webContents：全局搜索小窗拖出去的 OLE 拖拽要挂在小窗自己的 HWND 上
       const source = (event && event.sender) ? event.sender : mainWindow.webContents;
@@ -3665,13 +3661,19 @@ ipcMain.handle('dialog-save', async (event, options) => {
         } catch (_error) { /* 忽略 */ }
       };
       dim();
+      // 兜底：万一这个 Electron 版本不接受空 icon，退回 48px 的图标再拖一次，
+      // 别让「拖出去没反应」变成一个更难查的问题。
       // 兜底：OLE 拖拽的返回时机在 Windows 上不稳，6 秒后无条件恢复
       const restoreTimer = setTimeout(undim, 6000);
       try {
-        source.startDrag({
-          file: filePath,
-          icon: finalIconPath
-        });
+        try {
+          source.startDrag({ file: filePath });
+        } catch (dragError) {
+          const fallbackIcon = path.join(__dirname, 'assets', 'audio-icon-drag.png');
+          if (!fs.existsSync(fallbackIcon)) throw dragError;
+          console.warn('[Drag] 空 icon 被拒，退回小图标:', dragError?.message || dragError);
+          source.startDrag({ file: filePath, icon: fallbackIcon });
+        }
       } finally {
         clearTimeout(restoreTimer);
         undim();

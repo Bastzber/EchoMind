@@ -1,7 +1,7 @@
-{
+﻿{
   "name": "echomind",
   "version": "0.3.0-beta.23",
-  "description": "回声 EchoMind - 个人专属 AI 音效管理器（语义搜索 + AI 生成）",
+  "description": "鍥炲０ EchoMind - 涓汉涓撳睘 AI 闊虫晥绠＄悊鍣紙璇箟鎼滅储 + AI 鐢熸垚锛?,
   "main": "main.js",
   "scripts": {
     "start": "electron .",
@@ -23,7 +23,7 @@
     "clap",
     "pyinstaller"
   ],
-  "author": "Nagisa_Huckrick (胡杨)",
+  "author": "Nagisa_Huckrick (鑳℃潹)",
   "license": "GPL-3.0-or-later",
   "devDependencies": {
     "electron": "45.2.2",
@@ -32,7 +32,7 @@
   "build": {
     "appId": "com.echomind.app",
     "productName": "EchoMind",
-    "copyright": "Copyright © 2026 回声 EchoMind",
+    "copyright": "Copyright 漏 2026 鍥炲０ EchoMind",
     "directories": {
       "output": "dist-electron",
       "buildResources": "build"
@@ -47,8 +47,8 @@
     ],
     "extraFiles": [
       {
-        "from": "assets/descriptions/EchoMind-描述包.json",
-        "to": "EchoMind-描述包.json"
+        "from": "assets/descriptions/EchoMind-鎻忚堪鍖?json",
+        "to": "EchoMind-鎻忚堪鍖?json"
       }
     ],
     "files": [
@@ -148,9 +148,9 @@
     ],
     "publish": null,
     "extraMetadata": {
-      "buildStamp": "r01"
+      "buildStamp": "r03"
     },
     "electronDist": "node_modules/electron/dist"
   },
-  "buildStamp": "r01"
+  "buildStamp": "r03"
 }

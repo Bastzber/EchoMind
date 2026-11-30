@@ -198,7 +198,9 @@ function attachPlayerHandlers(el) {
                 const at = el.currentTime;
                 if (typeof rendererAudio !== 'undefined') rendererAudio.clearPlaybackSourceCache?.();
                 const payload = await rendererApi.get('/api/v1/files/' + encodeURIComponent(fileId)
-                    + '/playback-source?force_transcode=1&t=' + Date.now());
+                    + '/playback-source?force_transcode=1'
+                    + '&project_id=' + encodeURIComponent(projectId)
+                    + '&t=' + Date.now());
                 if (!payload || !payload.path) return;
                 const src = 'soundmind-audio://local/' + encodeURIComponent(payload.path);
                 el.addEventListener('loadedmetadata', () => {
@@ -208,7 +210,8 @@ function attachPlayerHandlers(el) {
                 el.src = src;
                 sound.__transcodeRetried = fileId;
             } catch (err) {
-                showNotification('时长校正失败: ' + ((err && err.message) || err), 'warning');
+                // 校正是尽力而为：失败只记日志，别每次播放都弹 toast（C05）
+                console.debug('[Playback] 时长校正跳过:', (err && err.message) || err);
             }
         })();
     });

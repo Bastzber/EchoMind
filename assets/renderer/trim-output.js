@@ -119,8 +119,8 @@
         rememberRow.style.borderColor = 'var(--border-color)';
         const on = rememberEnabled();
         rememberRow.innerHTML = '<span class="w-[15px] h-[15px] rounded flex items-center justify-center text-[10px] border shrink-0"'
-            + ' style="border-color:' + (on ? 'var(--accent-color, #6b8afd)' : '#4b5563') + ';'
-            + 'background:' + (on ? 'var(--accent-color, #6b8afd)' : 'transparent') + ';color:#fff">' + (on ? '✓' : '') + '</span>'
+            + ' style="border-color:' + (on ? '#6b8afd' : '#4b5563') + ';'
+            + 'background:' + (on ? '#6b8afd' : 'transparent') + ';color:#fff">' + (on ? '✓' : '') + '</span>'
             + '<span class="flex-1">记住这个选择</span>'
             + '<span class="opacity-50 text-[10.5px]">下次还用</span>';
         rememberRow.addEventListener('click', (event) => {

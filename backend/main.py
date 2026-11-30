@@ -2179,6 +2179,10 @@ _RECIPE_CACHE: Dict[str, Any] = {}
 # 于是所有配方 layers 为空、usable=false、列表整排置灰（用户报的 OPT-03）。
 # 现在打包版自带 resources\sound-design\，开发机仍可以读参考那份。
 _RECIPE_PACK_FILES: Dict[str, Dict[str, List[str]]] = {
+    "door_wood": {
+        "open": ["door-1.wav", "door-2.wav"],
+        "latch": ["knock-1.wav"],
+    },
     "amb_wind": {
         "base": ["wind-soft.wav"],
         "gust": ["wind-gust.wav"],

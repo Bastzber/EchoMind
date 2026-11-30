@@ -136,7 +136,8 @@
         /* 卡片视图：只留内描边，勾选状态看卡片头部那个真勾选框
            （原来左上角画了个角标，正好压在文件名上） */
         .sound-card { position: relative; }
-        .sound-card.selected { box-shadow: inset 0 0 0 1.5px var(--accent-color, #6b8afd); }
+        /* 选中描边固定蓝，皮肤把强调色改成灰白也不会跟着变白（C06） */
+        .sound-card.selected { box-shadow: inset 0 0 0 1.5px #6b8afd !important; }
         /* 正在播：描边转绿（规则写在 .selected 之后，同权重时后写的赢 → 播放压过选中） */
         .sound-card.playing { box-shadow: inset 0 0 0 1.5px #22c55e; }
         .sound-card.playing:not(.selected) { background: rgba(34, 197, 94, 0.06); }
@@ -152,17 +153,26 @@
         html:not(.dark) .sound-checkbox, html:not(.dark) .sound-card-checkbox, html:not(.dark) #selectAll { border-color: #cfcfcf; }
         .sound-row:hover .sound-checkbox:not(:checked), #listHeader:hover #selectAll { border-color: #5a5a5a; }
         .sound-checkbox:hover, .sound-card-checkbox:hover, #selectAll:hover { border-color: #6b7280; }
+        /* 勾选态固定蓝底：不跟随 --accent-color，否则皮肤把强调色改成灰白时，
+           勾选框会变成白底灰勾，勾和横杠都看不见（C01/C02/C07） */
         .sound-checkbox:checked, .sound-card-checkbox:checked, #selectAll:checked,
         .sound-checkbox:indeterminate, #selectAll:indeterminate {
-            background: var(--accent-color, #6b8afd); border-color: var(--accent-color, #6b8afd);
+            background: #6b8afd !important; border-color: #6b8afd !important;
+            opacity: 1 !important; filter: none !important;
+        }
+        .sound-checkbox:checked:disabled, .sound-card-checkbox:checked:disabled, #selectAll:checked:disabled {
+            opacity: 1 !important; filter: none !important;
         }
         .sound-checkbox:checked::after, .sound-card-checkbox:checked::after, #selectAll:checked::after {
             content: ''; position: absolute; left: 3.5px; top: 0.5px; width: 4px; height: 8px;
             border: 2px solid #fff; border-top: 0; border-left: 0; transform: rotate(45deg);
         }
-        .sound-checkbox:indeterminate::after, #selectAll:indeterminate::after {
-            content: ''; position: absolute; left: 2.5px; top: 6px; width: 8px; height: 2px; background: #fff;
+        .sound-checkbox:indeterminate::after, #selectAll:indeterminate::after,
+        .sound-card-checkbox:indeterminate::after {
+            content: ''; position: absolute; left: 2.5px; top: 6px; width: 8px; height: 2px;
+            background: #fff !important;
         }
+        .sound-card-checkbox:checked::after { border-color: #fff !important; }
         /* 去掉浏览器默认焦点框（Windows 下是一圈橙色），键盘操作时给一圈低调的强调色 */
         .sound-checkbox:focus, .sound-card-checkbox:focus, #selectAll:focus { outline: none; }
         .sound-checkbox:focus-visible, .sound-card-checkbox:focus-visible, #selectAll:focus-visible {

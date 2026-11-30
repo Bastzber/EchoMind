@@ -402,32 +402,35 @@
     paintStrip(duration);
   }
 
-  function rangeNow() {
-    const duration = currentDuration();
-    if (selection) {
-      return {
-        start: Math.max(0, Math.min(selection.a, selection.b)),
-        end: Math.min(duration || Infinity, Math.max(selection.a, selection.b)),
-        whole: false
-      };
-    }
-    return { start: 0, end: duration, whole: true };
+  // 只有框出来的那一段能拖。
+  // 「整条」永远走列表行（拖原件副本），波形区不提供整条导出 —— 两套东西混在一个手柄上，
+  // 用户会以为自己拖的是选区、实际拿到整条。
+  function selectionRange() {
+    if (!selection) return null;
+    const a = Math.min(selection.a, selection.b);
+    const b = Math.max(selection.a, selection.b);
+    if (!(b > a)) return null;
+    return { start: a, end: b };
   }
 
-  // 手柄条文案：始终写清「拖的是什么范围」，跟主软件那根「拖拽导出」条对齐
-  function paintStrip(duration) {
+  function clipKey(item, range) {
+    return item.path + '|' + range.start.toFixed(2) + '|' + range.end.toFixed(2);
+  }
+
+  function paintStrip() {
     const item = results[activeIndex];
-    const dur = duration != null ? duration : currentDuration();
+    const range = selectionRange();
     dragStrip.classList.remove('busy', 'failed');
-    if (!item || !dur) {
-      dragTextEl.textContent = '拖拽导出';
+    // 没框选区 = 这条手柄不出现、也不可拖（整条去列表里拖）
+    if (!item || !range) {
+      dragStrip.classList.add('hidden');
+      dragStrip.setAttribute('draggable', 'false');
       return;
     }
-    const range = rangeNow();
-    const span = Math.max(0, (range.end || 0) - (range.start || 0));
-    const label = range.whole
-      ? '整条 ' + dur.toFixed(2) + 's'
-      : range.start.toFixed(2) + '–' + (range.end || 0).toFixed(2) + 's / ' + span.toFixed(2) + 's';
+    dragStrip.classList.remove('hidden');
+    dragStrip.setAttribute('draggable', 'true');
+    const span = Math.max(0, range.end - range.start);
+    const label = range.start.toFixed(2) + '–' + range.end.toFixed(2) + 's / ' + span.toFixed(2) + 's';
     if (clipPrep.pending) {
       dragStrip.classList.add('busy');
       dragTextEl.textContent = '裁切中… ' + label;
@@ -464,22 +467,23 @@
     clearTimeout(clipPrepTimer);
     clipPrepTimer = setTimeout(() => {
       const item = results[activeIndex];
-      if (item) prepareClip(item);
+      if (item && selectionRange()) prepareClip(item);
     }, 200);
+  }
+
+  function resetClipPrep() {
+    clipPrep = { key: '', file: null, pending: null, error: null };
   }
 
   function prepareClip(item) {
     const target = item || results[activeIndex];
     if (!target || !target.path) return null;
-    const duration = currentDuration() || target.duration;
-    const range = selection
-      ? { start: Math.min(selection.a, selection.b), end: Math.max(selection.a, selection.b) }
-      : { start: 0, end: duration };
-    if (!(range.end > range.start)) return null;
-    const key = target.path + '|' + range.start.toFixed(2) + '|' + range.end.toFixed(2);
+    const range = selectionRange();
+    if (!range) { resetClipPrep(); paintStrip(); return null; }
+    const key = clipKey(target, range);
     if (clipPrep.key === key && (clipPrep.file || clipPrep.pending)) return clipPrep.pending;
     clipPrep = { key, file: null, pending: null, error: null };
-    paintStrip(duration);
+    paintStrip();
     if (!globalSearch.prepareClipDrag) return null;
     clipPrep.pending = globalSearch.prepareClipDrag({
       path: target.path,
@@ -535,7 +539,10 @@
       if (loadedPath !== item.path) {
         el.src = url;
         loadedPath = item.path;
+        // 换条了，选区作废：那是上一条的时间轴上的框
         selection = null;
+        resetClipPrep();
+        paintStrip();
       } else {
         // 同一条再点 = 从头再听一遍（换行才归零，暂停不归零）
         try { el.currentTime = 0; } catch (_error) { /* 忽略 */ }
@@ -626,7 +633,12 @@
     const duration = currentDuration();
     if (!duration) return;
     const target = ratioFromEvent(event) * duration;
-    selection = null;
+    // 点在选区里 = 只是在这段里找位置，选区留着；点到外面 = 我要重新框，顺手清干净
+    if (selection) {
+      const lo = Math.min(selection.a, selection.b);
+      const hi = Math.max(selection.a, selection.b);
+      if (target < lo || target > hi) { selection = null; resetClipPrep(); }
+    }
     const el = ensureAudio();
     const url = 'soundmind-audio://local/' + encodeURIComponent(item.path);
     if (loadedPath !== item.path) {
@@ -648,8 +660,9 @@
 
   waveCanvas.addEventListener('dblclick', () => {
     selection = null;
+    resetClipPrep();
     paintWave();
-    scheduleClipPrep();
+    paintStrip();
   });
 
   // ---------- 拖拽条：唯一往外甩裁切件的入口 ----------
@@ -661,16 +674,21 @@
 
   dragStrip.addEventListener('dragstart', (event) => {
     const item = results[activeIndex];
-    if (!item) { event.preventDefault(); return; }
-    if (clipPrep.file) {
+    const range = selectionRange();
+    if (!item || !range) { event.preventDefault(); return; }
+    // 关键：必须确认手里这份文件就是「当前这一段」。
+    // 只判断 clipPrep.file 有没有值，会在刚框完、防抖还没跑完的时候
+    // 把上一份（甚至是别的范围）的文件拖出去 —— 名字对、内容错。
+    const expected = clipKey(item, range);
+    if (clipPrep.key === expected && clipPrep.file) {
       event.preventDefault();
       api.startDrag?.(clipPrep.file);
       setHint('▶ 拖 ' + (item.filename || ''));
       return;
     }
     event.preventDefault();
-    setHint(clipPrep.error ? ('裁切失败：' + clipPrep.error) : '裁切中，再拖一次…');
     prepareClip(item);
+    setHint(clipPrep.error ? ('裁切失败：' + clipPrep.error) : '这段还在裁切，再拖一次…');
   });
 
   // 空格：播放 / 暂停切换。

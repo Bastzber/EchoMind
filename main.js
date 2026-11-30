@@ -3639,7 +3639,11 @@ ipcMain.handle('dialog-save', async (event, options) => {
         return { success: false, error: '文件不存在' };
       }
 
-      const iconPath = path.join(__dirname, 'assets', 'audio-icon.png');
+      // 拖影图标：512px 的原图在 Windows 上会拖出一块巨大的半透明方块，
+      // 直接盖住你要落的轨道/项目面板格。用 48px 的版本。
+      const smallIcon = path.join(__dirname, 'assets', 'audio-icon-drag.png');
+      const bigIcon = path.join(__dirname, 'assets', 'audio-icon.png');
+      const iconPath = fs.existsSync(smallIcon) ? smallIcon : bigIcon;
       const finalIconPath = fs.existsSync(iconPath) ? iconPath : undefined;
 
       // 用发起方的 webContents：全局搜索小窗拖出去的 OLE 拖拽要挂在小窗自己的 HWND 上

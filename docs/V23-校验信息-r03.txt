@@ -1,15 +1,22 @@
-EchoMind 测试版 V23 · 修复补丁 r03
-生成时间：2026-11-30 23:25（Asia/Shanghai）
+EchoMind 测试版 V23 · r03
+生成时间：2026-11-30 23:20（Asia/Shanghai）
 
+【更新包（整包覆盖安装）】
+文件：EchoMind测试版V23-r03.zip
+大小：9.61 GB（10,314,454,683 字节）
+sha256：95E0F831C90508F7705E88013D0DB51FD1BB75B891617DB2EE7FA8E938B8E15A
+内容：13.0 GB 源目录，1044 文件夹 / 5259 文件
+  resources/app.asar      13,415,806 字节（buildStamp r03）
+  resources/backend       后端（本轮未改）
+  resources/models        模型
+  resources/sound-design  135 个拟音 wav
+  resources/skins         4 套外置皮肤
+  models / breeze / premiere-panel（含「插到A1」）/ 更新说明.txt
+
+【补丁（只换前端，11 MB，给已经装过 V23 的人）】
 文件：V23补丁-r03-程序.zip
 大小：11.0 MB（11,508,218 字节）
 sha256：5F0ECFCBF6CEC9C8A6D063C9C3855CF8520C26272D44D683C0723BA2D01B41D3
 
-内容：
-  files/resources/app.asar          整份 asar（打包版布局，13.4 MB，buildStamp r03）
-  files/app-asar-dir/...            目录布局用：12 个改动/新增文件（含 search-popup.html、onboarding.js）
-  files/premiere-panel/...          PR 面板 panel.js + jsx/host.jsx
-  安装补丁.ps1 / 说明.txt
-
-上一份 r02：195.5 MB / sha256 FC3315CE…DAC6（含后端与素材，本份不重复带）
-完整安装包：EchoMind测试版V23.zip 9.42 GB / sha256 66B706BE…F786
+【上一版完整包（回退用）】
+EchoMind测试版V23.zip 9.42 GB / sha256 66B706BEE1B56F625E7B47AFEBEC9DE2781F6985B7AE908194D5065065DCF786

@@ -1,14 +1,14 @@
 EchoMind 测试版 V23 · 修复补丁 r03
-生成时间：2026-11-30 23:10（Asia/Shanghai）
+生成时间：2026-11-30 23:25（Asia/Shanghai）
 
 文件：V23补丁-r03-程序.zip
-大小：11.0 MB（11,502,171 字节）
-sha256：24BA98F139D45C22F2084874C8FF64B53B57C704412E66CF9239453C2E169EB0
+大小：11.0 MB（11,508,218 字节）
+sha256：5F0ECFCBF6CEC9C8A6D063C9C3855CF8520C26272D44D683C0723BA2D01B41D3
 
 内容：
-  files\resources\app.asar        整份 asar（打包版布局，13.4 MB）
-  files\app-asar-dir\...          目录布局用：11 个改动/新增文件（含 search-popup.html）
-  files\premiere-panel\...        PR 面板 panel.js + jsx/host.jsx
+  files/resources/app.asar          整份 asar（打包版布局，13.4 MB，buildStamp r03）
+  files/app-asar-dir/...            目录布局用：12 个改动/新增文件（含 search-popup.html、onboarding.js）
+  files/premiere-panel/...          PR 面板 panel.js + jsx/host.jsx
   安装补丁.ps1 / 说明.txt
 
 上一份 r02：195.5 MB / sha256 FC3315CE…DAC6（含后端与素材，本份不重复带）

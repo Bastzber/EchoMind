@@ -13,13 +13,13 @@
 
     const STORAGE_KEY = 'echomind.onboarding';
     // 将来加了新步骤就把这个串改一下，老用户也会再看一遍
-    const VERSION = 'onboarding-2026-11';
+    const VERSION = 'onboarding-2026-11b';
 
     const STEPS = [
         {
             target: null,
             title: '欢迎用回声 EchoMind',
-            body: '这是一个本地音效库：**用大白话描述你要的声音**，它把库里的音效找出来给你听。<br><br>下面 8 步带你把主要功能认一遍，大概 1 分钟。随时可以点右上角「跳过」。',
+            body: '这是一个本地音效库：**用大白话描述你要的声音**，它把库里的音效找出来给你听。<br><br>下面 9 步带你把主要功能认一遍，大概 1 分钟。随时可以点右上角「跳过」。',
             place: 'center',
         },
         {
@@ -56,8 +56,14 @@
         {
             target: '#waveformPanel',
             title: '⑥ 底部波形：拖一段就能裁',
-            body: '在波形上拖选一段 → **按住选区那块高亮，直接拖到剪辑软件**（Premiere / AE / 剪映都认）。<br>拖出去的同时，这一小段已经存进顶栏「音频裁切临时文件」那个文件夹了 —— 点顶栏那个按钮能打开它、换位置、或者清理。<br>下面还有播放、变速、倒放。',
+            body: '在波形上拖选一段 → **按住选区那块高亮，直接拖到剪辑软件**（Premiere / AE / 剪映都认）。<br>拖出去的同时，这一小段已经存进顶栏「音频裁切临时文件」那个文件夹了。<br>下面还有播放、变速、倒放。',
             place: 'top',
+        },
+        {
+            target: '#trimOutputBtn',
+            title: '⑦ 裁剪文件夹：指到你的剪辑工程',
+            body: '拖出去的片段都存在顶栏这个「音频裁切临时文件」文件夹里 —— **第一步应该是把它改到你剪辑工程的音效文件夹**（比如工程目录里的 Audio/SFX）。<br>点这个按钮 →「更改目录…」选过去。<br>之后不管是主界面拖的，还是全局搜索（Ctrl+空格）拖的，全都直接落在工程里，剪辑软件引用的就是这份文件，不用再搬一遍。<br>软件不会自动清理这个目录 —— 那是你的工程素材。',
+            place: 'bottom',
         },
         {
             target: '#quickBar',
@@ -67,13 +73,13 @@
                 const hidden = bar && (bar.style.display === 'none' || bar.offsetParent === null);
                 if (hidden && toggle) { try { toggle.click(); } catch (_e) { } }
             },
-            title: '⑦ 工具抽屉：重活都在这',
+            title: '⑧ 工具抽屉：重活都在这',
             body: '重复检测、批量重命名、修复路径、重建索引、AI 分轨、去人声……<br>按 <b>Ctrl+T</b> 收起/展开这一栏。',
             place: 'bottom',
         },
         {
             target: '#settingsBtn',
-            title: '⑧ 设置：填 Key、换皮肤',
+            title: '⑨ 设置：填 Key、换皮肤',
             body: 'AI 设置里填大模型/语音 Key（只用本地搜索可以不填）。「外观 / 皮肤」里有四款毛玻璃皮肤。<br><br>**这就完了，去用吧。** 想再看一遍：设置 → 关于与更新 →「再看一次新手引导」。',
             place: 'bottom',
         },
@@ -111,7 +117,7 @@
             '<div class="ob-card" style="position:absolute;width:340px;background:#15171d;border:1px solid #2c313c;border-radius:14px;',
             '  box-shadow:0 24px 64px rgba(0,0,0,.6);padding:16px 16px 12px;transition:all .18s ease">',
             '  <div class="ob-head" style="display:flex;align-items:center;gap:8px;margin-bottom:8px">',
-            '    <span class="ob-step" style="font-size:11px;color:#8b93a7;letter-spacing:.04em">1 / 9</span>',
+            '    <span class="ob-step" style="font-size:11px;color:#8b93a7;letter-spacing:.04em">1 / 10</span>',
             '    <button class="ob-skip" type="button" style="margin-left:auto;background:none;border:0;color:#8b93a7;font:12px inherit;cursor:pointer">跳过</button>',
             '  </div>',
             '  <div class="ob-title" style="font-size:15px;font-weight:600;color:#fff;margin-bottom:6px"></div>',

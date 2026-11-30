@@ -354,6 +354,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     setAccelerator: (accelerator) =>
       ipcRenderer.invoke('global-search:set-accelerator', accelerator),
     resetAccelerator: () => ipcRenderer.invoke('global-search:reset-accelerator'),
+    // 拖影尺寸（缩略图按这个档位画；渲染层启动时问一次）
+    getDragSize: () => ipcRenderer.invoke('global-search:get-drag-size'),
+    setDragSize: (key) => ipcRenderer.invoke('global-search:set-drag-size', key),
     show: () => ipcRenderer.invoke('global-search:show'),
     hide: () => ipcRenderer.invoke('global-search:hide'),
     // 小窗里按 Ctrl+Enter：把这条音效交给主窗口选中

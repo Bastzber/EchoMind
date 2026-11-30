@@ -45,11 +45,26 @@
   let copyPrep = { key: '', file: null, pending: null, error: null };
 
   // 拖影：这条音频自己的波形缩略图（不是软件 logo）
+  // 拖影档位（设置页里可调，默认为最小，贴着剪辑软件的音轨高度）
+  let dragSize = { width: 96, height: 28 };
+  (async () => {
+    try {
+      const s = await globalSearch.getDragSize?.();
+      if (s && s.width && s.height) dragSize = s;
+    } catch (_error) { /* 拿不到就用默认值 */ }
+  })();
+
   function dragThumb(data, filePathOrName) {
     const wf = window.SoundBotRenderer && window.SoundBotRenderer.waveform;
     if (!wf || !wf.makeDragThumbnail) return '';
     const name = String(filePathOrName || '').split(/[\\/]/).pop() || '';
-    try { return wf.makeDragThumbnail(data, { filename: name }); } catch (_error) { return ''; }
+    try {
+      return wf.makeDragThumbnail(data, {
+        filename: name,
+        width: dragSize.width,
+        height: dragSize.height
+      });
+    } catch (_error) { return ''; }
   }
 
   const api = window.electronAPI || {};

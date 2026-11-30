@@ -406,8 +406,9 @@
      * 所以右边留白，让内容左边缘落在光标左侧 12px 处（看着像捏着一角），
      * 波形整体伸到光标右边，不挡落点。
      */
-    const DRAG_INSET = 12;      // 光标压进内容左侧多少像素
+    const DRAG_INSET = 0;       // 光标压在内容左边缘上（0 = 贴死）
     const DRAG_LABEL_H = 15;    // 底部文件名条
+    const DRAG_LABEL_MIN_H = 40; // 低于这个高度就不画文件名，把地让给波形
 
     function fitLabel(ctx, text, maxWidth) {
         const raw = String(text || '');
@@ -426,7 +427,8 @@
         const contentWidth = Math.max(32, Math.round(Number(options.width) || 104));
         const contentHeight = Math.max(24, Math.round(Number(options.height) || 64));
         // 画布中心 = 内容左边缘 + DRAG_INSET → padLeft = contentWidth - 2 * DRAG_INSET
-        const padLeft = Math.max(0, contentWidth - DRAG_INSET * 2);
+        const inset = Number.isFinite(Number(options.inset)) ? Number(options.inset) : DRAG_INSET;
+        const padLeft = Math.max(0, contentWidth - inset * 2);
         const canvasWidth = padLeft + contentWidth;
         const canvas = doc.createElement('canvas');
         canvas.width = canvasWidth;
@@ -435,7 +437,8 @@
         if (!ctx) return '';
 
         const left = padLeft;
-        const label = String(options.filename || '');
+        const showLabel = contentHeight >= DRAG_LABEL_MIN_H;
+        const label = showLabel ? String(options.filename || '') : '';
 
         ctx.fillStyle = 'rgba(11, 11, 12, 0.94)';
         ctx.fillRect(left, 0, contentWidth, contentHeight);

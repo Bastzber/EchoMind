@@ -1263,6 +1263,17 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 
     // ==================== 拖拽导出功能（原生拖拽到DAW）====================
+    // 拖影档位：小 96x28 / 中 128x38 / 大 176x56，设置页里能改，默认最小
+    let dragThumbSize = { width: 96, height: 28 };
+    async function refreshDragThumbSize() {
+        try {
+            const size = await window.electronAPI?.globalSearch?.getDragSize?.();
+            if (size && size.width && size.height) dragThumbSize = size;
+        } catch (_e) { /* 用默认值 */ }
+    }
+    refreshDragThumbSize();
+    window.addEventListener('focus', refreshDragThumbSize);
+
     let pendingDragPath = null;
     let isGeneratingClip = false;
     let clipGenerationPromise = null;
@@ -1372,7 +1383,11 @@ document.addEventListener('DOMContentLoaded', async () => {
                     const waveModule = window.SoundBotRenderer && window.SoundBotRenderer.waveform;
                     if (waveModule && waveModule.makeDragThumbnail && currentSound) {
                         const dragName = String(pendingDragPath || '').split(/[\\/]/).pop() || '';
-                        dragThumb = waveModule.makeDragThumbnail(getSoundWaveform(currentSound), { filename: dragName });
+                        dragThumb = waveModule.makeDragThumbnail(getSoundWaveform(currentSound), {
+                            filename: dragName,
+                            width: dragThumbSize.width,
+                            height: dragThumbSize.height
+                        });
                     }
                 } catch (_thumbError) { /* 画不出来就让主进程退回小图标 */ }
                 window.electronAPI.startDrag(pendingDragPath, dragThumb);

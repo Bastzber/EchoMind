@@ -2422,6 +2422,8 @@ function setupIpcHandlers() {
   ipcMain.handle('global-search:reset-accelerator', () => globalSearch.resetAccelerator());
   ipcMain.handle('global-search:show', () => { globalSearch.showSearchWindow(); return true; });
   ipcMain.handle('global-search:hide', () => { globalSearch.hideSearchWindow(); return true; });
+  ipcMain.handle('global-search:get-drag-size', () => globalSearch.getDragSize());
+  ipcMain.handle('global-search:set-drag-size', (event, key) => globalSearch.setDragSize(key));
 
   // 小窗里 Ctrl+Enter：把音效交给主窗口选中并显示
   ipcMain.handle('global-search:open-in-main', (event, payload) => {

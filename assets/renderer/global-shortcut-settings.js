@@ -172,6 +172,26 @@
     saveAccelerator(accelerator);
   }
 
+  function paintDragSize(activeKey) {
+    const group = document.getElementById('dragSizeGroup');
+    if (!group) return;
+    group.querySelectorAll('[data-drag-size]').forEach((btn) => {
+      const on = btn.dataset.dragSize === activeKey;
+      btn.style.borderColor = on ? 'var(--accent-color, #6b8afd)' : 'var(--border-color)';
+      btn.style.color = on ? 'var(--accent-color, #6b8afd)' : '';
+      btn.style.backgroundColor = on ? 'rgba(107, 138, 253, 0.12)' : '';
+    });
+  }
+
+  async function refreshDragSize() {
+    const api = window.electronAPI?.globalSearch;
+    if (!api?.getDragSize) return;
+    try {
+      const size = await api.getDragSize();
+      paintDragSize(size?.key || 'small');
+    } catch (_error) { /* 读不到就保持原样 */ }
+  }
+
   function bindOnce() {
     if (bound) return;
 
@@ -190,6 +210,23 @@
       if (el) el.textContent = humanize(result.accelerator);
       setHint(result.ok ? '已恢复默认快捷键' : (result.message || '恢复失败'),
         result.ok ? '#22c55e' : '#f59e0b');
+    });
+
+    document.querySelectorAll('#dragSizeGroup [data-drag-size]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const api = window.electronAPI?.globalSearch;
+        if (!api?.setDragSize) return;
+        const key = btn.dataset.dragSize;
+        try {
+          const result = await api.setDragSize(key);
+          paintDragSize(result?.key || key);
+          const hint = document.getElementById('dragSizeHint');
+          if (hint) hint.textContent = '已选 ' + (result?.width || '') + '×' + (result?.height || '') + '，下次拖拽就按这个尺寸。';
+        } catch (error) {
+          const hint = document.getElementById('dragSizeHint');
+          if (hint) hint.textContent = '保存失败：' + (error.message || error);
+        }
+      });
     });
 
     $('globalShortcutTest')?.addEventListener('click', async () => {
@@ -220,6 +257,7 @@
   window.__initGlobalShortcutSettings = function () {
     bindOnce();
     refresh();
+    refreshDragSize();
   };
 
   if (document.readyState === 'loading') {

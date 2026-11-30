@@ -842,6 +842,13 @@
     wheelChain = wheelChain.then(() => cycleDragSize(step, false)).catch(() => {});
   }, { passive: false });
 
+  // 底栏按钮上滚轮也换档（鼠标停在那颗按钮上滚就行，不用按任何键）
+  thumbSizeBtn?.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    const step = event.deltaY > 0 ? 1 : -1;
+    wheelChain = wheelChain.then(() => cycleDragSize(step, false)).catch(() => {});
+  }, { passive: false });
+
   // 底栏按钮：点一下循环换档（到头回最小），右键直接回最小
   thumbSizeBtn?.addEventListener('click', () => {
     wheelChain = wheelChain.then(() => cycleDragSize(1, true)).catch(() => {});

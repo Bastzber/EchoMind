@@ -18,6 +18,7 @@
   const hintEl = $('hint');
   const waveCanvas = $('waveCanvas');
   const waveEmpty = $('waveEmpty');
+  const dragLane = $('dragLane');
   const dragStrip = $('dragStrip');
   const dragTextEl = $('dragText');
   const closeBtn = $('closeBtn');
@@ -417,28 +418,47 @@
     return item.path + '|' + range.start.toFixed(2) + '|' + range.end.toFixed(2);
   }
 
+  // 条子只铺在选区那一段上（主软件 #dragHandle 的做法：left/width 按选区比例算），
+  // 不是整条横贯。宽到放得下就把范围拼进去，窄了写「拖拽导出」，溢出裁掉。
   function paintStrip() {
     const item = results[activeIndex];
     const range = selectionRange();
+    const duration = currentDuration();
     dragStrip.classList.remove('busy', 'failed');
+
     // 没框选区 = 这条手柄不出现、也不可拖（整条去列表里拖）
-    if (!item || !range) {
+    if (!item || !range || !(duration > 0)) {
       dragStrip.classList.add('hidden');
       dragStrip.setAttribute('draggable', 'false');
       return;
     }
+
+    const laneWidth = (waveCanvas.getBoundingClientRect().width || dragLane.clientWidth || 0);
+    const a = Math.max(0, Math.min(1, range.start / duration));
+    const b = Math.max(0, Math.min(1, range.end / duration));
+    const left = a * laneWidth;
+    const rawWidth = Math.max(0, (b - a) * laneWidth);
+    const width = Math.min(Math.max(rawWidth, 16), Math.max(16, laneWidth - left));
+    dragStrip.style.left = Math.round(left) + 'px';
+    dragStrip.style.width = Math.round(width) + 'px';
     dragStrip.classList.remove('hidden');
     dragStrip.setAttribute('draggable', 'true');
+
     const span = Math.max(0, range.end - range.start);
-    const label = range.start.toFixed(2) + '–' + range.end.toFixed(2) + 's / ' + span.toFixed(2) + 's';
+    const rangeLabel = range.start.toFixed(2) + '–' + range.end.toFixed(2) + 's / ' + span.toFixed(2) + 's';
+    const full = '拖拽导出 · ' + rangeLabel;
+    dragStrip.title = full;
+
+    // 190px 以上才拼范围，再窄就只留动作名
+    const roomy = width >= 190;
     if (clipPrep.pending) {
       dragStrip.classList.add('busy');
-      dragTextEl.textContent = '裁切中… ' + label;
+      dragTextEl.textContent = roomy ? ('裁切中… ' + rangeLabel) : '裁切中…';
     } else if (clipPrep.error) {
       dragStrip.classList.add('failed');
-      dragTextEl.textContent = '裁切失败 · ' + label;
+      dragTextEl.textContent = '裁切失败';
     } else {
-      dragTextEl.textContent = '拖拽导出 · ' + label;
+      dragTextEl.textContent = roomy ? full : '拖拽导出';
     }
   }
 

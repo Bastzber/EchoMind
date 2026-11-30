@@ -162,18 +162,29 @@
     color: #4a4a52;
     pointer-events: none;
   }
-  /* 拖拽手柄条：照抄主软件那根「拖拽导出」条的渐变与底线，24px */
+  /* 拖拽手柄条：只在选区那一段出现，位置和宽度跟波形选区对齐（主软件 #dragHandle 同款做法） */
+  #dragLane {
+    position: relative;
+    height: 16px;
+    margin-bottom: 2px;
+  }
   #dragStrip {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    width: 60px;
     display: flex;
     align-items: center;
     justify-content: center;
-    height: 24px;
-    margin-bottom: 2px;
-    border-radius: 4px 4px 0 0;
-    font-size: 11px;
+    padding: 0 6px;
+    border-radius: 3px 3px 0 0;
+    font-size: 10px;
     font-weight: 500;
+    line-height: 1;
     color: #fff;
     white-space: nowrap;
+    overflow: hidden;
     cursor: grab;
     background: linear-gradient(to bottom, rgba(59, 130, 246, 0.5), rgba(59, 130, 246, 0.2));
     border-bottom: 2px solid rgba(59, 130, 246, 0.8);
@@ -181,7 +192,7 @@
   #dragStrip:active { cursor: grabbing; }
   #dragStrip.busy { cursor: progress; color: rgba(255,255,255,0.78); }
   #dragStrip.failed { background: linear-gradient(to bottom, rgba(239, 68, 68, 0.45), rgba(239, 68, 68, 0.18)); border-bottom-color: rgba(239, 68, 68, 0.8); }
-  #dragText { font-variant-numeric: tabular-nums; }
+  #dragText { font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: clip; }
 
   #bottombar {
     display: flex;
@@ -212,7 +223,7 @@
     <input id="query" type="text" placeholder="搜音效…" autocomplete="off"
            spellcheck="false" autofocus />
     <span id="hint"></span>
-    <button id="closeBtn" type="button" title="关闭（Ctrl+Shift+Space 也能收）" aria-label="关闭">
+    <button id="closeBtn" type="button" title="关闭（Ctrl+空格 也能收）" aria-label="关闭">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
            stroke-linecap="round" stroke-linejoin="round">
         <line x1="18" y1="6" x2="6" y2="18"></line>
@@ -225,8 +236,10 @@
   <div id="empty">输入关键词开始搜索</div>
 
   <div id="wave">
-    <div id="dragStrip" class="hidden" title="按住这里拖到 PR 的项目面板 / 时间线">
-      <span id="dragText">拖拽导出</span>
+    <div id="dragLane">
+      <div id="dragStrip" class="hidden" title="按住这里拖到 PR 的项目面板 / 时间线">
+        <span id="dragText">拖拽导出</span>
+      </div>
     </div>
     <div id="waveBody">
       <canvas id="waveCanvas"></canvas>

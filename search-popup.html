@@ -4,9 +4,15 @@
 <meta charset="UTF-8" />
 <!-- connect-src 必须放开回环地址，否则 fetch 后端会被 CSP 当成越权拦掉，
      表现就是界面上「搜索失败: Failed to fetch」。令牌由主进程的
-     session.webRequest 统一注入，页面自己不需要也不该拿到它。 -->
+     session.webRequest 统一注入，页面自己不需要也不该拿到它。
+
+     media-src 必须放 soundmind-audio:。这个窗走 new Audio() 播 result.path，
+     default-src 'none' 下没写 media-src 等于把音频源全禁了，
+     Chromium 把「CSP 拦了」报成 MEDIA_ERR_SRC_NOT_SUPPORTED，
+     界面上就是「播放失败：Failed to load because no supported source was found」。
+     逐条放行、别用 default-src 'self' —— 这个窗只干搜索，越窄越好。 -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data:; connect-src http://127.0.0.1:8000 http://localhost:8000;" />
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data:; media-src soundmind-audio:; connect-src http://127.0.0.1:8000 http://localhost:8000;" />
 <title>回声 · 全局搜索</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }

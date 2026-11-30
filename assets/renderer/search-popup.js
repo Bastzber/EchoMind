@@ -22,6 +22,7 @@
   const dragStrip = $('dragStrip');
   const dragTextEl = $('dragText');
   const closeBtn = $('closeBtn');
+  const thumbSizeBtn = $('thumbSizeBtn');
 
   let results = [];
   let activeIndex = 0;
@@ -45,14 +46,47 @@
   let copyPrep = { key: '', file: null, pending: null, error: null };
 
   // 拖影：这条音频自己的波形缩略图（不是软件 logo）
-  // 拖影档位：对齐 PR 的 4 级轨道高度。蓝条上 Ctrl+滚轮换档，换过就写盘。
+  // 拖影档位：对齐 PR 的 4 级轨道高度。
+  // 蓝条上直接滚滚轮换档（不用按 Ctrl），底栏那个按钮点一下也换、右键回最小。
+  // 换过就写盘，下次开同一个工程还是这个尺寸。
+  const SIZE_LABELS = { min: '最小', small: '小', medium: '中', large: '大' };
   let dragSize = { key: 'min', width: 96, height: 28 };
-  (async () => {
+
+  function paintThumbSize() {
+    if (!thumbSizeBtn) return;
+    const label = SIZE_LABELS[dragSize.key] || '最小';
+    thumbSizeBtn.textContent = '缩略图 · ' + label;
+    thumbSizeBtn.title = '当前 ' + dragSize.width + '×' + dragSize.height
+      + ' · 点一下换下一档 · 右键回最小 · 蓝条上直接滚轮也能换';
+  }
+
+  async function applyDragSize(key, hintPrefix) {
+    try {
+      const saved = await globalSearch.setDragSize?.(key);
+      if (!saved || !saved.width) return null;
+      dragSize = {
+        key: saved.key,
+        width: saved.width,
+        height: saved.height,
+        order: saved.order || dragSize.order
+      };
+      paintThumbSize();
+      if (hintPrefix) setHint(hintPrefix + saved.width + '×' + saved.height);
+      return saved;
+    } catch (_error) {
+      return null;
+    }
+  }
+
+  // 必须等 globalSearch 这些常量初始化完才能读（早期直接调的写法会撞 TDZ，
+  // 报错被 catch 吞掉，结果就是「磁盘上明明是大的，底栏却显示最小」）。
+  async function loadDragSize() {
     try {
       const s = await globalSearch.getDragSize?.();
       if (s && s.width && s.height) dragSize = s;
     } catch (_error) { /* 拿不到就用默认值 */ }
-  })();
+    paintThumbSize();
+  }
 
   function dragThumb(data, filePathOrName) {
     const wf = window.SoundBotRenderer && window.SoundBotRenderer.waveform;
@@ -708,37 +742,41 @@
     paintStrip();
   });
 
-  // 蓝条上按住 Ctrl 滚滚轮：换缩略图档位，立刻写盘（下次开工程还是这个）
+  // 蓝条上直接滚滚轮：换缩略图档位，立刻写盘（下次开工程还是这个）
   // 连滚几下必须排队走 —— 每个事件都要读到上一个的结果，否则三步并成一档。
-  let wheelChain = Promise.resolve();
-  async function cycleDragSize(step) {
-    const order = (dragSize && dragSize.order && dragSize.order.length)
+  function dragSizeOrder() {
+    return (dragSize && dragSize.order && dragSize.order.length)
       ? dragSize.order
       : ['min', 'small', 'medium', 'large'];
+  }
+
+  let wheelChain = Promise.resolve();
+  async function cycleDragSize(step, wrap) {
+    const order = dragSizeOrder();
     const current = order.indexOf(dragSize.key);
-    const nextIndex = Math.max(0, Math.min(order.length - 1, (current < 0 ? 0 : current) + step));
+    const base = current < 0 ? 0 : current;
+    let nextIndex = base + step;
+    if (wrap) nextIndex = (nextIndex + order.length) % order.length;
+    else nextIndex = Math.max(0, Math.min(order.length - 1, nextIndex));
     const nextKey = order[nextIndex];
     if (!nextKey || nextKey === dragSize.key) return;
-    try {
-      const saved = await globalSearch.setDragSize?.(nextKey);
-      if (saved && saved.width) {
-        dragSize = {
-          key: saved.key,
-          width: saved.width,
-          height: saved.height,
-          order: saved.order || order
-        };
-        setHint('缩略图 ' + saved.width + '×' + saved.height);
-      }
-    } catch (_error) { /* 写盘失败就维持原档 */ }
+    await applyDragSize(nextKey, '缩略图 ');
   }
 
   dragStrip.addEventListener('wheel', (event) => {
-    if (!event.ctrlKey) return;
     event.preventDefault();
     const step = event.deltaY > 0 ? 1 : -1;
-    wheelChain = wheelChain.then(() => cycleDragSize(step)).catch(() => {});
+    wheelChain = wheelChain.then(() => cycleDragSize(step, false)).catch(() => {});
   }, { passive: false });
+
+  // 底栏按钮：点一下循环换档（到头回最小），右键直接回最小
+  thumbSizeBtn?.addEventListener('click', () => {
+    wheelChain = wheelChain.then(() => cycleDragSize(1, true)).catch(() => {});
+  });
+  thumbSizeBtn?.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    wheelChain = wheelChain.then(() => applyDragSize('min', '缩略图 ')).catch(() => {});
+  });
 
   // ---------- 拖拽条：唯一往外甩裁切件的入口 ----------
   dragStrip.addEventListener('pointerdown', (event) => {
@@ -843,6 +881,8 @@
   if (globalSearch.onOpened) {
     globalSearch.onOpened(() => {
       clearAll();
+      // 可能在设置页里改过档位，每次唤起都重读一次
+      loadDragSize();
     });
   }
 
@@ -850,7 +890,10 @@
   window.addEventListener('DOMContentLoaded', () => {
     queryEl.focus();
     render();
+    loadDragSize();
   });
+  // 脚本是在 DOM 末尾引入的，DOMContentLoaded 可能已经错过
+  if (document.readyState !== 'loading') loadDragSize();
 
   // 让主进程知道这个页面活着，热键唤起时可以安全地发事件
   try { globalSearch.ready?.(); } catch (_error) { /* 忽略 */ }

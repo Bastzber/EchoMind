@@ -197,12 +197,28 @@
   #bottombar {
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 8px 16px;
+    gap: 12px;
+    padding: 8px 14px;
     border-top: 1px solid #1d1d20;
     font-size: 11px;
     color: #4a4a52;
+    white-space: nowrap;
+    overflow: hidden;
   }
+  #bottombar > span { flex: 0 0 auto; }
+  #thumbSizeBtn {
+    margin-left: auto;
+    padding: 1px 7px;
+    border: 1px solid #2c2c31;
+    border-radius: 4px;
+    background: #16161a;
+    color: #8a8a93;
+    font-size: 10px;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  #thumbSizeBtn:hover { background: #22222a; color: #e8e8ea; border-color: #3a3a44; }
   kbd {
     font-family: inherit;
     padding: 1px 5px;
@@ -249,10 +265,10 @@
 
   <div id="bottombar">
     <span><kbd>↑</kbd><kbd>↓</kbd> 选择</span>
-    <span><kbd>Enter</kbd>/<kbd>空格</kbd> 播放·暂停</span>
-    <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 在回声里打开</span>
+    <span><kbd>Enter</kbd>/<kbd>空格</kbd> 播放</span>
+    <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 回声里打开</span>
     <span><kbd>Esc</kbd> 清空</span>
-    <span>拖蓝条 = 裁一段 · 拖列表行 = 拷原件</span>
+    <button id="thumbSizeBtn" type="button" title="点一下换下一档 · 右键回最小 · 蓝条上直接滚轮也能换">缩略图 · 最小</button>
   </div>
 
   <script src="assets/renderer/waveform.js"></script>

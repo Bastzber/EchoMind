@@ -44,6 +44,13 @@
   let clipPrep = { key: '', file: null, pending: null, error: null };
   let copyPrep = { key: '', file: null, pending: null, error: null };
 
+  // 拖影：这条音频自己的波形缩略图（不是软件 logo）
+  function dragThumb(data) {
+    const wf = window.SoundBotRenderer && window.SoundBotRenderer.waveform;
+    if (!wf || !wf.makeDragThumbnail) return '';
+    try { return wf.makeDragThumbnail(data); } catch (_error) { return ''; }
+  }
+
   const api = window.electronAPI || {};
   const globalSearch = api.globalSearch || {};
   const backendAPI = api.backendAPI || {};
@@ -147,7 +154,7 @@
       row.addEventListener('dragstart', (event) => {
         if (copyPrep.file) {
           event.preventDefault();
-          api.startDrag?.(copyPrep.file);
+          api.startDrag?.(copyPrep.file, dragThumb(peaksCache.get(item.id) || peaks));
           setHint('▶ 拖 ' + (item.filename || ''));
           return;
         }
@@ -702,7 +709,7 @@
     const expected = clipKey(item, range);
     if (clipPrep.key === expected && clipPrep.file) {
       event.preventDefault();
-      api.startDrag?.(clipPrep.file);
+      api.startDrag?.(clipPrep.file, dragThumb(peaks));
       setHint('▶ 拖 ' + (item.filename || ''));
       return;
     }

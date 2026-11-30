@@ -397,6 +397,55 @@
         return ctx;
     }
 
+    /**
+     * 拖影缩略图：把这条音频的峰值画成一张小 PNG（dataURL），
+     * 给 Electron 的 startDrag 当 icon —— 拖起来看到的就是这条音频的波形，
+     * 不是软件 logo，也不是 Windows 那套文件关联图标。
+     */
+    function makeDragThumbnail(peaks, options = {}) {
+        const doc = options.document || global.document;
+        if (!doc) return '';
+        const width = Math.max(32, Math.round(Number(options.width) || 104));
+        const height = Math.max(24, Math.round(Number(options.height) || 64));
+        const canvas = doc.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return '';
+
+        ctx.fillStyle = 'rgba(11, 11, 12, 0.92)';
+        ctx.fillRect(0, 0, width, height);
+        ctx.strokeStyle = 'rgba(107, 138, 253, 0.85)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
+
+        const data = isValidData(peaks) ? peaks : null;
+        const middle = height / 2;
+        if (!data) {
+            ctx.strokeStyle = 'rgba(120, 120, 130, 0.7)';
+            ctx.beginPath();
+            ctx.moveTo(6, middle + 0.5);
+            ctx.lineTo(width - 6, middle + 0.5);
+            ctx.stroke();
+            return canvas.toDataURL('image/png');
+        }
+
+        const pad = 6;
+        const usable = width - pad * 2;
+        ctx.strokeStyle = '#6b8afd';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 0; i < data.length; i += 1) {
+            const value = Math.max(0, Math.min(1, Number(data[i]) || 0));
+            const amplitude = Math.pow(value, 0.55) * (middle - pad / 2);
+            const x = pad + (i / Math.max(data.length - 1, 1)) * usable;
+            ctx.moveTo(x, middle - amplitude);
+            ctx.lineTo(x, middle + amplitude);
+        }
+        ctx.stroke();
+        return canvas.toDataURL('image/png');
+    }
+
     namespace.waveform = Object.freeze({
         isValidData,
         syncFromPeaks,
@@ -409,6 +458,7 @@
         observeResize,
         renderMain,
         drawMini,
+        makeDragThumbnail,
         renderChannelStrip,
         invalidate
     });

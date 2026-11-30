@@ -3633,14 +3633,31 @@ ipcMain.handle('dialog-save', async (event, options) => {
   });
 
   // 拖拽文件
-  ipcMain.handle('start-drag', async (event, filePath) => {
+  ipcMain.handle('start-drag', async (event, payload) => {
     try {
+      // 兼容老调用方：直接传字符串路径也算
+      const filePath = typeof payload === 'string'
+        ? payload
+        : String(payload?.filePath || '');
+      const iconDataUrl = (payload && typeof payload === 'object' && payload.iconDataUrl)
+        ? String(payload.iconDataUrl)
+        : '';
+
       if (!filePath || !fs.existsSync(filePath)) {
         return { success: false, error: '文件不存在' };
       }
 
-      // 拖影不再传 icon：不传的时候 Windows 用它自己的文件拖影（文件类型图标 + 文件名），
-      // 拖的什么文件一眼就认得出。以前传的是软件 logo，一大块商标糊在轨道上。
+      // 拖影：渲染层把这条音频的波形画成小 PNG 传过来，拖起来看到的就是那条波形。
+      // 传空的时候 Windows 会用文件关联图标 —— 那正好是软件 logo，所以要自己画。
+      let dragIcon = null;
+      if (iconDataUrl.startsWith('data:image/')) {
+        try {
+          const img = nativeImage.createFromDataURL(iconDataUrl);
+          if (img && !img.isEmpty()) dragIcon = img;
+        } catch (iconError) {
+          console.warn('[Drag] 拖影图解析失败，退回默认:', iconError?.message || iconError);
+        }
+      }
 
       // 用发起方的 webContents：全局搜索小窗拖出去的 OLE 拖拽要挂在小窗自己的 HWND 上
       const source = (event && event.sender) ? event.sender : mainWindow.webContents;
@@ -3661,18 +3678,17 @@ ipcMain.handle('dialog-save', async (event, options) => {
         } catch (_error) { /* 忽略 */ }
       };
       dim();
-      // 兜底：万一这个 Electron 版本不接受空 icon，退回 48px 的图标再拖一次，
-      // 别让「拖出去没反应」变成一个更难查的问题。
       // 兜底：OLE 拖拽的返回时机在 Windows 上不稳，6 秒后无条件恢复
       const restoreTimer = setTimeout(undim, 6000);
       try {
-        try {
-          source.startDrag({ file: filePath });
-        } catch (dragError) {
+        if (dragIcon) {
+          source.startDrag({ file: filePath, icon: dragIcon });
+        } else {
+          // 没有缩略图（波形还没拿到）时先带小图标，别退回软件 logo
           const fallbackIcon = path.join(__dirname, 'assets', 'audio-icon-drag.png');
-          if (!fs.existsSync(fallbackIcon)) throw dragError;
-          console.warn('[Drag] 空 icon 被拒，退回小图标:', dragError?.message || dragError);
-          source.startDrag({ file: filePath, icon: fallbackIcon });
+          source.startDrag(fs.existsSync(fallbackIcon)
+            ? { file: filePath, icon: fallbackIcon }
+            : { file: filePath });
         }
       } finally {
         clearTimeout(restoreTimer);

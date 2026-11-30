@@ -1366,7 +1366,15 @@ document.addEventListener('DOMContentLoaded', async () => {
             // 使用 Electron 的拖拽 API
             if (window.electronAPI && window.electronAPI.startDrag) {
                 e.preventDefault();
-                window.electronAPI.startDrag(pendingDragPath);
+                // 拖影用这条音频自己的波形，不用软件 logo
+                let dragThumb = '';
+                try {
+                    const waveModule = window.SoundBotRenderer && window.SoundBotRenderer.waveform;
+                    if (waveModule && waveModule.makeDragThumbnail && currentSound) {
+                        dragThumb = waveModule.makeDragThumbnail(getSoundWaveform(currentSound));
+                    }
+                } catch (_thumbError) { /* 画不出来就让主进程退回小图标 */ }
+                window.electronAPI.startDrag(pendingDragPath, dragThumb);
                 console.log('[拖拽] Electron startDrag 调用:', pendingDragPath);
             } else {
                 // 浏览器环境：设置拖拽数据

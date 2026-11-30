@@ -19,8 +19,8 @@
   const waveCanvas = $('waveCanvas');
   const waveEmpty = $('waveEmpty');
   const dragStrip = $('dragStrip');
-  const dragRangeEl = $('dragRange');
-  const dragActionEl = $('dragAction');
+  const dragTextEl = $('dragText');
+  const closeBtn = $('closeBtn');
 
   let results = [];
   let activeIndex = 0;
@@ -348,31 +348,42 @@
       ctx.globalAlpha = 1;
     }
 
-    // 选区：外面压暗 + 亮蓝框 + 两端把手
+    // 选区：照抄主窗口 waveform.js:218-266 那套
+    // 0.2 蓝铺底 + 2px 蓝竖边 + 上下三角旗（小窗波形只有 40 高，三角从 6×8 缩到 5×6）
     if (sel) {
       const xa = Math.min(sel.a, sel.b);
       const xb = Math.max(sel.a, sel.b);
-      ctx.fillStyle = 'rgba(0,0,0,0.45)';
-      if (xa > 0) ctx.fillRect(0, 0, xa, height);
-      if (xb < width) ctx.fillRect(xb, 0, width - xb, height);
-      ctx.strokeStyle = 'rgba(143,166,255,0.95)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(xa + 0.5, 0);
-      ctx.lineTo(xa + 0.5, height);
-      ctx.moveTo(xb - 0.5, 0);
-      ctx.lineTo(xb - 0.5, height);
-      ctx.moveTo(xa, 0.5);
-      ctx.lineTo(xb, 0.5);
-      ctx.moveTo(xa, height - 0.5);
-      ctx.lineTo(xb, height - 0.5);
-      ctx.stroke();
-      // 顶部两个小方块把手，抓的时候有落点
-      if (xb - xa > 8) {
-        ctx.fillStyle = 'rgba(143,166,255,0.95)';
-        ctx.fillRect(xa, 0, 2, 3);
-        ctx.fillRect(xb - 2, 0, 2, 3);
+      const flag = 6;
+      const flagW = 5;
+      ctx.save();
+      ctx.globalAlpha = 0.2;
+      ctx.fillStyle = '#3b82f6';
+      ctx.fillRect(xa, 0, Math.max(1, xb - xa), height);
+      for (const boundary of [xa, xb]) {
+        ctx.globalAlpha = 0.8;
+        ctx.strokeStyle = '#3b82f6';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(boundary, 0);
+        ctx.lineTo(boundary, height);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#3b82f6';
+        const dir = boundary === xa ? 1 : -1;
+        ctx.beginPath();
+        ctx.moveTo(boundary, 0);
+        ctx.lineTo(boundary + dir * flagW, 0);
+        ctx.lineTo(boundary, flag);
+        ctx.closePath();
+        ctx.fill();
+        ctx.beginPath();
+        ctx.moveTo(boundary, height);
+        ctx.lineTo(boundary + dir * flagW, height);
+        ctx.lineTo(boundary, height - flag);
+        ctx.closePath();
+        ctx.fill();
       }
+      ctx.restore();
     }
 
     // 播放头
@@ -403,33 +414,28 @@
     return { start: 0, end: duration, whole: true };
   }
 
+  // 手柄条文案：始终写清「拖的是什么范围」，跟主软件那根「拖拽导出」条对齐
   function paintStrip(duration) {
     const item = results[activeIndex];
     const dur = duration != null ? duration : currentDuration();
+    dragStrip.classList.remove('busy', 'failed');
     if (!item || !dur) {
-      dragRangeEl.textContent = '—';
-      dragActionEl.textContent = '拖到剪辑软件';
-      dragStrip.classList.remove('ready', 'busy', 'failed');
+      dragTextEl.textContent = '拖拽导出';
       return;
     }
     const range = rangeNow();
     const span = Math.max(0, (range.end || 0) - (range.start || 0));
-    dragRangeEl.textContent = range.whole
-      ? '整条 ' + (dur.toFixed(2)) + 's'
+    const label = range.whole
+      ? '整条 ' + dur.toFixed(2) + 's'
       : range.start.toFixed(2) + '–' + (range.end || 0).toFixed(2) + 's / ' + span.toFixed(2) + 's';
-
-    dragStrip.classList.remove('ready', 'busy', 'failed');
     if (clipPrep.pending) {
       dragStrip.classList.add('busy');
-      dragActionEl.textContent = '裁切中…';
+      dragTextEl.textContent = '裁切中… ' + label;
     } else if (clipPrep.error) {
       dragStrip.classList.add('failed');
-      dragActionEl.textContent = '裁切失败';
-    } else if (clipPrep.file) {
-      dragStrip.classList.add('ready');
-      dragActionEl.textContent = '⇱ 拖到 PR（裁切件）';
+      dragTextEl.textContent = '裁切失败 · ' + label;
     } else {
-      dragActionEl.textContent = '拖到剪辑软件';
+      dragTextEl.textContent = '拖拽导出 · ' + label;
     }
   }
 
@@ -685,6 +691,13 @@
       if (!rafId) rafId = requestAnimationFrame(tickHead);
     }).catch((error) => setHint('播放失败：' + (error.message || error)));
   }
+
+  // ---------- 关闭 ----------
+  closeBtn?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    if (audioEl) { try { audioEl.pause(); } catch (_error) { /* 忽略 */ } }
+    globalSearch.hide?.();
+  });
 
   // ---------- 键盘 ----------
   document.addEventListener('keydown', (event) => {

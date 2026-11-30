@@ -66,6 +66,22 @@
     white-space: nowrap;
     -webkit-app-region: no-drag;
   }
+  #closeBtn {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: none;
+    border-radius: 5px;
+    background: transparent;
+    color: #5a5a63;
+    cursor: pointer;
+    -webkit-app-region: no-drag;
+  }
+  #closeBtn svg { width: 14px; height: 14px; }
+  #closeBtn:hover { background: #26262c; color: #e8e8ea; }
 
   #list {
     flex: 1;
@@ -146,25 +162,26 @@
     color: #4a4a52;
     pointer-events: none;
   }
+  /* 拖拽手柄条：照抄主软件那根「拖拽导出」条的渐变与底线，24px */
   #dragStrip {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-    height: 16px;
-    margin-top: 2px;
-    padding: 0 4px;
-    font-size: 10px;
-    color: #6b6b73;
-    border-radius: 4px;
+    justify-content: center;
+    height: 24px;
+    margin-bottom: 2px;
+    border-radius: 4px 4px 0 0;
+    font-size: 11px;
+    font-weight: 500;
+    color: #fff;
+    white-space: nowrap;
     cursor: grab;
+    background: linear-gradient(to bottom, rgba(59, 130, 246, 0.5), rgba(59, 130, 246, 0.2));
+    border-bottom: 2px solid rgba(59, 130, 246, 0.8);
   }
-  #dragStrip:hover { background: #1b1b20; color: #9a9aa3; }
-  #dragStrip.busy { cursor: progress; color: #6b6b73; }
-  #dragStrip.ready #dragAction { color: #8fa6ff; }
-  #dragStrip.failed #dragAction { color: #ff8080; }
-  #dragRange { font-variant-numeric: tabular-nums; }
-  #dragAction { white-space: nowrap; }
+  #dragStrip:active { cursor: grabbing; }
+  #dragStrip.busy { cursor: progress; color: rgba(255,255,255,0.78); }
+  #dragStrip.failed { background: linear-gradient(to bottom, rgba(239, 68, 68, 0.45), rgba(239, 68, 68, 0.18)); border-bottom-color: rgba(239, 68, 68, 0.8); }
+  #dragText { font-variant-numeric: tabular-nums; }
 
   #bottombar {
     display: flex;
@@ -195,19 +212,25 @@
     <input id="query" type="text" placeholder="搜音效…" autocomplete="off"
            spellcheck="false" autofocus />
     <span id="hint"></span>
+    <button id="closeBtn" type="button" title="关闭（Ctrl+Shift+Space 也能收）" aria-label="关闭">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+           stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"></line>
+        <line x1="6" y1="6" x2="18" y2="18"></line>
+      </svg>
+    </button>
   </div>
 
   <div id="list"></div>
   <div id="empty">输入关键词开始搜索</div>
 
   <div id="wave">
+    <div id="dragStrip" draggable="true" title="按住这里拖到 PR 的项目面板 / 时间线">
+      <span id="dragText">拖拽导出</span>
+    </div>
     <div id="waveBody">
       <canvas id="waveCanvas"></canvas>
-      <div id="waveEmpty">选一条，点波形定位，拖下面的条进剪辑软件</div>
-    </div>
-    <div id="dragStrip" draggable="true" title="按住这里拖到 PR 的项目面板 / 时间线">
-      <span id="dragRange">—</span>
-      <span id="dragAction">拖到剪辑软件</span>
+      <div id="waveEmpty">选一条，点波形定位，拖上面的蓝条进剪辑软件</div>
     </div>
   </div>
 
@@ -216,7 +239,7 @@
     <span><kbd>Enter</kbd>/<kbd>空格</kbd> 播放·暂停</span>
     <span><kbd>Ctrl</kbd>+<kbd>Enter</kbd> 在回声里打开</span>
     <span><kbd>Esc</kbd> 清空</span>
-    <span>拖波形条 = 裁一段 · 拖列表行 = 拷原件</span>
+    <span>拖蓝条 = 裁一段 · 拖列表行 = 拷原件</span>
   </div>
 
   <script src="assets/renderer/search-popup.js"></script>

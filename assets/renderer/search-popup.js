@@ -143,6 +143,43 @@
     return m + ':' + String(rest).padStart(2, '0');
   }
 
+  // 卡片的迷你波形：直接吃 batch 接口灌进 peaksCache 的峰值，降采样到画布宽度
+  function drawCardWave(canvas, id, active) {
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+    const dpr = Math.max(1, Math.min(3, window.devicePixelRatio || 1));
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+
+    const data = peaksCache.get(id);
+    const middle = h / 2;
+    if (!data || !data.length) {
+      ctx.strokeStyle = '#2a2a31';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(0, middle + 0.5);
+      ctx.lineTo(w, middle + 0.5);
+      ctx.stroke();
+      return;
+    }
+    const stride = Math.max(1, Math.floor(data.length / Math.max(1, w)));
+    ctx.strokeStyle = active ? '#8fa6ff' : '#54546a';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let x = 0; x < w; x += 1) {
+      const i = Math.min(data.length - 1, x * stride);
+      const amp = Math.pow(Math.max(0, Math.min(1, Number(data[i]) || 0)), 0.55) * (middle - 1);
+      ctx.moveTo(x + 0.5, middle - amp);
+      ctx.lineTo(x + 0.5, middle + amp);
+    }
+    ctx.stroke();
+  }
+
   function render() {
     listEl.innerHTML = '';
     if (!results.length) {
@@ -155,53 +192,57 @@
       return;
     }
     listEl.classList.remove('hidden');
+    listEl.classList.add('cards');
     emptyEl.classList.add('hidden');
 
     results.forEach((item, index) => {
-      const row = document.createElement('div');
-      row.className = 'row' + (index === activeIndex ? ' active' : '');
-      row.dataset.index = String(index);
-      // 整行可拖（位移超过阈值才算拖，原地松手仍是播放）
-      row.draggable = true;
+      const card = document.createElement('div');
+      card.className = 'card' + (index === activeIndex ? ' active' : '');
+      card.dataset.index = String(index);
+      // 整张卡片可拖（位移超过阈值才算拖，原地松手仍是播放）
+      card.draggable = true;
 
+      const top = document.createElement('div');
+      top.className = 'top';
       const name = document.createElement('div');
       name.className = 'name';
       name.textContent = item.filename || '(未命名)';
-
+      name.title = item.path || item.filename || '';
       const meta = document.createElement('div');
       meta.className = 'meta';
-      // 库里没填时长的条目是 0，别显示「0.0 秒」占位置
       meta.textContent = item.duration > 0 ? formatDuration(item.duration) : '';
+      top.appendChild(name);
+      top.appendChild(meta);
+      card.appendChild(top);
 
-      row.appendChild(name);
-      if (item.format) {
-        const tag = document.createElement('span');
-        tag.className = 'tag';
-        tag.textContent = String(item.format).toUpperCase();
-        row.appendChild(tag);
-      }
-      row.appendChild(meta);
+      const canvas = document.createElement('canvas');
+      card.appendChild(canvas);
+
+      // 一句话描述（库里没填就退回到格式，别留一行空白）
+      const desc = document.createElement('div');
+      desc.className = 'desc';
+      const info = metaMap.get(item.id);
+      const text = (info && info.desc) || (item.format ? String(item.format).toUpperCase() : '');
+      desc.textContent = text;
+      desc.title = text;
+      card.appendChild(desc);
 
       // 悬停什么都不改（底色交给 CSS 的 :hover）。
-      // 以前这里是 setActive(index)，鼠标划过就换选中、换波形、换预生成，
-      // 手一抖波形就跳走了 —— 选中只认点击和 ↑↓。
-      row.addEventListener('click', (event) => {
+      // 选中只认点击和方向键 —— 鼠标划过就换选中、换波形，手一抖波形就跑了。
+      card.addEventListener('click', (event) => {
         // 点下去就是「选中 + 试听」。active 必须同步，
         // 否则空格暂停时会去操作上一条（音频在放 A、activeIndex 还停在 B）。
         setActive(index);
-        // Ctrl/Cmd 点等于「在回声里打开」
         if (event.ctrlKey || event.metaKey) openInApp(item);
         else playItem(item);
       });
 
-      row.addEventListener('pointerdown', (event) => {
+      card.addEventListener('pointerdown', (event) => {
         if (event.button !== 0) return;
-        // 按下顺手把它选中：手比脑子快，抓哪条就拖哪条
         if (activeIndex !== index) setActive(index);
-        // 按下就去准备副本，等真拖起来文件已经在了
         prepareCopy(item);
       });
-      row.addEventListener('dragstart', (event) => {
+      card.addEventListener('dragstart', (event) => {
         if (copyPrep.file) {
           event.preventDefault();
           api.startDrag?.(copyPrep.file, dragThumb(peaksCache.get(item.id) || peaks, copyPrep.file));
@@ -212,7 +253,8 @@
         setHint(copyPrep.error ? ('副本准备失败：' + copyPrep.error) : '副本还在准备…');
       });
 
-      listEl.appendChild(row);
+      listEl.appendChild(card);
+      drawCardWave(canvas, item.id, index === activeIndex);
     });
 
     paintWave();
@@ -225,9 +267,7 @@
 
   function setActive(index) {
     activeIndex = index;
-    const rows = listEl.querySelectorAll('.row');
-    rows.forEach((row, i) => row.classList.toggle('active', i === index));
-    scrollActiveIntoView();
+    paintActive();
     const item = results[activeIndex];
     if (item) {
       // 选中就预生成，省得用户抓着拖的时候还在等裁切
@@ -238,13 +278,18 @@
   }
 
   function paintActive() {
-    const rows = listEl.querySelectorAll('.row');
-    rows.forEach((row, index) => row.classList.toggle('active', index === activeIndex));
+    const cards = listEl.querySelectorAll('.card');
+    cards.forEach((card, index) => {
+      const on = index === activeIndex;
+      card.classList.toggle('active', on);
+      const canvas = card.querySelector('canvas');
+      if (canvas) drawCardWave(canvas, results[index] ? results[index].id : '', on);
+    });
     scrollActiveIntoView();
   }
 
   function scrollActiveIntoView() {
-    const row = listEl.querySelector('.row.active');
+    const row = listEl.querySelector('.card.active');
     if (!row) return;
     const top = row.offsetTop;
     const bottom = top + row.offsetHeight;
@@ -255,6 +300,32 @@
   }
 
   // ---------- 搜索 ----------
+  // 搜索接口只回文件名/时长，卡片要用的「一句话描述」和迷你波形得再补两次批量请求
+  const metaMap = new Map();   // fileId → { desc, tags }
+
+  async function enrichResults(items) {
+    const ids = items.map((it) => it.id).filter(Boolean);
+    if (!ids.length) return;
+    try {
+      const meta = await backendPost('/api/v1/files/meta', { ids });
+      (meta && meta.items ? meta.items : []).forEach((row) => {
+        metaMap.set(row.id, {
+          desc: String(row.ai_description || '').trim(),
+          tags: Array.isArray(row.tags) ? row.tags : []
+        });
+      });
+    } catch (_error) { /* 描述拿不到就用格式兜底 */ }
+    try {
+      const batch = await backendPost('/api/v1/waveforms/batch', { file_ids: ids, project_id: 'default' });
+      (batch && batch.items ? batch.items : []).forEach((row) => {
+        if (row && row.ok && Array.isArray(row.peaks) && row.peaks.length) {
+          peaksCache.set(row.file_id, row.peaks);
+        }
+      });
+    } catch (_error) { /* 波形拿不到就画平线 */ }
+    render();
+  }
+
   function normalizeResults(payload) {
     const items = (payload && payload.results) || [];
     return items.map((r) => {
@@ -290,6 +361,8 @@
       setHint(results.length ? results.length + ' 条' : '');
       render();
       if (results[0]) setActive(0);
+      // 卡片上的描述和迷你波形随后补上（异步，不挡搜索）
+      enrichResults(results);
     } catch (error) {
       if (mySeq !== seq) return;
       results = [];
@@ -846,19 +919,20 @@
       return;
     }
 
-    if (event.key === 'ArrowDown') {
+    // 两列卡片：左右挪一格，上下挪一行
+    if (event.key === 'ArrowRight' || event.key === 'ArrowDown') {
       event.preventDefault();
       if (!results.length) return;
-      const next = (activeIndex + 1) % results.length;
-      setActive(next);
+      const step = event.key === 'ArrowDown' ? 2 : 1;
+      setActive((activeIndex + step) % results.length);
       return;
     }
 
-    if (event.key === 'ArrowUp') {
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') {
       event.preventDefault();
       if (!results.length) return;
-      const prev = (activeIndex - 1 + results.length) % results.length;
-      setActive(prev);
+      const step = event.key === 'ArrowUp' ? 2 : 1;
+      setActive((activeIndex - step + results.length) % results.length);
       return;
     }
 

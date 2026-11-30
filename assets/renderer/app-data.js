@@ -1371,7 +1371,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 try {
                     const waveModule = window.SoundBotRenderer && window.SoundBotRenderer.waveform;
                     if (waveModule && waveModule.makeDragThumbnail && currentSound) {
-                        dragThumb = waveModule.makeDragThumbnail(getSoundWaveform(currentSound));
+                        const dragName = String(pendingDragPath || '').split(/[\\/]/).pop() || '';
+                        dragThumb = waveModule.makeDragThumbnail(getSoundWaveform(currentSound), { filename: dragName });
                     }
                 } catch (_thumbError) { /* 画不出来就让主进程退回小图标 */ }
                 window.electronAPI.startDrag(pendingDragPath, dragThumb);

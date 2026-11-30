@@ -401,48 +401,88 @@
      * 拖影缩略图：把这条音频的峰值画成一张小 PNG（dataURL），
      * 给 Electron 的 startDrag 当 icon —— 拖起来看到的就是这条音频的波形，
      * 不是软件 logo，也不是 Windows 那套文件关联图标。
+     *
+     * 热点：Windows 把拖影按「图像正中」贴在光标上，Electron 又不给配热点。
+     * 所以右边留白，让内容左边缘落在光标左侧 12px 处（看着像捏着一角），
+     * 波形整体伸到光标右边，不挡落点。
      */
+    const DRAG_INSET = 12;      // 光标压进内容左侧多少像素
+    const DRAG_LABEL_H = 15;    // 底部文件名条
+
+    function fitLabel(ctx, text, maxWidth) {
+        const raw = String(text || '');
+        if (!raw) return '';
+        if (ctx.measureText(raw).width <= maxWidth) return raw;
+        let cut = raw;
+        while (cut.length > 1 && ctx.measureText(cut + '…').width > maxWidth) {
+            cut = cut.slice(0, -1);
+        }
+        return cut + '…';
+    }
+
     function makeDragThumbnail(peaks, options = {}) {
         const doc = options.document || global.document;
         if (!doc) return '';
-        const width = Math.max(32, Math.round(Number(options.width) || 104));
-        const height = Math.max(24, Math.round(Number(options.height) || 64));
+        const contentWidth = Math.max(32, Math.round(Number(options.width) || 104));
+        const contentHeight = Math.max(24, Math.round(Number(options.height) || 64));
+        // 画布中心 = 内容左边缘 + DRAG_INSET → padLeft = contentWidth - 2 * DRAG_INSET
+        const padLeft = Math.max(0, contentWidth - DRAG_INSET * 2);
+        const canvasWidth = padLeft + contentWidth;
         const canvas = doc.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
+        canvas.width = canvasWidth;
+        canvas.height = contentHeight;
         const ctx = canvas.getContext('2d');
         if (!ctx) return '';
 
-        ctx.fillStyle = 'rgba(11, 11, 12, 0.92)';
-        ctx.fillRect(0, 0, width, height);
+        const left = padLeft;
+        const label = String(options.filename || '');
+
+        ctx.fillStyle = 'rgba(11, 11, 12, 0.94)';
+        ctx.fillRect(left, 0, contentWidth, contentHeight);
         ctx.strokeStyle = 'rgba(107, 138, 253, 0.85)';
         ctx.lineWidth = 1;
-        ctx.strokeRect(0.5, 0.5, width - 1, height - 1);
+        ctx.strokeRect(left + 0.5, 0.5, contentWidth - 1, contentHeight - 1);
 
         const data = isValidData(peaks) ? peaks : null;
-        const middle = height / 2;
+        const waveTop = 5;
+        const waveBottom = contentHeight - (label ? DRAG_LABEL_H : 5);
+        const middle = (waveTop + waveBottom) / 2;
+        const half = Math.max(1, (waveBottom - waveTop) / 2);
+
         if (!data) {
             ctx.strokeStyle = 'rgba(120, 120, 130, 0.7)';
             ctx.beginPath();
-            ctx.moveTo(6, middle + 0.5);
-            ctx.lineTo(width - 6, middle + 0.5);
+            ctx.moveTo(left + 6, middle + 0.5);
+            ctx.lineTo(left + contentWidth - 6, middle + 0.5);
             ctx.stroke();
-            return canvas.toDataURL('image/png');
+        } else {
+            const pad = 6;
+            const usable = contentWidth - pad * 2;
+            ctx.strokeStyle = '#6b8afd';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for (let i = 0; i < data.length; i += 1) {
+                const value = Math.max(0, Math.min(1, Number(data[i]) || 0));
+                const amplitude = Math.pow(value, 0.55) * half;
+                const x = left + pad + (i / Math.max(data.length - 1, 1)) * usable;
+                ctx.moveTo(x, middle - amplitude);
+                ctx.lineTo(x, middle + amplitude);
+            }
+            ctx.stroke();
         }
 
-        const pad = 6;
-        const usable = width - pad * 2;
-        ctx.strokeStyle = '#6b8afd';
-        ctx.lineWidth = 1;
-        ctx.beginPath();
-        for (let i = 0; i < data.length; i += 1) {
-            const value = Math.max(0, Math.min(1, Number(data[i]) || 0));
-            const amplitude = Math.pow(value, 0.55) * (middle - pad / 2);
-            const x = pad + (i / Math.max(data.length - 1, 1)) * usable;
-            ctx.moveTo(x, middle - amplitude);
-            ctx.lineTo(x, middle + amplitude);
+        if (label) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(left + 4, contentHeight - DRAG_LABEL_H, contentWidth - 8, DRAG_LABEL_H - 2);
+            ctx.clip();
+            ctx.font = '10px "Microsoft YaHei", "Segoe UI", sans-serif';
+            ctx.fillStyle = 'rgba(199, 212, 255, 0.95)';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(fitLabel(ctx, label, contentWidth - 10), left + 5, contentHeight - DRAG_LABEL_H / 2);
+            ctx.restore();
         }
-        ctx.stroke();
+
         return canvas.toDataURL('image/png');
     }
 

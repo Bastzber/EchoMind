@@ -45,10 +45,11 @@
   let copyPrep = { key: '', file: null, pending: null, error: null };
 
   // 拖影：这条音频自己的波形缩略图（不是软件 logo）
-  function dragThumb(data) {
+  function dragThumb(data, filePathOrName) {
     const wf = window.SoundBotRenderer && window.SoundBotRenderer.waveform;
     if (!wf || !wf.makeDragThumbnail) return '';
-    try { return wf.makeDragThumbnail(data); } catch (_error) { return ''; }
+    const name = String(filePathOrName || '').split(/[\\/]/).pop() || '';
+    try { return wf.makeDragThumbnail(data, { filename: name }); } catch (_error) { return ''; }
   }
 
   const api = window.electronAPI || {};
@@ -154,7 +155,7 @@
       row.addEventListener('dragstart', (event) => {
         if (copyPrep.file) {
           event.preventDefault();
-          api.startDrag?.(copyPrep.file, dragThumb(peaksCache.get(item.id) || peaks));
+          api.startDrag?.(copyPrep.file, dragThumb(peaksCache.get(item.id) || peaks, copyPrep.file));
           setHint('▶ 拖 ' + (item.filename || ''));
           return;
         }
@@ -709,7 +710,7 @@
     const expected = clipKey(item, range);
     if (clipPrep.key === expected && clipPrep.file) {
       event.preventDefault();
-      api.startDrag?.(clipPrep.file, dragThumb(peaks));
+      api.startDrag?.(clipPrep.file, dragThumb(peaks, clipPrep.file));
       setHint('▶ 拖 ' + (item.filename || ''));
       return;
     }

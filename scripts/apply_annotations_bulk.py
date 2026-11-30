@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""批量写入大羽标注（34,187 条描述 + 6 标签），逐条更新太慢，这里走批量事务。"""
+"""批量写入参考标注（34,187 条描述 + 6 标签），逐条更新太慢，这里走批量事务。"""
 from __future__ import annotations
 
 import json
@@ -12,7 +12,7 @@ from datetime import datetime
 from pathlib import Path
 
 REPO = Path(r'E:\音效库管理软件\EchoMind\EchoMind-main')
-JSON_PATH = Path(r'F:\大羽音效库集合包及安装说明\大羽音效库集合包打标索引V1.0.json')
+JSON_PATH = Path(r'F:\参考素材库集合包及安装说明\参考素材库集合包打标索引V1.0.json')
 LOG = Path(r'E:\AI音效管理器\annotate-bulk.log')
 DB = Path(os.environ['APPDATA']) / 'EchoMind' / 'db' / 'soundmind.db'
 

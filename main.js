@@ -50,6 +50,9 @@ protocol.registerSchemesAsPrivileged([
 ]);
 
 let mainWindow;
+// createWindow() 里的浮现逻辑要用到「静默启动」标记。
+// 之前它只是 app 启动闭包里的局部 const，挪进 createWindow 后会 ReferenceError。
+let startedHiddenFlag = false;
 let backendProcess = null;
 // 后端接口令牌：每次启动重新生成，只存在内存里，不落盘。
 let backendApiToken = '';
@@ -2209,6 +2212,44 @@ function createWindow() {
 
   // 加载页面
   const indexPath = path.join(__dirname, 'index.html');
+
+  // 主窗口浮现：ready-to-show 是一次性事件，注册晚于首帧就永远收不到
+  // （globalSearch.init() 要跑几百毫秒，主窗口往往在这期间就把首帧画完了）。
+  // 所以这里在 loadFile 之前就把两个入口都挂上，用 isVisible() 去重。
+  const revealMainWindow = (attempt = 0) => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isVisible()) return;
+    if (rendererPreloadFailure || !rendererBridgeReady) {
+      // 桥接还没就绪：did-finish-load 常常早于 preload 的握手，等几轮再判死刑
+      if (attempt < 12) {
+        setTimeout(() => revealMainWindow(attempt + 1), 250);
+        return;
+      }
+      const reason = rendererPreloadFailure
+        ? '桌面桥接组件加载失败'
+        : '桌面桥接组件未完成初始化';
+      console.error('[Renderer] Bridge startup assertion failed:', {
+        rendererBridgeReady,
+        rendererPreloadFailure
+      });
+      updateSplashStatus('界面加载失败', `${reason} · 请重新安装应用`, true);
+      try { mainWindow.destroy(); } catch (_e) { /* 已经没了 */ }
+      return;
+    }
+    closeSplashWindow();
+    if (startedHiddenFlag) {
+      // 开机自启/hidden：窗口不弹，先躲进托盘
+      try { ensureTray(); } catch (error) { console.warn('[Autostart] 托盘创建失败:', error.message); }
+    } else {
+      mainWindow.show();
+    }
+    try { mainWindow.webContents.send('backend-ready', { success: true }); } catch (_e) { /* 页面已关 */ }
+    if (process.argv.includes('--dev')) {
+      mainWindow.webContents.openDevTools();
+    }
+  };
+  mainWindow.once('ready-to-show', () => revealMainWindow(0));
+  mainWindow.webContents.once('did-finish-load', () => setTimeout(() => revealMainWindow(0), 200));
+
   mainWindow.loadFile(indexPath);
 
   // 窗口关闭处理
@@ -3541,6 +3582,7 @@ app.whenReady().then(async () => {
   // 开机自启：延后 8 秒再干活，别和系统启动高峰抢磁盘；界面直接进托盘
   const launchedByAutostart = process.argv.includes('--autostart');
   const startedHidden = launchedByAutostart || process.argv.includes('--hidden');
+  startedHiddenFlag = startedHidden;
   if (launchedByAutostart) {
     await new Promise((resolve) => setTimeout(resolve, AUTOSTART_DELAY_MS));
   }
@@ -3577,35 +3619,7 @@ app.whenReady().then(async () => {
     console.warn('[GlobalSearch] 初始化失败:', error.message);
   }
   
-  // 等待主窗口准备好后关闭启动窗口
-  mainWindow.once('ready-to-show', () => {
-    if (rendererPreloadFailure || !rendererBridgeReady) {
-      const reason = rendererPreloadFailure
-        ? '桌面桥接组件加载失败'
-        : '桌面桥接组件未完成初始化';
-      console.error('[Renderer] Bridge startup assertion failed:', {
-        rendererBridgeReady,
-        rendererPreloadFailure
-      });
-      updateSplashStatus('界面加载失败', `${reason} · 请重新安装应用`, true);
-      mainWindow.destroy();
-      return;
-    }
-    closeSplashWindow();
-    if (startedHidden) {
-      // 开机自启/hidden：窗口不弹，先躲进托盘
-      try { ensureTray(); } catch (error) { console.warn('[Autostart] 托盘创建失败:', error.message); }
-    } else {
-      mainWindow.show();
-    }
-    
-    // 通知前端后端已就绪
-    mainWindow.webContents.send('backend-ready', { success: true });
-    
-    if (process.argv.includes('--dev')) {
-      mainWindow.webContents.openDevTools();
-    }
-  });
+  // 启动窗关闭与主窗口显示已移到 createWindow() 内（ready-to-show + did-finish-load 双入口）
 });
 
 app.on('before-quit', () => {

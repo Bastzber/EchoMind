@@ -437,7 +437,7 @@ def render_ambience(
     优先级：配方有真实素材层就走素材床（跟 /stems 一致），
     只有在完全没有素材层时才退回 noise_ambience 的程序化合成。
     以前是「有 synth 就直接合成」，导致导出的「创造音效」是噪声而不是录音 ——
-    实测我们导出的频谱重心 2823 Hz，大羽同一条只有 667 Hz。
+    实测我们导出的频谱重心 2823 Hz，参考同一条只有 667 Hz。
     """
     if recipe.synth and not recipe.layers:
         from core.noise_ambience import synth_ambience
@@ -792,7 +792,7 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
             base_pool.extend(pool)
 
         # 素材本身就是「长录音」时，这一层也做连续床，而不是撒事件。
-        # 大羽的配方里每一层都是长循环素材，XY 只做交叉淡化，所以任何位置都听不到断档；
+        # 参考的配方里每一层都是长循环素材，XY 只做交叉淡化，所以任何位置都听不到断档；
         # 我们之前把 gust/strong/accent 做成随机事件，中间有几秒空档，用户就听成「断断续续」。
         try:
             _durs = [float(np.asarray(a).size) / TARGET_SR for a in pool if a is not None]
@@ -826,7 +826,7 @@ def build_recipe_stems(recipe: Recipe, seconds: float = 45.0) -> Optional[Dict[s
                 for _freq, _db in _shelf:
                     signal = _low_shelf(signal, _freq, _db)
 
-        # 慢速阵风：大羽的导出实测包络动态 25 dB、调制主频 0.40 Hz，
+        # 慢速阵风：参考的导出实测包络动态 25 dB、调制主频 0.40 Hz，
         # 我们的渲染是 0 dB（完全平），听起来就是一片死噪。这里给床叠一个慢 LFO。
         if continuous and signal.size:
             _rate = 0.12 + 0.33 * rng.random()          # 0.12~0.45 Hz
@@ -920,7 +920,7 @@ def build_from_library(
     layers: List[Layer] = []
     for spec in queries:
         layer_id = str(spec.get("layer") or "layer")
-        # 固定素材优先：配方里点名的文件，不再走关键词随机池（大羽那种「专用素材包」思路）
+        # 固定素材优先：配方里点名的文件，不再走关键词随机池（参考那种「专用素材包」思路）
         named = [p for p in ((fixed_files or {}).get(layer_id) or []) if p and os.path.exists(p)]
         if named:
             layers.append(

@@ -10,7 +10,7 @@
   3. near       疑似重复（不同编码/码率）：按时长 + 文件名相似度分组。
 
 用法：
-  python scripts/audit_sfx.py --root "D:\资源库" --root "F:\大羽音效库集合包及安装说明" --out "E:\audit"
+  python scripts/audit_sfx.py --root "D:\资源库" --root "F:\参考素材库集合包及安装说明" --out "E:\audit"
 """
 from __future__ import annotations
 

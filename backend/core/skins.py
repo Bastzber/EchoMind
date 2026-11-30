@@ -120,6 +120,67 @@ BUILTIN: List[Dict[str, object]] = [
 ]
 
 
+def _bundled_skins_dirs() -> List[Path]:
+    r"""安装包自带的皮肤目录（V23 起随包发，避免覆盖安装后列表只剩 4 个内置）。
+
+    打包版：<包根>\resources\skins；开发态：<仓库>\skins。
+    """
+    dirs: List[Path] = []
+    try:
+        import sys
+
+        exe_dir = Path(sys.executable).resolve().parent
+        for ancestor in [exe_dir] + list(exe_dir.parents)[:4]:
+            dirs.append(ancestor / "resources" / "skins")
+            dirs.append(ancestor / "skins")
+    except Exception:
+        pass
+    try:
+        dirs.append(Path(__file__).resolve().parents[2] / "skins")
+    except Exception:
+        pass
+    return dirs
+
+
+def seed_bundled_skins() -> int:
+    """把安装包自带的皮肤补进用户目录。
+
+    只补缺的，不覆盖用户改过的；返回补了几个。
+    """
+    root = skins_root()
+    copied = 0
+    for source_root in _bundled_skins_dirs():
+        try:
+            if not source_root.is_dir():
+                continue
+        except Exception:
+            continue
+        try:
+            entries = list(source_root.iterdir())
+        except Exception:
+            continue
+        for entry in entries:
+            try:
+                if not entry.is_dir():
+                    continue
+                manifest = entry / "theme.json"
+                if not manifest.is_file():
+                    continue
+                target = root / entry.name
+                if (target / "theme.json").is_file():
+                    continue
+                target.mkdir(parents=True, exist_ok=True)
+                for item in entry.iterdir():
+                    if item.is_file():
+                        shutil.copy2(item, target / item.name)
+                copied += 1
+            except Exception:
+                continue
+        if copied:
+            break
+    return copied
+
+
 def skins_root() -> Path:
     base = os.environ.get("APPDATA") or str(Path.home())
     path = Path(base) / "EchoMind" / "skins"
@@ -180,6 +241,10 @@ def load_user_skin(directory: Path) -> Optional[Dict[str, object]]:
 
 def list_skins() -> List[Dict[str, object]]:
     items = [dict(item) for item in BUILTIN]
+    try:
+        seed_bundled_skins()
+    except Exception:
+        pass
     for directory in sorted(skins_root().iterdir()):
         if not directory.is_dir():
             continue

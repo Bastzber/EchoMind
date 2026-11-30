@@ -1199,6 +1199,13 @@ function renderRecipeList() {
     head.className = 'flex items-center gap-1.5 px-2 pb-1 text-[10px] uppercase tracking-wider opacity-55';
     head.innerHTML = recipeIconSvg(null, category, 11) + '<span>' + category + '</span>';
     list.appendChild(head);
+    // 整类都不可用（没有素材可解析）时给一句说明，别只留一排点不动的灰字
+    if (items.length && items.every((recipe) => !recipe.usable)) {
+        const hint = document.createElement('div');
+        hint.className = 'recipe-empty px-2 py-2 text-[11px] leading-relaxed opacity-55';
+        hint.textContent = '这一类配方没有素材（安装包缺 resources/sound-design），换个分类试试';
+        list.appendChild(hint);
+    }
     items.forEach((recipe) => {
         const item = document.createElement('button');
         const active = recipeState.current && recipeState.current.id === recipe.id;

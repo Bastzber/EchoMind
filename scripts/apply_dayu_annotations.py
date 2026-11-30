@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""把大羽的"打标索引"（34,187 条描述 + 6 标签 + sha256）导入 EchoMind。
+"""把参考的"打标索引"（34,187 条描述 + 6 标签 + sha256）导入 EchoMind。
 
 前提：文件已经导入 EchoMind（库里有对应记录）。脚本按 sha256 精确匹配。
 
@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_JSON = r'F:\大羽音效库集合包及安装说明\大羽音效库集合包打标索引V1.0.json'
+DEFAULT_JSON = r'F:\参考素材库集合包及安装说明\参考素材库集合包打标索引V1.0.json'
 
 
 def main() -> int:

@@ -21,5 +21,16 @@
     "size_bytes": 10109339048,
     "size_text": "9.42 GB",
     "sha256": "66B706BEE1B56F625E7B47AFEBEC9DE2781F6985B7AE908194D5065065DCF786"
+  },
+  "patch": {
+    "name": "EchoMind-V23-修复补丁.zip",
+    "size_text": "195.5 MB",
+    "sha256": "FC3315CEFE8EFD37277AFFAF92E5B1E22A730CEE731ACE85E8A53BBA92CADAC6",
+    "fixes": [
+      "启动窗卡住、主界面不出来（冷启动竞态；修复后 7 秒进界面）",
+      "皮肤列表只剩 4 个，4 套外置皮肤丢失（修复后 8 个）",
+      "采样拟音配方全空、整排灰（34 条配方恢复）"
+    ],
+    "howto": "解压后把「补丁-V23-r02」文件夹放进安装目录，右键 安装补丁.ps1 → 用 PowerShell 运行"
   }
 }

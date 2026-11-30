@@ -1923,7 +1923,7 @@ async def _scan_and_import_task_locked(
             waveform_error = None
             try:
                 # 大库导入不算波形：每个文件都要解码整段音频，6.5 万条能拖一两个小时。
-                # 大羽音效库的做法就是「导入只登记，时长/波形后台补」，这里对齐它。
+                # 参考素材库的做法就是「导入只登记，时长/波形后台补」，这里对齐它。
                 if not probe_inline:
                     raise _SkipWaveform()
                 source_fp = await _run_audio_work(
@@ -2174,276 +2174,197 @@ async def _scan_and_import_task_locked(
 # ==================== 声音配方（本地分层合成） ====================
 
 _RECIPE_CACHE: Dict[str, Any] = {}
-_RECIPE_FILES: Dict[str, Dict[str, List[str]]] = {
-    # 直接引用大羽音效库自带的 sound-design 素材包（本机 %APPDATA%\\DayuSoundLibrary\\resource-packs\\），
-    # 文件名与他们的配方表一一对应（wind-soft / wind-gust / wind-storm / rain-1 …）。
-    # 这是他们「每个配方绑固定素材」的真正含义：素材是专用包，不是从通用音效库抽。
+# 素材包文件名（只存文件名，路径在加载时按候选目录解析）。
+# 以前这里写死 C:\Users\cj\...\DayuSoundLibrary\... —— 装到别人机器上路径不存在，
+# 于是所有配方 layers 为空、usable=false、列表整排置灰（用户报的 OPT-03）。
+# 现在打包版自带 resources\sound-design\，开发机仍可以读参考那份。
+_RECIPE_PACK_FILES: Dict[str, Dict[str, List[str]]] = {
     "amb_wind": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wind-soft.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wind-gust.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wind-storm.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wind-gust.wav"],
+        "base": ["wind-soft.wav"],
+        "gust": ["wind-gust.wav"],
+        "strong": ["wind-storm.wav"],
+        "accent": ["wind-gust.wav"],
     },
     "amb_city": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\city-air.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\city-people.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\city-traffic.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\city-people.wav"],
+        "base": ["city-air.wav"],
+        "gust": ["city-people.wav"],
+        "strong": ["city-traffic.wav"],
+        "accent": ["city-people.wav"],
     },
     "amb_rain": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\rain-1.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\rain-2.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\rain-3.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\rain-2.wav"],
+        "base": ["rain-1.wav"],
+        "gust": ["rain-2.wav"],
+        "strong": ["rain-3.wav"],
+        "accent": ["rain-2.wav"],
     },
     "amb_forest": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\forest-1.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\forest-2.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\forest-1.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\forest-2.wav"],
+        "base": ["forest-1.wav"],
+        "gust": ["forest-2.wav"],
+        "strong": ["forest-1.wav"],
+        "accent": ["forest-2.wav"],
     },
     "amb_night": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\night-1.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\night-2.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\night-1.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\night-2.wav"],
+        "base": ["night-1.wav"],
+        "gust": ["night-2.wav"],
+        "strong": ["night-1.wav"],
+        "accent": ["night-2.wav"],
     },
     "amb_sea": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sea-1.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sea-2.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sea-1.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sea-2.wav"],
+        "base": ["sea-1.wav"],
+        "gust": ["sea-2.wav"],
+        "strong": ["sea-1.wav"],
+        "accent": ["sea-2.wav"],
     },
     "amb_stream": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\river-1.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\river-2.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\river-1.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\river-2.wav"],
+        "base": ["river-1.wav"],
+        "gust": ["river-2.wav"],
+        "strong": ["river-1.wav"],
+        "accent": ["river-2.wav"],
     },
     "amb_fire": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\fire-1.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\fire-2.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\fire-1.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\fire-2.wav"],
+        "base": ["fire-1.wav"],
+        "gust": ["fire-2.wav"],
+        "strong": ["fire-1.wav"],
+        "accent": ["fire-2.wav"],
     },
     "amb_cafe": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cafe-1.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cafe-2.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cafe-1.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cafe-2.wav"],
+        "base": ["cafe-1.wav"],
+        "gust": ["cafe-2.wav"],
+        "strong": ["cafe-1.wav"],
+        "accent": ["cafe-2.wav"],
     },
     "amb_windowrain": {
-        "base": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-1.wav"],
-        "gust": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-2.wav"],
-        "strong": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-1.wav"],
-        "accent": ["C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\windowrain-2.wav"],
+        "base": ["windowrain-1.wav"],
+        "gust": ["windowrain-2.wav"],
+        "strong": ["windowrain-1.wav"],
+        "accent": ["windowrain-2.wav"],
     },
     "step_wood": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-4.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-5.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-6.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-7.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-8.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wood15-9.wav",
-        ],
+        "hit": ["wood15-1.wav", "wood15-2.wav", "wood15-3.wav", "wood15-4.wav", "wood15-5.wav", "wood15-6.wav", "wood15-7.wav", "wood15-8.wav", "wood15-9.wav"],
     },
     "step_forest": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\foreststep-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\foreststep-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\foreststep-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\foreststep-4.wav",
-        ],
+        "hit": ["foreststep-1.wav", "foreststep-2.wav", "foreststep-3.wav", "foreststep-4.wav"],
     },
     "step_sand": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-4.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-5.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\sand15-6.wav",
-        ],
+        "hit": ["sand15-1.wav", "sand15-2.wav", "sand15-3.wav", "sand15-4.wav", "sand15-5.wav", "sand15-6.wav"],
     },
     "step_concrete": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-4.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-5.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-6.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-7.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-8.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-9.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-10.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-11.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-12.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-13.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-14.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-15.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-16.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-17.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-18.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-19.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-20.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-21.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-22.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-23.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\concrete-24.wav",
-        ],
+        "hit": ["concrete-1.wav", "concrete-2.wav", "concrete-3.wav", "concrete-4.wav", "concrete-5.wav", "concrete-6.wav", "concrete-7.wav", "concrete-8.wav", "concrete-9.wav", "concrete-10.wav", "concrete-11.wav", "concrete-12.wav", "concrete-13.wav", "concrete-14.wav", "concrete-15.wav", "concrete-16.wav", "concrete-17.wav", "concrete-18.wav", "concrete-19.wav", "concrete-20.wav", "concrete-21.wav", "concrete-22.wav", "concrete-23.wav", "concrete-24.wav"],
     },
     "step_gravel": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-4.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-5.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-6.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-7.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-8.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-9.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-10.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-11.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-12.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-13.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-14.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-15.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-16.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-17.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-18.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-19.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-20.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-21.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-22.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-23.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\gravel-24.wav",
-        ],
+        "hit": ["gravel-1.wav", "gravel-2.wav", "gravel-3.wav", "gravel-4.wav", "gravel-5.wav", "gravel-6.wav", "gravel-7.wav", "gravel-8.wav", "gravel-9.wav", "gravel-10.wav", "gravel-11.wav", "gravel-12.wav", "gravel-13.wav", "gravel-14.wav", "gravel-15.wav", "gravel-16.wav", "gravel-17.wav", "gravel-18.wav", "gravel-19.wav", "gravel-20.wav", "gravel-21.wav", "gravel-22.wav", "gravel-23.wav", "gravel-24.wav"],
     },
     "step_ice": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\ice-1.wav",
-        ],
+        "hit": ["ice-1.wav"],
     },
     "veh_car": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\carpass-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\carpass-2.wav",
-        ],
+        "hit": ["carpass-1.wav", "carpass-2.wav"],
     },
     "veh_wet": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wetpass-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\wetpass-2.wav",
-        ],
+        "hit": ["wetpass-1.wav", "wetpass-2.wav"],
     },
     "veh_moto": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\motopass-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\motopass-2.wav",
-        ],
+        "hit": ["motopass-1.wav", "motopass-2.wav"],
     },
     "cloth_cotton": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-4.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-5.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\cotton-6.wav",
-        ],
+        "hit": ["cotton-1.wav", "cotton-2.wav", "cotton-3.wav", "cotton-4.wav", "cotton-5.wav", "cotton-6.wav"],
     },
     "cloth_nylon": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-4.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\nylon-5.wav",
-        ],
+        "hit": ["nylon-1.wav", "nylon-2.wav", "nylon-3.wav", "nylon-4.wav", "nylon-5.wav"],
     },
     "cloth_leather": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\leather-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\leather-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\leather-3.wav",
-        ],
+        "hit": ["leather-1.wav", "leather-2.wav", "leather-3.wav"],
     },
     "os_knock": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\knock-1.wav",
-        ],
+        "hit": ["knock-1.wav"],
     },
     "os_door": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\door-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\door-2.wav",
-        ],
+        "hit": ["door-1.wav", "door-2.wav"],
     },
     "os_bell": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\bell-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\bell-2.wav",
-        ],
+        "hit": ["bell-1.wav", "bell-2.wav"],
     },
     "os_keys": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\keys-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\keys-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\keys-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\keys-4.wav",
-        ],
+        "hit": ["keys-1.wav", "keys-2.wav", "keys-3.wav", "keys-4.wav"],
     },
     "os_mouse": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\mouse-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\mouse-2.wav",
-        ],
+        "hit": ["mouse-1.wav", "mouse-2.wav"],
     },
     "os_camera": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\camera-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\camera-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\camera-3.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\camera-4.wav",
-        ],
+        "hit": ["camera-1.wav", "camera-2.wav", "camera-3.wav", "camera-4.wav"],
     },
     "os_pour": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\waterpour-1.wav",
-        ],
+        "hit": ["waterpour-1.wav"],
     },
     "os_icebreak": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\ice-1.wav",
-        ],
+        "hit": ["ice-1.wav"],
     },
     "os_glass": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\glass-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\glass-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\glass-3.wav",
-        ],
+        "hit": ["glass-1.wav", "glass-2.wav", "glass-3.wav"],
     },
     "os_clink": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\clink-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\clink-2.wav",
-        ],
+        "hit": ["clink-1.wav", "clink-2.wav"],
     },
     "os_whoosh": {
-        "hit": [
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\whoosh-1.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\whoosh-2.wav",
-            "C:\\Users\\cj\\AppData\\Roaming\\DayuSoundLibrary\\resource-packs\\sound-design-04d91f5170296187ca68a83a0c09096af093d5a8b3a950038e412a652c2c326b\\whoosh-3.wav",
-        ],
+        "hit": ["whoosh-1.wav", "whoosh-2.wav", "whoosh-3.wav"],
     },
 }
+
+
+def _sound_design_roots() -> List[Path]:
+    """素材包的候选目录：安装包自带 -> 参考资源包 -> 仓库。"""
+    roots: List[Path] = []
+    try:
+        exe_dir = Path(sys.executable).resolve().parent
+        for ancestor in [exe_dir] + list(exe_dir.parents)[:4]:
+            roots.append(ancestor / "resources" / "sound-design")
+            roots.append(ancestor / "sound-design")
+    except Exception:
+        pass
+    appdata = os.environ.get("APPDATA")
+    if appdata:
+        packs = Path(appdata) / "DayuSoundLibrary" / "resource-packs"
+        try:
+            if packs.is_dir():
+                for child in sorted(packs.iterdir()):
+                    if child.is_dir() and child.name.startswith("sound-design"):
+                        roots.append(child)
+        except Exception:
+            pass
+    try:
+        roots.append(Path(__file__).resolve().parents[1] / "resources" / "sound-design")
+    except Exception:
+        pass
+    return roots
+
+
+def _resolve_pack_files(names: Dict[str, List[str]]) -> Dict[str, List[str]]:
+    """把文件名解析成真实路径；找不到的层直接跳过，不让整条配方变不可用。"""
+    roots = _sound_design_roots()
+    resolved: Dict[str, List[str]] = {}
+    for layer, file_names in names.items():
+        found: List[str] = []
+        for name in file_names:
+            for root in roots:
+                try:
+                    candidate = root / name
+                    if candidate.is_file():
+                        found.append(str(candidate))
+                        break
+                except Exception:
+                    continue
+        if found:
+            resolved[layer] = found
+    return resolved
+
+
+_RECIPE_FILES_CACHE: Dict[str, Dict[str, List[str]]] = {}
+
+
+def _recipe_files(recipe_id: str) -> Dict[str, List[str]]:
+    if recipe_id not in _RECIPE_FILES_CACHE:
+        _RECIPE_FILES_CACHE[recipe_id] = _resolve_pack_files(_RECIPE_PACK_FILES.get(recipe_id) or {})
+    return _RECIPE_FILES_CACHE[recipe_id]
 
 _RECIPE_DEFS = [
     {
@@ -2905,7 +2826,7 @@ def _get_recipe(recipe_id: str):
         spec["id"], spec["name"], spec["category"], spec["queries"],
         mode=spec.get("mode", "step"),
         synth=spec.get("synth", ""),
-        fixed_files=_RECIPE_FILES.get(spec["id"]),
+        fixed_files=_recipe_files(spec["id"]),
     )
     _RECIPE_CACHE[recipe_id] = recipe
     return recipe
@@ -2932,14 +2853,14 @@ def _serve_recipe_audio(samples) -> Dict[str, Any]:
 
     from core.sound_recipe import to_wav_bytes
 
-    # 统一出口电平：导出文件实测只有 -48 dBFS（大羽同款是 -25 dBFS），
+    # 统一出口电平：导出文件实测只有 -48 dBFS（参考同款是 -25 dBFS），
     # 正常化到 RMS -20 dBFS、峰值不超过 -1 dBFS，监听与导出都用同一档。
     try:
         arr = np.asarray(samples, dtype=np.float32)
         if arr.size:
             rms = float(np.sqrt(np.mean(np.square(arr))))
             if rms > 1e-9:
-                arr = arr * (0.02 / rms)         # -34 dBFS（对齐大羽同类导出的实测电平）
+                arr = arr * (0.02 / rms)         # -34 dBFS（对齐参考同类导出的实测电平）
             peak = float(np.max(np.abs(arr)))
             if peak > 0.89:
                 arr = arr * (0.89 / peak)        # 峰值卡 -1 dBFS

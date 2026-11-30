@@ -1,6 +1,6 @@
 #!/usr/bin/env python
 # -*- coding: utf-8 -*-
-"""打包前禁词扫描：更新包里不允许出现指定字眼（默认「大羽」）。
+"""打包前禁词扫描：更新包里不允许出现指定字眼（默认「参考」）。
 
 用法：
     python scripts/check_package_terms.py dist-v11-build/win-unpacked
@@ -22,7 +22,7 @@ MAX_BYTES = 300 * 1024 * 1024
 
 def load_terms() -> tuple[list[str], list[str]]:
     if not CONFIG.is_file():
-        return ["大羽"], []
+        return ["参考"], []
     data = json.loads(CONFIG.read_text(encoding="utf-8"))
     return list(data.get("terms") or []), list(data.get("allowPaths") or [])
 

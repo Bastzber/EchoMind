@@ -27,7 +27,7 @@ AUDIO_EXTS = {'.wav', '.mp3', '.aac', '.m4a', '.wma', '.ogg', '.aiff', '.aif', '
 
 SOURCES = [
     (r'D:\资源库', 'old'),
-    (r'F:\大羽音效库集合包及安装说明\大羽音效库集合包V1.0', 'dayu'),
+    (r'F:\参考素材库集合包及安装说明\参考素材库集合包V1.0', 'dayu'),
 ]
 DEFAULT_TARGET = r'F:\CJ音效库整合包V1'
 REVIEW_BUCKET = '_待人工判断'
@@ -100,7 +100,7 @@ def plan_target(source_kind, path: Path, source_root: Path, categories, aliases,
     parts = list(rel.parts)
 
     if source_kind == 'dayu':
-        # 大羽包已经是 <一级>\<二级>\... 结构
+        # 参考包已经是 <一级>\<二级>\... 结构
         if len(parts) >= 3 and parts[0] in categories:
             top = parts[0]
             second = normalize_second(top, parts[1], categories, aliases)
@@ -135,7 +135,7 @@ def main() -> int:
     parser.add_argument('--out', default=str(REPO_ROOT / 'migrate-plan.csv'))
     parser.add_argument('--limit', type=int, default=0, help='只处理前 N 个文件（调试）')
     parser.add_argument('--source-kind', default='all', choices=['all', 'dayu', 'old'],
-                        help='只搬某个来源（dayu=F 盘大羽包，old=D 盘资源库）')
+                        help='只搬某个来源（dayu=F 盘参考包，old=D 盘资源库）')
     parser.add_argument('--workers', type=int, default=8, help='同盘移动并发数；跨盘建议 3')
     parser.add_argument('--update-db', action='store_true', help='搬完后同步修改数据库里的路径')
     args = parser.parse_args()

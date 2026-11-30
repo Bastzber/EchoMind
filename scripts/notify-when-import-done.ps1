@@ -1,5 +1,5 @@
 ﻿# -*- coding: utf-8 -*-
-# 等导入+索引跑完 -> 写入大羽标注 -> 弹出置顶提示窗口（游戏里也能看到）
+# 等导入+索引跑完 -> 写入参考标注 -> 弹出置顶提示窗口（游戏里也能看到）
 param(
   [int]$PollSeconds = 60,
   [int]$StableCount = 3,
@@ -42,7 +42,7 @@ while ($true) {
   Write-Host ("[watch] 文件 {0}  待处理 {1}  处理中 {2}  就绪 {3}  失败 {4}" -f $total, $pending, $processing, $ready, $failed)
   if ((Is-Done $status) -and ($total -eq $lastTotal)) {
     $stable++
-    if ($stable -ge $StableCount) { Write-Host "[watch] 索引完成，开始写入大羽标注"; break }
+    if ($stable -ge $StableCount) { Write-Host "[watch] 索引完成，开始写入参考标注"; break }
   } else { $stable = 0 }
   $lastTotal = $total
   Start-Sleep -Seconds $PollSeconds
@@ -55,7 +55,7 @@ try { $annotateText = (Get-Content $annotateLog -Tail 3 -Encoding UTF8) -join " 
 
 $final = Get-IndexStatus
 $total = if ($final) { $final.total_files } else { 0 }
-$summary = "导入与索引完成" + $nl + $nl + ("库内文件: " + $total) + $nl + ("大羽标注: " + $annotateText)
+$summary = "导入与索引完成" + $nl + $nl + ("库内文件: " + $total) + $nl + ("参考标注: " + $annotateText)
 $summary | Out-File $StateFile -Encoding UTF8
 Write-Host "[watch] $summary"
 

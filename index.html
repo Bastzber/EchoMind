@@ -1647,6 +1647,7 @@
     <script defer src="./assets/renderer/theme.js"></script>
     <script defer src="./assets/renderer/created-sounds.js"></script>
     <script defer src="./assets/renderer/onboarding.js"></script>
+  <script defer src="./assets/renderer/delivery-settings.js"></script>
     <script defer src="./assets/renderer/source-tree.js"></script>
     <script defer src="./assets/renderer/import-flow.js"></script>
     <script defer src="./assets/renderer/websocket.js"></script>
@@ -2525,6 +2526,25 @@
                             </div>
                             <div id="dragSizeHint" class="text-xs" style="color: var(--text-secondary); opacity: 0.6;">
                                 对应 PR 的 4 级轨道高度。也可以在小窗蓝条上按住 Ctrl 滚滚轮当场换档，换过就记住。
+                            </div>
+                        </div>
+
+                        <div class="mb-6">
+                            <h4 class="text-sm font-medium mb-1">投递目录<span class="help-dot ml-1" data-help="从回声拖进剪辑软件的片段落在哪。检测到剪辑工程时优先落工程里的音频目录；没检测到才用这里的手动目录；都没有就落系统临时区。">?</span></h4>
+                            <div id="deliveryStatus" class="text-xs mb-2" style="color: var(--text-secondary);">读取中…</div>
+                            <div class="flex items-center gap-2 mb-2">
+                                <button id="deliveryPickDir" type="button"
+                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5"
+                                        style="border-color: var(--border-color);">选手动目录…</button>
+                                <button id="deliveryClearDir" type="button"
+                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5"
+                                        style="border-color: var(--border-color);">清掉手动目录</button>
+                                <button id="deliveryRefresh" type="button"
+                                        class="px-3 py-1.5 rounded-lg text-xs border hover:bg-white/5"
+                                        style="border-color: var(--border-color);">重新检测</button>
+                            </div>
+                            <div class="text-xs" style="color: var(--text-secondary); opacity: 0.6;">
+                                投递目录只增不删；换目录只对之后的拖拽生效，旧目录里已经落下的文件不会自动搬走。
                             </div>
                         </div>
 

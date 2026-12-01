@@ -344,6 +344,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     detect: () => ipcRenderer.invoke('delivery:detect'),
     commit: (payload) => ipcRenderer.invoke('delivery:commit', payload),
     discard: (stagedPath) => ipcRenderer.invoke('delivery:discard', stagedPath),
+    status: () => ipcRenderer.invoke('delivery:status'),
+    setManualDir: (dir) => ipcRenderer.invoke('delivery:set-manual-dir', dir),
+    pickManualDir: () => ipcRenderer.invoke('delivery:pick-manual-dir'),
   },
 
   // 平台信息

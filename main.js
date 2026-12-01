@@ -2438,16 +2438,31 @@ function setupIpcHandlers() {
     return delivery.getDetected();
   });
   ipcMain.handle('delivery:commit', async (event, payload) => {
-    let fallbackDir = '';
-    try {
-      const cfg = await requestBackendJson(`${apiBaseUrl}/config/temp-dir`, { timeoutMs: 8000 });
-      fallbackDir = String(cfg && cfg.temp_dir || '');
-    } catch (_error) { /* 读不到设置就用系统临时区 */ }
+    const appDataDir = path.join(app.getPath('appData'), 'EchoMind');
+    // D09：兜底只认"设置里的手动投递目录"，不再拿后端的裁剪临时区顶替 ——
+    // 那个目录是预览暂存区，可以清理，把交付件丢进去就等着被误删。
+    const settings = delivery.readSettings(appDataDir);
     return delivery.commitStaged({
       ...(payload || {}),
-      fallbackDir,
-      appDataDir: path.join(app.getPath('appData'), 'EchoMind'),
+      fallbackDir: settings.manualDir || '',
+      appDataDir,
     });
+  });
+  ipcMain.handle('delivery:status', async () => {
+    await delivery.refreshDetection();
+    return delivery.getStatus(path.join(app.getPath('appData'), 'EchoMind'));
+  });
+  ipcMain.handle('delivery:set-manual-dir', (event, dir) => {
+    return delivery.writeSettings(path.join(app.getPath('appData'), 'EchoMind'), { manualDir: dir });
+  });
+  ipcMain.handle('delivery:pick-manual-dir', async (event) => {
+    const result = await dialog.showOpenDialog({
+      title: '选择投递目录（没检测到剪辑工程时用）',
+      properties: ['openDirectory', 'createDirectory'],
+      buttonLabel: '用这个目录',
+    });
+    if (result.canceled || !result.filePaths || !result.filePaths.length) return { ok: false, canceled: true };
+    return delivery.writeSettings(path.join(app.getPath('appData'), 'EchoMind'), { manualDir: result.filePaths[0] });
   });
   ipcMain.handle('delivery:discard', (event, stagedPath) => delivery.discardStaged(stagedPath));
   ipcMain.handle('global-search:get-drag-size', () => globalSearch.getDragSize());

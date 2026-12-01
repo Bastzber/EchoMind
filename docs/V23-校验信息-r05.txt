@@ -1,0 +1,22 @@
+EchoMind 测试版 V23 · r05
+生成时间：2026-12-01 17:50（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r05.zip
+大小：70.4 MB（73824599 字节）
+sha256：7e77c1c5f5c3b803526b471dcb02af20aad473545d0be270e9765279f96e7267
+version / baseVersion：0.3.0-beta.23-r05 / 0.3.0-beta.23
+内容：resources/app.asar（13,455,473 字节，buildStamp r05）
+      resources/backend/soundbot-backend/soundbot-backend.exe（63,132,258 字节，r04 起就带上）
+      premiere-panel/panel.js、premiere-panel/jsx/host.jsx
+签名：Ed25519
+
+本轮修的是「安装更新时反复弹 timeout 控制台窗口」：
+  .finish-update.cmd 里的 timeout /t 换成 ping -n（静默等待，无窗口无输出）
+  再加 .finish-update.vbs，用 wscript 以隐藏窗口方式启动 cmd
+  顺手把脚本写入改成同步（以前异步写，导致紧接着的 existsSync 抢跑、
+  报「替换脚本没有生成」）
+
+实测（走应用自己的 lib/updater-apply.js）：
+  fresh 目录  → replace 4 / replaced 4 / app.asar 落地 13,455,473
+  已是最新    → 大文件 0 个需要替换（只剩 premiere-panel 两个小文件）

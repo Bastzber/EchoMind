@@ -23,10 +23,10 @@
     "sha256": "BE01BB6B6ED3A4FF13AF763C822F28DF9B01A14FD0273B5B860410A2CF5FA9A4"
   },
   "incremental": {
-    "name": "EchoMind-update-r04.zip",
-    "size_bytes": 73823925,
+    "name": "EchoMind-update-r05.zip",
+    "size_bytes": 73824599,
     "size_text": "70.4 MB",
-    "sha256": "3d9a5ca378b0b55061ed2d7dbd5fd077ae0da004ad1f74a3f6909fed4c267c53",
-    "install": "设置 → 关于与更新 → 安装本地更新包（会校验签名与 sha256，只替换变化的文件，用户数据不动）"
+    "sha256": "7e77c1c5f5c3b803526b471dcb02af20aad473545d0be270e9765279f96e7267",
+    "install": "设置 → 关于与更新 → 安装本地更新包（校验签名与 sha256，只替换变化的文件，用户数据不动）"
   }
 }

@@ -3107,9 +3107,15 @@ ipcMain.handle('dialog-save', async (event, options) => {
         // 结果公司电脑连装 r26/r27/r28 三次，backend 一直停在 r25，界面还报「更新成功」。
         updaterApply.schedulePendingSwap(installRoot, process.execPath);
         const pendingBat = path.join(installRoot, '.finish-update.cmd');
+        const pendingVbs = path.join(installRoot, '.finish-update.vbs');
         if (fsSync.existsSync(pendingBat)) {
           try {
-            spawn('cmd.exe', ['/c', pendingBat], {
+            // 优先用 wscript 的隐藏模式起脚本：cmd 直接 spawn 在某些环境会闪黑框，
+            // 而替换脚本要跑几十秒，用户看到的就是一个关不掉的控制台窗口。
+            const launcher = fsSync.existsSync(pendingVbs)
+              ? { file: 'wscript.exe', args: [pendingVbs] }
+              : { file: 'cmd.exe', args: ['/c', pendingBat] };
+            spawn(launcher.file, launcher.args, {
               detached: true, stdio: 'ignore', windowsHide: true,
             }).unref();
             // cmd 里的 timeout 等本进程退出，这里主动退出让它接管替换与重启

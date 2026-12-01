@@ -159,6 +159,53 @@ def _count_missing_files(db_manager, project_id: str) -> int:
     return missing
 
 
+@router.get("/system_stats")
+async def system_stats_compat():
+    """兼容路由：本机有外部工具每 1.5 秒轮询 /system_stats，一直 404 把日志刷满。
+    这里回一份轻量快照（CPU / 内存 / 磁盘 / 运行时长），日志干净了好排查真问题。"""
+    import shutil
+    import time as _time
+
+    started = getattr(system_stats_compat, "_started", None)
+    if started is None:
+        started = _time.time()
+        system_stats_compat._started = started
+
+    out: Dict[str, Any] = {
+        "success": True,
+        "uptime_seconds": int(_time.time() - started),
+        "platform": "EchoMind",
+    }
+    try:
+        import psutil
+
+        out["cpu_percent"] = psutil.cpu_percent(interval=None)
+        vm = psutil.virtual_memory()
+        out["memory"] = {
+            "total_gb": round(vm.total / 1073741824, 1),
+            "available_gb": round(vm.available / 1073741824, 1),
+            "percent": vm.percent,
+        }
+        process = psutil.Process()
+        out["process"] = {
+            "rss_gb": round(process.memory_info().rss / 1073741824, 2),
+            "threads": process.num_threads(),
+        }
+    except Exception as exc:
+        out["psutil_error"] = str(exc)[:120]
+    try:
+        target = str(config.get_user_data_dir())
+        usage = shutil.disk_usage(target)
+        out["disk"] = {
+            "path": target,
+            "total_gb": round(usage.total / 1073741824, 1),
+            "free_gb": round(usage.free / 1073741824, 1),
+        }
+    except Exception:
+        pass
+    return out
+
+
 @router.get("/api/v1/maintenance/doctor")
 async def data_doctor(project_id: str = Depends(_d.project_dep), deep: bool = Query(default=True)):
     """数据体检：各类「脏数据」计数。deep=false 时跳过磁盘存在性扫描（快）。"""
@@ -230,23 +277,40 @@ async def decode_test(path: str = Query(...)):
     service = get_audio_service()
     report: Dict[str, Any] = {'path': str(source), 'steps': {}}
 
+    def _describe(exc: BaseException) -> Dict[str, Any]:
+        """把异常链摊平：AudioServiceError 只写「Unable to decode audio」，
+        真正的原因在 __cause__ 里（InvalidDataError / UnicodeDecodeError 之类）。
+        不摊开的话诊断结论会跑偏，甚至把「标签不是 UTF-8」误读成「文件坏了」。"""
+        chain = []
+        node: BaseException | None = exc
+        depth = 0
+        while node is not None and depth < 6:
+            chain.append(type(node).__name__ + ': ' + str(node)[:160])
+            node = node.__cause__ or node.__context__
+            depth += 1
+        return {
+            'error': repr(exc)[:200],
+            'chain': chain,
+            'details': dict(getattr(exc, 'details', {}) or {}),
+        }
+
     try:
         info = await asyncio.to_thread(service.probe, str(source))
         report['steps']['probe'] = {'ok': True, 'duration': info.duration, 'codec': info.codec}
     except Exception as exc:
-        report['steps']['probe'] = {'ok': False, 'error': repr(exc)[:200]}
+        report['steps']['probe'] = {'ok': False, **_describe(exc)}
 
     try:
         decoded = await asyncio.to_thread(service.decode, str(source))
         report['steps']['decode'] = {'ok': True, 'duration': decoded.duration, 'samples': int(decoded.samples.size)}
     except Exception as exc:
-        report['steps']['decode'] = {'ok': False, 'error': repr(exc)[:200]}
+        report['steps']['decode'] = {'ok': False, **_describe(exc)}
 
     try:
         wave = await asyncio.to_thread(service.waveform, str(source))
         report['steps']['waveform'] = {'ok': True, 'peaks': len(wave.peaks), 'duration': wave.duration}
     except Exception as exc:
-        report['steps']['waveform'] = {'ok': False, 'error': repr(exc)[:200]}
+        report['steps']['waveform'] = {'ok': False, **_describe(exc)}
 
     try:
         import miniaudio

@@ -1923,6 +1923,21 @@ async def add_excluded(payload: Dict[str, Any] = Body(default={}), project_id: s
     return {"success": True, "added": added, "paths": paths[:20]}
 
 
+@router.post("/api/v1/db/excluded/remove")
+async def remove_excluded(payload: Dict[str, Any] = Body(default={}), project_id: str = Depends(_d.project_dep)):
+    """按路径撤销排除，让这些文件下次重读目录时能被重新收进来。
+
+    以前只有「整表清空」一条路：用户误删了一条想恢复，得把整个排除表清掉，
+    连带把真正想排除的也放回来了。
+    """
+    paths = [str(p) for p in (payload.get("paths") or []) if p]
+    if not paths:
+        return {"success": True, "removed": 0}
+    db_manager = get_db_manager()
+    removed = db_manager.remove_excluded_paths(project_id, paths)
+    return {"success": True, "removed": removed, "paths": paths[:20]}
+
+
 @router.delete("/api/v1/db/excluded")
 async def clear_excluded(project_id: str = Depends(_d.project_dep)):
     """清空排除列表：之后重读目录又会把这些文件补录回来。"""

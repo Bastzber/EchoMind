@@ -1,0 +1,27 @@
+EchoMind 测试版 V23 · r17
+生成时间：2026-12-01 22:55（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r17.zip
+大小：70.4 MB（73846787 字节）
+sha256：05718edb75bc6706011d9727f60f74d107c270f6a780fb27840beaaac83ddb5e
+version / baseVersion：0.3.0-beta.23-r17 / 0.3.0-beta.23
+
+四项收尾：
+
+1 排除表支持「按路径撤销」：POST /api/v1/db/excluded/remove { paths:[...] }
+  以前只有整表清空，误删一条想恢复得把整张表清掉。
+  实测：加 1 条 → 总数 10；撤销 1 条 → 9。
+
+2 /system_stats 兼容路由：本机有外部工具每 1.5 秒轮询这个地址，以前一直 404 刷日志。
+  现在返回轻量快照。实测 200：cpu=20.7% mem=58.6% disk_free=390.9GB。
+
+3 解码诊断（decode-test）带异常链：以前只回 AudioServiceError 一层，
+  看不出真因。现在摊开 __cause__。实测两个坏文件：
+  AudioServiceError: Unable to decode audio: 喝彩-kids-cheer.mp3
+  >> InvalidDataError: [Errno 1094995529] Invalid data found when processing input: 'avcodec_send_packet()'
+  —— 证实是帧数据损坏，不是标签编码问题（audio_service 主路径早就带 metadata_errors=ignore）。
+
+4 新手引导 9 步 → 12 步：新增「设置里看投递目录」「出问题就靠这两个按钮（诊断包+体检）」，
+  并把原来的「裁剪文件夹」文案改成自动识别剪辑工程。实测计数器 1/12，第 9 步=⑧投递目录，
+  第 10 步=⑨诊断包与体检。

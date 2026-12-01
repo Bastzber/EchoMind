@@ -1392,6 +1392,21 @@ class DatabaseManager(FilesMixin, JobsMixin, ProjectsMixin, TagsMixin, VectorsMi
                     "SELECT path FROM excluded_files WHERE project_id=?", (str(project_id),)
                 ).fetchall()
             ]
+    def remove_excluded_paths(self, project_id: str, paths: Iterable[str]) -> int:
+        """按路径撤销排除（「我刚才手滑删了，让它重新入库」）。"""
+        self.ensure_excluded_table()
+        items = [str(p) for p in paths if p]
+        if not items:
+            return 0
+        removed = 0
+        with self.get_cursor() as cursor:
+            for item in items:
+                removed += cursor.execute(
+                    "DELETE FROM excluded_files WHERE project_id=? AND path=?",
+                    (str(project_id), item),
+                ).rowcount
+        return removed
+
     def clear_excluded_paths(self, project_id: str) -> int:
         self.ensure_excluded_table()
         with self.get_cursor() as cursor:

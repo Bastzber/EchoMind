@@ -1,0 +1,22 @@
+EchoMind 测试版 V23 · r06
+生成时间：2026-12-01 18:20（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r06.zip
+大小：70.4 MB（73,824,536 字节）
+sha256：bae6f62e5554fbecddbee49b395cbe5dcd102f870e42808205d6ee957fea20b0
+version / baseVersion：0.3.0-beta.23-r06 / 0.3.0-beta.23
+内容：resources/app.asar（13,463,139 字节，buildStamp r06）
+      resources/backend/soundbot-backend/soundbot-backend.exe（新增进度接口与计划令牌）
+      premiere-panel/panel.js、premiere-panel/jsx/host.jsx
+签名：Ed25519
+
+本轮：修复路径加真实进度弹窗（原型 B）
+  后端：新增 GET /db/library/repair-paths/progress（phase/scanned/fixable/applied/total）
+        dry-run 返回 plan_token，确认时复用计划，不再重扫一遍磁盘
+  前端：点「修复路径」立刻弹强制进度窗，四个数字（已扫描/可修复/已修正/剩余时间）+ 进度条 + 日志尾巴；
+        扫描完在同一窗口确认修正，不再关窗再弹一次确认框
+  顺带：进度超过 30 分钟没更新自动判定已结束，避免界面一直转
+
+实测：点修复路径 → 弹窗出现 → 扫描 → （本机缺失 0 条）显示「没有可修复的路径」→ 关闭；
+     进度接口 phase=planned / scanned=0。写入阶段在本机没有缺失文件，未跑到。

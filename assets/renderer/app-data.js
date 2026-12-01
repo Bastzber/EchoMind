@@ -21,35 +21,170 @@ async function showFavorites() {
 
 // 扫描库目录：把"磁盘上有、库里没有"的音频补录回来（回收站还原 / 手动拷入）
 // 目录改名/移动后修库里的路径（同名同大小匹配）
+// 修复路径：带真实进度的强制弹窗（原型 B）
+// 后端 repair-paths 是长请求（扫全盘 + 逐条写），以前只在开始丢一条 toast，
+// 用户完全不知道后台在不在干活。现在一边跑一边问进度接口。
 const repairLibraryPaths = async (button) => {
-    const setBusy = (busy) => { if (button) button.disabled = busy; };
+    if (button) button.disabled = true;
+
+    const pid = typeof currentProjectId === 'function' ? currentProjectId() : (currentProject?.id || '');
+    const api = '/api/v1/db/library/repair-paths' + (pid ? '?project_id=' + encodeURIComponent(pid) : '');
+    const progressApi = '/api/v1/db/library/repair-paths/progress' + (pid ? '?project_id=' + encodeURIComponent(pid) : '');
+
+    const overlay = document.createElement('div');
+    overlay.className = 'fixed inset-0 z-[260] flex items-center justify-center';
+    overlay.style.backgroundColor = 'rgba(0,0,0,0.55)';
+    overlay.innerHTML = [
+        '<div class="rounded-xl p-5 w-[470px] max-w-[92vw]" style="background: var(--bg-secondary); border: 1px solid var(--border-color); box-shadow: 0 24px 64px rgba(0,0,0,.6);">',
+        '  <div class="mb-3">',
+        '    <div id="rpTitle" class="text-[15px] font-semibold">正在修复路径</div>',
+        '    <div id="rpSub" class="text-xs mt-1" style="color: var(--text-secondary);">正在扫描磁盘，这一步在大库上要几十秒到几分钟</div>',
+        '  </div>',
+        '  <div class="grid grid-cols-2 gap-2 mb-3">',
+        '    <div class="rounded-lg p-2.5" style="background: var(--bg-tertiary); border: 1px solid var(--border-color);"><div class="text-[10.5px]" style="color: var(--text-secondary);">已扫描文件</div><div id="rpScanned" class="text-[17px] font-semibold" style="font-variant-numeric: tabular-nums;">0</div></div>',
+        '    <div class="rounded-lg p-2.5" style="background: var(--bg-tertiary); border: 1px solid var(--border-color);"><div class="text-[10.5px]" style="color: var(--text-secondary);">可修复</div><div id="rpFixable" class="text-[17px] font-semibold" style="font-variant-numeric: tabular-nums;">—</div></div>',
+        '    <div class="rounded-lg p-2.5" style="background: var(--bg-tertiary); border: 1px solid var(--border-color);"><div class="text-[10.5px]" style="color: var(--text-secondary);">已修正</div><div id="rpApplied" class="text-[17px] font-semibold" style="font-variant-numeric: tabular-nums;">0</div></div>',
+        '    <div class="rounded-lg p-2.5" style="background: var(--bg-tertiary); border: 1px solid var(--border-color);"><div class="text-[10.5px]" style="color: var(--text-secondary);">剩余时间</div><div id="rpEta" class="text-[17px] font-semibold" style="font-variant-numeric: tabular-nums;">—</div></div>',
+        '  </div>',
+        '  <div class="h-1.5 rounded-full overflow-hidden" style="background: var(--bg-tertiary);">',
+        '    <div id="rpBar" class="h-full" style="width: 8%; background: linear-gradient(90deg,#4b6bd6,#6b8afd); transition: width .3s;"></div>',
+        '  </div>',
+        '  <div id="rpLog" class="mt-3 rounded-lg p-2.5 text-[11px] leading-relaxed font-mono overflow-hidden" style="height: 92px; background: #0d0e12; border: 1px solid var(--border-color); color: var(--text-secondary);"></div>',
+        '  <div class="flex items-center gap-2 mt-4 text-xs" style="color: var(--text-secondary);">',
+        '    <span id="rpElapsed">已用 0 秒</span><span class="flex-1"></span>',
+        '    <button id="rpCancel" class="px-3 py-1.5 rounded-lg border hover:bg-white/5" style="border-color: var(--border-color);">关掉</button>',
+        '    <button id="rpConfirm" class="px-3.5 py-1.5 rounded-lg text-white font-semibold hidden" style="background: #6b8afd;">确认修正</button>',
+        '  </div>',
+        '</div>'
+    ].join('');
+    document.body.appendChild(overlay);
+    lucide?.createIcons?.();
+
+    const $ = (id) => overlay.querySelector('#' + id);
+    const startedAt = Date.now();
+    const logs = [];
+    let phase = 'scan';
+    let snap = { phase: 'scan', scanned: 0 };
+    let planToken = '';
+
+    const pushLog = (text) => {
+        logs.push(text);
+        while (logs.length > 4) logs.shift();
+        $('rpLog').innerHTML = logs.map((line) => '<div>' + String(line)
+            .replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</div>').join('');
+    };
+
+    const setPhase = (next, title, sub) => {
+        phase = next;
+        if (title) $('rpTitle').textContent = title;
+        if (sub) $('rpSub').textContent = sub;
+    };
+
+    const paint = () => {
+        const scanned = Number(snap.scanned || 0);
+        const fixable = snap.fixable === undefined || snap.fixable === null ? null : Number(snap.fixable);
+        const applied = Number(snap.applied || 0);
+        const total = Number(snap.total || 0);
+        $('rpScanned').textContent = scanned ? scanned.toLocaleString() : '0';
+        $('rpFixable').textContent = fixable === null ? '—' : String(fixable);
+        $('rpApplied').textContent = String(applied);
+        if (phase === 'apply' && total > 0) {
+            const left = Math.max(0, total - applied);
+            $('rpEta').textContent = left === 0 ? '—' : Math.max(1, Math.round(left * 0.8)) + ' 秒';
+        } else {
+            $('rpEta').textContent = '—';
+        }
+        const pct = phase === 'scan'
+            ? Math.min(90, 8 + (scanned / 65125) * 70)
+            : (total > 0 ? Math.round((applied / total) * 100) : 100);
+        $('rpBar').style.width = Math.max(6, pct) + '%';
+        $('rpElapsed').textContent = '已用 ' + Math.round((Date.now() - startedAt) / 1000) + ' 秒';
+    };
+
+    const elapsedTimer = setInterval(paint, 1000);
+    const pollTimer = setInterval(async () => {
+        try {
+            const next = await rendererApi.get(progressApi, { timeoutMs: 8000 });
+            if (!next || next.phase === 'idle') return;
+            const prev = snap;
+            snap = next;
+            if (next.phase === 'scan' && (prev.scanned !== next.scanned)) {
+                pushLog('扫描中… 已找到 ' + Number(next.scanned || 0).toLocaleString() + ' 个音频文件');
+            }
+            if (next.phase === 'apply' && prev.applied !== next.applied) {
+                pushLog('写入 ' + Number(next.applied || 0) + ' / ' + Number(next.total || 0) + ' 条');
+            }
+            paint();
+        } catch (_error) { /* 进度接口抖动不影响主流程 */ }
+    }, 500);
+
+    const close = () => {
+        clearInterval(pollTimer);
+        clearInterval(elapsedTimer);
+        overlay.remove();
+        if (button) button.disabled = false;
+    };
+
+    let onConfirm = null;
+    $('rpCancel').addEventListener('click', () => {
+        // 主请求还在飞：只关窗口，不动后台（后端会自己跑完）
+        close();
+    });
+    $('rpConfirm').addEventListener('click', () => {
+        $('rpConfirm').classList.add('hidden');
+        if (onConfirm) onConfirm();
+    });
+
+    pushLog('开始扫描磁盘…');
+    paint();
+
     try {
-        setBusy(true);
-        showNotification('正在扫描磁盘，找可修复的路径…', 'info');
-        const preview = await rendererApi.post('/api/v1/db/library/repair-paths?project_id=' + encodeURIComponent(currentProject?.id || 'default'), { dry_run: true }, { timeoutMs: 600000 });
+        const preview = await rendererApi.post(api, { dry_run: true }, { timeoutMs: 600000 });
+        snap = { ...snap, ...preview, phase: 'planned' };
+        paint();
         if (!preview.fixable) {
-            showNotification('没有可修复的路径（缺失 ' + preview.missing + ' 条，其中 ' + preview.not_found + ' 条在磁盘上找不到）', 'warning');
+            setPhase('done', '没有可修复的路径',
+                '缺失 ' + preview.missing + ' 条，其中 ' + preview.not_found + ' 条在磁盘上找不到');
+            pushLog('扫描完成：缺失 ' + preview.missing + ' 条，磁盘上找不到 ' + preview.not_found + ' 条');
+            $('rpBar').style.width = '100%';
             return;
         }
-        const pick = await appConfirm({
-            title: '修正 ' + preview.fixable + ' 条路径？',
-            icon: 'wrench',
-            body: '库里有 ' + preview.missing + ' 条记录指向的文件已经不在了，其中 '
-                + preview.fixable + ' 条能按「同名同大小」在磁盘上找到新位置。'
-                + (preview.not_found ? '<br>剩下 ' + preview.not_found + ' 条实在找不到，会保持原样。' : ''),
-            warn: preview.ambiguous ? '另有 ' + preview.ambiguous + ' 条有多个同名候选，分不清是哪一个，这次先跳过。' : '',
-            help: '只改数据库里记的路径，不动任何音频文件。&#10;&#10;匹配规则：文件名相同 + 文件大小相同。&#10;&#10;改完列表会刷新，波形和标签都保留。',
-            buttons: [{ id: 'fix', label: '修正 ' + preview.fixable + ' 条', kind: 'primary', default: true }],
+        planToken = preview.plan_token || '';
+        setPhase('planned', '找到 ' + preview.fixable + ' 条可修复',
+            '只改数据库里记的路径，不动任何音频文件；多候选的 ' + (preview.ambiguous || 0) + ' 条这次跳过');
+        pushLog('扫描完成：缺失 ' + preview.missing + ' 条，可修复 ' + preview.fixable + ' 条');
+        const confirmBtn = $('rpConfirm');
+        confirmBtn.textContent = '确认修正 ' + preview.fixable + ' 条';
+        confirmBtn.classList.remove('hidden');
+
+        const result = await new Promise((resolve) => {
+            onConfirm = async () => {
+                setPhase('apply', '正在写入数据库', '逐条改路径，单条冲突不影响其余');
+                pushLog('开始写入…');
+                try {
+                    const res = await rendererApi.post(api, { dry_run: false, plan_token: planToken }, { timeoutMs: 900000 });
+                    resolve(res);
+                } catch (error) {
+                    resolve({ __error: error });
+                }
+            };
         });
-        if (pick === 'cancel') return;
-        const result = await rendererApi.post('/api/v1/db/library/repair-paths?project_id=' + encodeURIComponent(currentProject?.id || 'default'), { dry_run: false }, { timeoutMs: 900000 });
-        showNotification('已修正 ' + result.updated + ' 条路径', 'success');
+
+        if (result && result.__error) throw result.__error;
+        snap = { ...snap, phase: 'done', applied: (result.updated || 0) + (result.merged || 0), total: result.fixable };
+        setPhase('done', '修复完成',
+            '已修正 ' + result.updated + ' 条' + (result.merged ? '，合并 ' + result.merged + ' 条' : '')
+            + (result.conflicts ? '，冲突 ' + result.conflicts + ' 条' : ''));
+        pushLog('完成：修正 ' + result.updated + ' 条，合并 ' + result.merged + ' 条，冲突 ' + result.conflicts + ' 条');
+        $('rpBar').style.width = '100%';
+        $('rpCancel').textContent = '完成';
         await loadFilesFromDatabase({ reset: true });
         await loadFolderStats(true);
+        showNotification('已修正 ' + result.updated + ' 条路径', 'success');
     } catch (error) {
-        showNotification('修复失败: ' + (error?.message || error), 'error');
-    } finally {
-        setBusy(false);
+        setPhase('error', '修复失败', String(error?.message || error));
+        pushLog('失败：' + String(error?.message || error));
+        $('rpCancel').textContent = '关闭';
     }
 };
 

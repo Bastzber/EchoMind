@@ -4,6 +4,7 @@
 
 import os
 import json
+import time
 import asyncio
 import logging
 from pathlib import Path
@@ -1198,8 +1199,59 @@ _AUDIO_SUFFIXES = {
 }
 
 
-def _scan_disk_by_name_size(search_roots):
-    """扫磁盘建 (文件名, 大小) -> [路径] 的索引。给修复路径用，跑在线程池里。"""
+# 修复路径的实时进度（前端进度条要真数字）。
+# 一次请求要跑几分钟，中间不吐状态的话界面只能干转，用户不知道在不在干活。
+_REPAIR_STATE: Dict[str, Dict[str, Any]] = {}
+_REPAIR_PLANS: Dict[str, Dict[str, Any]] = {}
+_REPAIR_PLAN_TTL = 600  # 计划缓存 10 分钟：dry-run 之后用户可能愣一会儿才点确认
+
+
+def _repair_progress(project_id: str, **fields: Any) -> None:
+    state = _REPAIR_STATE.setdefault(project_id, {})
+    state.update(fields)
+    state["updated_at"] = time.time()
+
+
+def _repair_snapshot(project_id: str) -> Dict[str, Any]:
+    state = dict(_REPAIR_STATE.get(project_id) or {})
+    if not state:
+        return {"phase": "idle"}
+    if state.get("updated_at") and (time.time() - state["updated_at"]) > 1800 and state.get("phase") not in ("done", "error"):
+        # 半小时没动静 = 早就结束了（进程被杀/请求断了），别让界面一直转
+        state = {"phase": "idle", "stale": True}
+    state.pop("updated_at", None)
+    return state
+
+
+def _repair_plan_put(project_id: str, plan: List[Dict[str, Any]], meta: Dict[str, Any]) -> str:
+    token = uuid.uuid4().hex
+    _REPAIR_PLANS[token] = {
+        "project_id": project_id,
+        "plan": plan,
+        "meta": meta,
+        "at": time.time(),
+    }
+    # 顺手清过期的
+    for key in [k for k, v in _REPAIR_PLANS.items() if time.time() - v["at"] > _REPAIR_PLAN_TTL]:
+        _REPAIR_PLANS.pop(key, None)
+    return token
+
+
+def _repair_plan_get(token: str, project_id: str) -> Optional[Dict[str, Any]]:
+    entry = _REPAIR_PLANS.get(token or "")
+    if not entry or entry["project_id"] != project_id:
+        return None
+    if time.time() - entry["at"] > _REPAIR_PLAN_TTL:
+        _REPAIR_PLANS.pop(token, None)
+        return None
+    return entry
+
+
+def _scan_disk_by_name_size(search_roots, progress=None):
+    """扫磁盘建 (文件名, 大小) -> [路径] 的索引。给修复路径用，跑在线程池里。
+
+    progress: 可选回调 (scanned, dirpath)，每扫到一批就回报一次，前端据此画进度。
+    """
     disk_index = {}
     scanned = 0
     for search_root in search_roots:
@@ -1220,12 +1272,28 @@ def _scan_disk_by_name_size(search_roots):
                     except OSError:
                         continue
                     scanned += 1
+                    if scanned % 2000 == 0:
+                        if progress:
+                            try:
+                                progress(scanned, dirpath)
+                            except Exception:
+                                pass
                     if scanned % 20000 == 0:
                         logger.info("路径修复扫描中: %d", scanned)
         except OSError as exc:
             logger.warning("[修复路径] 扫描 %s 出错，跳过: %s", search_root, exc)
             continue
     return disk_index, scanned
+
+
+@router.get("/api/v1/db/library/repair-paths/progress")
+async def repair_paths_progress(project_id: str = Depends(_d.project_dep)):
+    """修复路径的实时进度（前端进度条用）。
+
+    phase: idle / scan / planned / apply / done / error
+    scan 阶段给 scanned（已扫音频文件数），apply 阶段给 applied/total。
+    """
+    return {"success": True, **_repair_snapshot(project_id)}
 
 
 @router.post("/api/v1/db/library/repair-paths")
@@ -1273,7 +1341,22 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
     # 整盘 os.walk 很重（几万文件要几十秒到几分钟），原来直接在事件循环里跑，
     # 期间所有请求都卡住（日志里能看到「事件循环卡顿 3.0s」）。
     # 放到线程池里跑，接口等结果但不占事件循环。
-    disk_index, scanned = await run_in_threadpool(_scan_disk_by_name_size, search_roots)
+    _repair_progress(
+        project_id,
+        phase="scan",
+        scanned=0,
+        missing=len(missing),
+        fixable=None,
+        applied=0,
+        total=0,
+        started_at=time.time(),
+        error="",
+    )
+    disk_index, scanned = await run_in_threadpool(
+        _scan_disk_by_name_size,
+        search_roots,
+        lambda count, _dirpath: _repair_progress(project_id, phase="scan", scanned=count),
+    )
 
     plan = []
     ambiguous = 0
@@ -1293,6 +1376,24 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         plan.append({"file_uuid": file_uuid, "old": path, "new": candidates[0]})
 
     if dry_run:
+        _repair_progress(
+            project_id,
+            phase="planned",
+            scanned=scanned,
+            missing=len(missing),
+            fixable=len(plan),
+            ambiguous=ambiguous,
+            not_found=not_found,
+            applied=0,
+            total=len(plan),
+        )
+        # 计划存起来：用户点「确认修正」时直接用它，不再重扫一遍磁盘
+        token = _repair_plan_put(project_id, plan, {
+            "missing": len(missing),
+            "scanned": scanned,
+            "ambiguous": ambiguous,
+            "not_found": not_found,
+        })
         return {
             "success": True,
             "dry_run": True,
@@ -1302,7 +1403,17 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
             "ambiguous": ambiguous,
             "not_found": not_found,
             "samples": plan[:20],
+            "plan_token": token,
         }
+
+    # 应用阶段：带上 dry-run 给的 plan_token 就直接用缓存计划（省掉第二次全盘扫描）
+    plan_token = str(payload.get("plan_token") or "")
+    cached = _repair_plan_get(plan_token, project_id)
+    if cached:
+        plan = cached["plan"]
+        scanned = int(cached["meta"].get("scanned") or scanned)
+        ambiguous = int(cached["meta"].get("ambiguous") or 0)
+        not_found = int(cached["meta"].get("not_found") or 0)
 
     # files 上有 UNIQUE(project_id, canonical_path)：目标被别人占着时直接 UPDATE 会抛
     # IntegrityError，整批回滚（用户看到 14 条一条没落库 + 500）。逐条处理：
@@ -1312,6 +1423,15 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
     merged = 0
     conflicts = 0
     failed_items = []
+    _repair_progress(
+        project_id,
+        phase="apply",
+        applied=0,
+        total=len(plan),
+        fixable=len(plan),
+        scanned=scanned,
+        missing=len(missing),
+    )
     with db_manager.get_cursor() as cursor:
         for item in plan:
             new_path = item["new"]
@@ -1353,6 +1473,25 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
                 conflicts += 1
                 if len(failed_items) < 20:
                     failed_items.append({"old": item.get("old"), "new": new_path, "error": str(exc)})
+            _repair_progress(
+                project_id,
+                phase="apply",
+                applied=updated + merged,
+                failed=conflicts,
+                total=len(plan),
+            )
+    _repair_progress(
+        project_id,
+        phase="done",
+        applied=updated + merged,
+        updated=updated,
+        merged=merged,
+        failed=conflicts,
+        total=len(plan),
+        scanned=scanned,
+    )
+    if plan_token:
+        _REPAIR_PLANS.pop(plan_token, None)
     return {
         "success": True,
         "dry_run": False,

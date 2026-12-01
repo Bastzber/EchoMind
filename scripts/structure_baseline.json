@@ -34,6 +34,7 @@
     "GET /api/v1/db/folder-stats",
     "GET /api/v1/db/folder/stats",
     "GET /api/v1/db/library/folder-health",
+    "GET /api/v1/db/library/repair-paths/progress",
     "GET /api/v1/db/library/rescan",
     "GET /api/v1/db/review/targets",
     "GET /api/v1/db/review/unclassified",

@@ -17,10 +17,10 @@
   "url": "https://pan.baidu.com/s/1Tp9P_0Pc2m-dR-lX9fOcyg?pwd=73ca",
   "code": "73ca",
   "package": {
-    "name": "EchoMind测试版V23-r04.zip",
-    "size_bytes": 10314503969,
-    "size_text": "9.61 GB",
-    "sha256": "BE01BB6B6ED3A4FF13AF763C822F28DF9B01A14FD0273B5B860410A2CF5FA9A4"
+    "name": "EchoMind测试版V23-r16.zip",
+    "size_bytes": 10273820468,
+    "size_text": "9.57 GB",
+    "sha256": "88f063fb3cb3318e5e1bd4831b460e016ca9996dc56ebb347effc94bc4e4855d"
   },
   "incremental": {
     "name": "EchoMind-update-r16.zip",

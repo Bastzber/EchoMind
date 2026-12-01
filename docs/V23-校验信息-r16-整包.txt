@@ -1,0 +1,25 @@
+EchoMind 测试版 V23 · r16（签名整包）
+生成时间：2026-12-01 21:35（Asia/Shanghai）
+
+【整包装（签名版，给新用户 / 换机器）】
+文件：EchoMind测试版V23-r16.zip
+大小：9.57 GB（10273820468 字节）
+sha256：88f063fb3cb3318e5e1bd4831b460e016ca9996dc56ebb347effc94bc4e4855d
+内容核对（与构建目录逐字节一致）：
+  EchoMind.exe                                        249,468,272 字节 · Authenticode Valid（CN=EchoMind Self-Signed）
+  resources/app.asar                                  13,486,924 字节 · buildStamp r16
+  resources/backend/soundbot-backend/soundbot-backend.exe  63,143,696 字节 · Authenticode Valid
+  更新说明.txt                                        2,565 字节（r16 全部改动）
+  另含 models/ breeze/ premiere-panel/ 135 个演示音效等
+asar 内已确认含 lib/delivery.js（投递）与 assets/renderer/diagnostics.js（诊断包/体检）；
+测试脚本 scripts/smoke-e2e.mjs 不进包（只在仓库里）。
+
+【软件内更新包（给已装 r16 之前的用户）】
+文件：EchoMind-update-r16.zip
+大小：70.4 MB（73,844,000 字节）
+sha256：193e769c3d6ae83874964be3e97879ad73d6c5e1d1437395033e07d99fcc19ce
+
+签名证书：CN=EchoMind Self-Signed, O=EchoMind, C=CN
+指纹 DDC89E2E25771C148D7428633D2AA6E40827206F（5 年）
+干净机器首次运行仍会弹 SmartScreen（自签名无信誉），点「更多信息 → 仍要运行」；
+想彻底干净：把 echomind-selfsign.cer 导入「受信任的根 + 受信任的发布者」。

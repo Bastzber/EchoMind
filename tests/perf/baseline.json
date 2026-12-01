@@ -1,0 +1,11 @@
+{
+  "tolerance": 2.5,
+  "floor_ms": 15.0,
+  "measured": {
+    "import_core_database_ms": 29.02,
+    "search_files_ms": 78.91,
+    "artifact_counts_ms": 1.56,
+    "list_page_ms": 4.55,
+    "rows": 20000
+  }
+}

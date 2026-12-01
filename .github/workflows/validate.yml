@@ -91,6 +91,14 @@ jobs:
       - name: Check code size budgets
         run: python scripts/check_code_size.py
 
+      # 依赖一变就得重新生成 SBOM，否则漏洞响应时清单是过期的
+      - name: Verify SBOM matches lockfiles
+        run: python scripts/make_sbom.py --check
+
+      # 用真实数据库代码跑合成数据，超过基线（含 2.5 倍容差）就失败
+      - name: Check performance baseline
+        run: python scripts/check_perf_baseline.py
+
       - name: Run Electron and renderer contracts
         run: |
           node --check main.js

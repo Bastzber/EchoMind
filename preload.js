@@ -124,6 +124,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
 
+  // 崩溃记录（本地聚类；只有用户点按钮才把报告复制出去，绝不自动上传）
+  crashes: {
+    summary: () => ipcRenderer.invoke('crash-report:summary'),
+    list: () => ipcRenderer.invoke('crash-report:list'),
+    text: () => ipcRenderer.invoke('crash-report:text'),
+    clear: () => ipcRenderer.invoke('crash-report:clear'),
+    submit: () => ipcRenderer.invoke('crash-report:submit'),
+  },
+
   // 诊断包（把日志 + 库状态 + 环境打成 zip，用户手动发给我们）
   diagnostics: {
     export: () => ipcRenderer.invoke('diagnostics-bundle'),

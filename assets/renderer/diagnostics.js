@@ -133,3 +133,72 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('doctorBtn')?.addEventListener('click', () => openDataDoctor());
   document.getElementById('diagBundleBtn')?.addEventListener('click', () => exportDiagnostics());
 });
+
+/* ---- 崩溃记录（本地聚类 + 一键复制反馈，零联网） ---- */
+async function refreshCrashBox() {
+  const api = window.electronAPI?.crashes;
+  const box = document.getElementById('crashBox');
+  if (!api || !box) return;
+  try {
+    const s = await api.summary();
+    if (!s?.ok || !s.total) { box.classList.add('hidden'); return; }
+    box.classList.remove('hidden');
+    const last = s.lastAt ? new Date(s.lastAt).toLocaleString('zh-CN', { hour12: false }) : '';
+    document.getElementById('crashSummary').textContent =
+      '崩溃记录：' + s.kinds + ' 类 / 共 ' + s.total + ' 次' + (last ? '（最后一次 ' + last + '）' : '');
+  } catch (_e) { box.classList.add('hidden'); }
+}
+
+async function openCrashReport() {
+  const api = window.electronAPI?.crashes;
+  if (!api) return;
+  const res = await api.list();
+  const clusters = res?.clusters || [];
+  const overlay = document.createElement('div');
+  overlay.id = 'crashOverlay';
+  overlay.className = 'fixed inset-0 z-[265] flex items-center justify-center';
+  overlay.style.backgroundColor = 'rgba(0,0,0,0.6)';
+  overlay.innerHTML = ''
+    + '<div class="rounded-xl p-5 w-[560px] max-w-[94vw]" style="background: var(--bg-secondary); border: 1px solid var(--border-color); box-shadow: 0 24px 64px rgba(0,0,0,.6);">'
+    + '  <div class="flex items-start justify-between mb-2">'
+    + '    <div><div class="text-[15px] font-semibold">崩溃报告</div>'
+    + '    <div class="text-xs mt-1" style="color: var(--text-secondary);">按指纹聚类，同一个 bug 只占一条；报告已脱敏</div></div>'
+    + '    <button id="crashClose" class="p-1 rounded hover:bg-white/10">✕</button>'
+    + '  </div>'
+    + '  <div style="max-height: 320px; overflow-y: auto;">'
+    + (clusters.length
+      ? clusters.map((c, i) => '<div class="py-2 border-b" style="border-color: var(--border-color);">'
+        + '<div class="text-[12px]"><b>' + (i + 1) + '. [' + c.kind + ']</b> ×' + c.count + '</div>'
+        + '<div class="text-[11px] mt-0.5" style="color: var(--text-secondary); word-break: break-all;">'
+        + String(c.message || '').slice(0, 160) + '</div>'
+        + '<div class="text-[10.5px] opacity-50 mt-0.5">首现 ' + String(c.firstAt || '').slice(0, 19).replace('T', ' ')
+        + ' · 最后 ' + String(c.lastAt || '').slice(0, 19).replace('T', ' ')
+        + (c.stamps?.length ? ' · 版本 ' + c.stamps.join(',') : '') + '</div>'
+        + '</div>').join('')
+      : '<div class="text-xs opacity-60 py-6 text-center">还没有崩溃记录</div>')
+    + '  </div>'
+    + '  <div class="flex items-center gap-2 mt-4"><span class="text-[11px] opacity-50 flex-1">点右边按钮：报告进剪贴板，同时打开反馈页，你粘贴发送</span>'
+    + '  <button id="crashCopySend" class="px-3 py-1.5 rounded-lg text-white text-sm" style="background:#8b6bff;">复制报告并打开反馈页</button></div>'
+    + '</div>';
+  document.body.appendChild(overlay);
+  overlay.querySelector('#crashClose').addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) overlay.remove(); });
+  overlay.querySelector('#crashCopySend').addEventListener('click', async () => {
+    const r = await api.submit();
+    if (r?.ok) showNotification('报告已复制到剪贴板，粘贴到打开的页面即可', 'success');
+    else showNotification('提交失败：' + (r?.error || '未知原因'), 'error');
+  });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  refreshCrashBox();
+  document.getElementById('crashViewBtn')?.addEventListener('click', () => openCrashReport());
+  document.getElementById('crashClearBtn')?.addEventListener('click', async () => {
+    const api = window.electronAPI?.crashes;
+    if (!api) return;
+    const res = await api.clear();
+    if (res?.ok) { document.getElementById('crashBox')?.classList.add('hidden'); showNotification('崩溃记录已清空', 'success'); }
+  });
+  // 打开设置页时刷新一次
+  document.getElementById('doctorBtn')?.addEventListener('click', refreshCrashBox);
+});

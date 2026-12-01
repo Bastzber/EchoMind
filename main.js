@@ -20,6 +20,30 @@ const supportedAudioFilterExtensions = [...supportedAudioExtensions].map((value)
 
 const globalSearch = require('./lib/global-search');
 const delivery = require('./lib/delivery');
+const crashStore = require('./lib/crash-store');
+
+// 崩溃记录：只写本机，绝不自动上传。stamp 取 package.json 的 buildStamp。
+function currentBuildStamp() {
+  try { return String(require('./package.json').buildStamp || ''); } catch (_e) { return ''; }
+}
+// 最近一次后端 IPC 动作，崩溃时带上，能知道「崩在干什么的时候」
+let lastBackendAction = '';
+function recordCrash(kind, error, context) {
+  const err = error instanceof Error ? error : new Error(String(error || kind));
+  const entry = {
+    kind,
+    message: err.message || String(error || ''),
+    stack: err.stack || '',
+    stamp: currentBuildStamp(),
+    context: {
+      action: (context && context.action) || lastBackendAction || '',
+      ...(context && context.extra ? context.extra : {}),
+    },
+  };
+  const saved = crashStore.record(app.getPath('userData'), entry);
+  if (saved) console.warn('[Crash] 已记录本地崩溃（' + kind + '）：' + saved.fingerprint);
+  return saved;
+}
 // 单实例锁：重复双击快捷方式时聚焦已有窗口，避免出现多个实例、
 // 每个实例又各自拉起一个后端去写同一个数据库。
 if (!app.requestSingleInstanceLock()) {
@@ -395,6 +419,7 @@ function initializeMainLogging() {
     process.on('exit', flushLogs);
     process.on('uncaughtExceptionMonitor', error => {
       console.error('[Main] Uncaught exception:', error);
+      recordCrash('uncaughtException', error);
     });
     console.log(`[Main] Persistent diagnostics enabled: ${mainLogPath}`);
   } catch (error) {
@@ -1260,6 +1285,10 @@ async function startBackend() {
     });
 
     backendProcess.on('exit', (code, signal) => {
+    if (code !== 0 && code !== null) {
+      // 后端自己挂掉（不是我们 stopBackend 杀的）算一条崩溃，带退出码
+      try { recordCrash('backend-exit', new Error('后端退出 code=' + code + ' signal=' + (signal || '')), { action: lastBackendAction }); } catch (_e) {}
+    }
       console.log(`[Backend] Process exited, code: ${code}, signal: ${signal}`);
       backendProcess = null;
       backendStartupPromise = null;
@@ -2654,6 +2683,7 @@ ipcMain.handle('dialog-save', async (event, options) => {
 
   // 后端 API 代理
   ipcMain.handle('backend-api', async (event, action, data) => {
+    lastBackendAction = String(action || '');
     let requestConfig = null;
     let requestKey = null;
     let requestController = null;
@@ -3163,6 +3193,69 @@ ipcMain.handle('dialog-save', async (event, options) => {
         }
       }
       return result;
+    } catch (error) {
+      return { ok: false, error: error?.message || String(error) };
+    }
+  });
+
+  // ===== 崩溃记录（本地聚类 + 一键复制/反馈，零联网） =====
+  process.on('unhandledRejection', (reason) => {
+    recordCrash('unhandledRejection', reason);
+  });
+  app.on('render-process-gone', (_event, _webContents, details) => {
+    // 渲染层崩溃（白屏）：reason 是 crashed / oom / killed 之类
+    recordCrash('render-process-gone', new Error('渲染进程退出 reason=' + (details && details.reason) + ' code=' + (details && details.exitCode)));
+  });
+  app.on('child-process-gone', (_event, details) => {
+    if (details && (details.reason === 'crashed' || details.reason === 'oom')) {
+      recordCrash('child-process-gone', new Error('子进程退出 type=' + details.type + ' reason=' + details.reason));
+    }
+  });
+
+  const crashMeta = () => ({
+    stamp: currentBuildStamp(),
+    version: app.getVersion(),
+    os: (() => { try { const os = require('os'); return (os.version ? os.version() : os.release()) + ' ' + process.arch; } catch (_e) { return ''; } })(),
+  });
+  ipcMain.handle('crash-report:summary', () => {
+    try {
+      const dir = app.getPath('userData');
+      return { ok: true, ...crashStore.summary(dir) };
+    } catch (error) {
+      return { ok: false, error: error?.message || String(error) };
+    }
+  });
+  ipcMain.handle('crash-report:list', () => {
+    try {
+      return { ok: true, clusters: crashStore.clusters(app.getPath('userData')) };
+    } catch (error) {
+      return { ok: false, error: error?.message || String(error), clusters: [] };
+    }
+  });
+  ipcMain.handle('crash-report:text', () => {
+    try {
+      return { ok: true, text: crashStore.reportText(app.getPath('userData'), crashMeta()) };
+    } catch (error) {
+      return { ok: false, error: error?.message || String(error), text: '' };
+    }
+  });
+  ipcMain.handle('crash-report:clear', () => {
+    try {
+      return { ok: crashStore.clear(app.getPath('userData')) };
+    } catch (error) {
+      return { ok: false, error: error?.message || String(error) };
+    }
+  });
+  // 一键反馈：报告进剪贴板 + 打开新建 issue 页（内容由用户自己粘贴发送）
+  ipcMain.handle('crash-report:submit', async () => {
+    try {
+      const text = crashStore.reportText(app.getPath('userData'), crashMeta());
+      const { clipboard, shell } = require('electron');
+      clipboard.writeText(text);
+      const summary = crashStore.summary(app.getPath('userData'));
+      const title = encodeURIComponent('[崩溃] ' + (crashMeta().stamp || '') + ' ' + summary.kinds + ' 类 / ' + summary.total + ' 次');
+      shell.openExternal('https://gitee.com/bastzber/echomind-updates/issues/new?issue[title]=' + title);
+      return { ok: true, copied: true };
     } catch (error) {
       return { ok: false, error: error?.message || String(error) };
     }

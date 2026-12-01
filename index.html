@@ -2577,6 +2577,16 @@
                             <button id="replayOnboardingBtn" class="px-3 py-1.5 rounded-md text-sm border whitespace-nowrap shrink-0" style="border-color: var(--border-color);">重看新手引导</button>
                             <span id="updateStatus" class="text-xs opacity-60 w-full">点一下看看有没有新版本</span>
                         </div>
+                        <div id="crashBox" class="hidden mt-3 rounded-md border p-3" style="border-color: var(--border-color);">
+                            <div class="flex items-center gap-2">
+                                <span style="color:#f59e0b;font-size:12px;">⚠</span>
+                                <span id="crashSummary" class="text-xs"></span>
+                                <span class="flex-1"></span>
+                                <button id="crashViewBtn" class="px-2.5 py-1 rounded text-[11px] border hover:bg-white/5 whitespace-nowrap" style="border-color: var(--border-color);">查看报告</button>
+                                <button id="crashClearBtn" class="px-2.5 py-1 rounded text-[11px] border hover:bg-white/5 whitespace-nowrap" style="border-color: var(--border-color);">清空</button>
+                            </div>
+                            <div class="text-[11px] opacity-50 mt-1">这些记录只存在本机；点「查看报告」才看得到内容，发不发你说了算。</div>
+                        </div>
                         <div id="updateResult" class="hidden mt-4 rounded-md border p-3" style="border-color: var(--border-color);">
                             <div id="updateLatestVersion" class="text-sm font-medium mb-2"></div>
                             <div id="updateNotes" class="text-xs opacity-70 whitespace-pre-line leading-6 mb-3"></div>

@@ -1,0 +1,33 @@
+EchoMind 测试版 V23 · r18
+生成时间：2026-12-01 23:20（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r18.zip
+大小：70.4 MB（73851199 字节）
+sha256：c081277635744f72c5404098bd510c4ec3b336f31612c44e9ab02e1c89ee85ed
+version / baseVersion：0.3.0-beta.23-r18 / 0.3.0-beta.23
+
+本轮：崩溃自动记录（本地聚类 + 一键反馈，零成本、零联网）
+
+抓到什么：
+  uncaughtException / unhandledRejection / 渲染进程崩溃（render-process-gone，含 reason）
+  子进程崩溃（child-process-gone，只记 crashed/oom）/ 后端异常退出（带退出码）
+  每条带 buildStamp、错误栈、最近一次后端 IPC 动作
+
+怎么聚类：
+  指纹 = sha256(kind + 归一化消息 + 前 3 行栈)，行号/地址/路径/时间戳全部抹掉，
+  同一个 bug 只占一条，界面显示「几类 / 共几次」
+
+存哪里：%APPDATA%\EchoMind\crashes\crashes.jsonl（一行一条，上限 5000 条自动滚动）
+
+界面：设置 → 关于与更新 → 「⚠ 崩溃记录：2 类 / 共 3 次（最后一次 …）」+ 查看报告 / 清空
+  查看报告 = 按类列次数、首现/最后、涉及版本、上下文
+  复制报告并打开反馈页 = 脱敏文本进剪贴板 + 打开 Gitee 新建 issue（内容用户自己粘贴发送）
+
+脱敏：用户名 → <user>、绝对路径 → <path>、api_key/token/secret/password → ***
+
+实测：
+  单元测试：3 条同 bug（行号不同）聚成 1 类 × 3 次、2 类共 4 次、路径已脱敏、清空生效
+  应用内：种子 3 条 → 摘要「2 类 / 共 3 次」、分类正确（uncaughtException×2 版本 r15,r16 / backend-exit×1）
+  提交：剪贴板收到 668 字脱敏报告（含 <path>）、反馈页打开正常（Gitee issues/new 返回 200）
+  清空后 summary.total = 0

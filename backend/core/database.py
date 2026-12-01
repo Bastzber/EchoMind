@@ -1453,6 +1453,15 @@ def get_db_manager(db_path: Optional[str] = None) -> DatabaseManager:
             import config
             db_path = str(config.get_db_path() / "soundmind.db")
         _db_manager = DatabaseManager(db_path)
+        # 启动即迁移：结构变更（加列 / 新表 / 路径规范）在这里一次做完，
+        # 不让用户遇到「升级后库打不开，请删库重导」。失败只记日志不拦启动 ——
+        # 旧的兜底 ALTER 还在，能撑住大部分场景。
+        try:
+            from core import migrations as _migrations
+            _migrations.apply(_db_manager)
+        except Exception as _exc:  # noqa: BLE001
+            import logging as _logging
+            _logging.getLogger(__name__).warning("[Migrate] 启动迁移失败: %s", _exc)
     return _db_manager
 
 

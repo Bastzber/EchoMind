@@ -23,10 +23,10 @@
     "sha256": "88f063fb3cb3318e5e1bd4831b460e016ca9996dc56ebb347effc94bc4e4855d"
   },
   "incremental": {
-    "name": "EchoMind-update-r18.zip",
-    "size_bytes": 73851199,
+    "name": "EchoMind-update-r19.zip",
+    "size_bytes": 73860534,
     "size_text": "70.4 MB",
-    "sha256": "c081277635744f72c5404098bd510c4ec3b336f31612c44e9ab02e1c89ee85ed",
+    "sha256": "482f7a0ed0fdd61df1eb0959182c0472a9990a372c97d945b807b9f677e07ba2",
     "install": "设置 → 关于与更新 → 安装本地更新包"
   }
 }

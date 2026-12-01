@@ -202,3 +202,33 @@ document.addEventListener('DOMContentLoaded', () => {
   // 打开设置页时刷新一次
   document.getElementById('doctorBtn')?.addEventListener('click', refreshCrashBox);
 });
+
+/* ---- 隐私政策 / 用户协议（正文内置，离线可看） ---- */
+function openLegalDoc(which) {
+  const legal = window.ECHOMIND_LEGAL || {};
+  const text = which === 'terms' ? (legal.terms || '') : (legal.privacy || '');
+  if (!text) { showNotification('文档未内置，请查看项目仓库 docs 目录', 'info'); return; }
+  const title = which === 'terms' ? '用户协议' : '隐私政策';
+  const overlay = document.createElement('div');
+  overlay.id = 'legalOverlay';
+  overlay.className = 'fixed inset-0 z-[266] flex items-center justify-center';
+  overlay.style.backgroundColor = 'rgba(0,0,0,0.62)';
+  overlay.innerHTML = ''
+    + '<div class="rounded-xl p-5 w-[620px] max-w-[94vw]" style="background: var(--bg-secondary); border: 1px solid var(--border-color); box-shadow: 0 24px 64px rgba(0,0,0,.6);">'
+    + '  <div class="flex items-center justify-between mb-3">'
+    + '    <div class="text-[15px] font-semibold">' + title + '</div>'
+    + '    <button class="legal-close p-1 rounded hover:bg-white/10">✕</button>'
+    + '  </div>'
+    + '  <div class="text-[12.5px] leading-relaxed" style="max-height: 62vh; overflow-y: auto; white-space: pre-wrap; color: var(--text-secondary);"></div>'
+    + '</div>';
+  const body = overlay.querySelector('[style*="pre-wrap"]');
+  if (body) body.textContent = text;
+  document.body.appendChild(overlay);
+  overlay.querySelector('.legal-close').addEventListener('click', () => overlay.remove());
+  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) overlay.remove(); });
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('privacyBtn')?.addEventListener('click', () => openLegalDoc('privacy'));
+  document.getElementById('termsBtn')?.addEventListener('click', () => openLegalDoc('terms'));
+});

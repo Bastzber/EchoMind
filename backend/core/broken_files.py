@@ -20,16 +20,33 @@ logger = logging.getLogger(__name__)
 
 
 def probe_ok(path: str) -> Dict[str, Any]:
-    """只探测，不写库。返回 {ok, duration, sample_rate, channels, format} 或 {ok: False, error}。"""
+    """只探测，不写库。返回 {ok, duration, sample_rate, channels, format} 或 {ok: False, error}。
+
+    注意：光靠 probe 会误判。实测两个坏 MP3（帧数据损坏）ffprobe 能从文件里
+    扫到零星 FF Ex 字节对，报出 mp3float / 2.69 秒，于是「一键清理」把它们判成
+    「其实能读」→ 退回 pending → 索引再解码又失败 → 又回到损坏列表，死循环。
+    所以探测通过之后还要真解一小段音频，解不出来才算坏。
+    """
     from core.audio_service import get_audio_service
 
+    service = get_audio_service()
     try:
-        info = get_audio_service().probe(path)
+        info = service.probe(path)
     except Exception as exc:
         return {"ok": False, "error": str(exc)[:200]}
     duration = float(getattr(info, "duration", 0.0) or 0.0)
     if duration <= 0:
         return {"ok": False, "error": "时长读不出来"}
+    # 真解一小段：能读头部但帧数据损坏的文件会在这里露馅。
+    # decode() 没有「只解 N 秒」的参数，坏文件在第一帧就抛，所以代价就是一次打开。
+    try:
+        decoded = service.decode(path)
+        samples = getattr(decoded, "samples", None)
+        if samples is None or int(getattr(samples, "size", 0)) <= 0:
+            return {"ok": False, "error": "解码不出音频数据（帧损坏）"}
+    except Exception as exc:
+        return {"ok": False, "error": "解码失败: " + str(exc)[:160]}
+
     return {
         "ok": True,
         "duration": round(duration, 3),

@@ -1,0 +1,33 @@
+EchoMind 测试版 V23 · r19
+生成时间：2026-12-02 00:05（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r19.zip
+大小：70.4 MB（73860534 字节）
+sha256：482f7a0ed0fdd61df1eb0959182c0472a9990a372c97d945b807b9f677e07ba2
+version / baseVersion：0.3.0-beta.23-r19 / 0.3.0-beta.23
+
+本轮三件：
+
+1 隐私政策 + 用户协议
+   docs/隐私政策.md、docs/用户协议.md（源文件）
+   脚本 scripts/build_legal_text.mjs 生成 assets/renderer/legal-text.js（内置，离线可看）
+   设置 → 关于与更新 新增「隐私政策」「用户协议」两个按钮，弹窗直接看正文
+   实测：privacy 1285 字 / terms 501 字，弹窗渲染长度 1285 一致
+
+2 数据库迁移（schema_version + 有序迁移）
+   backend/core/migrations.py：schema_migrations 表 + 4 个迁移
+     v1 baseline / v2 files.ai_description / v3 files.hash_state / v4 excluded_files
+   启动时自动跑（get_db_manager 里），失败只记日志不拦启动
+   CLI：python scripts/migrate.py --status / --apply
+   实测：真实库 0 → 4 一次跑完，再跑显示「没有待应用的迁移」
+
+3 损坏文件判坏修正（修掉一个死循环）
+   以前「一键清理」只做元数据探测，probe 能读到头部就算「其实能读」→ 退回 pending
+   → 索引再解码失败 → 又回到损坏列表。实测那两个坏 MP3 正是这样循环（audio_vector pending 12）。
+   现在 probe_ok 在探测通过后必须真解一段音频，解不出来仍判坏。
+   实测：喝彩-kids-cheer.mp3 判坏（解码失败）、可笑-Crazy-Laugh.mp3 判坏、
+        暗器打斗.mp3 判好（50.782 秒）
+
+另外：损坏文件每一行加了「打开文件夹」按钮（文件不在了就打开它所在目录）。
+关于源文件：一键清理只删库记录，磁盘文件保留 —— 实测那两个 43,279 / 66,549 字节的 mp3 都还在原位。

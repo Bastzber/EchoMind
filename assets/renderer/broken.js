@@ -89,13 +89,39 @@
             recheckBtn.textContent = '重新检测';
             recheckBtn.title = '重新读一次元数据（含 MP3 帧头兜底）：读得出来就自动退回索引队列，不删任何东西';
             recheckBtn.addEventListener('click', () => recheckOne(f));
+            // 「打开所在文件夹」：先确认源文件到底还在不在，再决定移除还是删源文件
+            const openBtn = document.createElement('button');
+            openBtn.className = 'px-2.5 py-1.5 rounded-md text-xs font-medium shrink-0 mr-2 transition-colors hover:opacity-80';
+            openBtn.style.background = 'rgba(148,163,184,.15)';
+            openBtn.style.color = '#94a3b8';
+            openBtn.textContent = '打开文件夹';
+            openBtn.title = '在资源管理器里定位这个文件（先看一眼它到底还在不在、多大）';
+            openBtn.addEventListener('click', async () => {
+                const api = window.electronAPI?.fileImport;
+                const st = document.getElementById('brokenFilesStatus');
+                try {
+                    if (api?.revealInExplorer) {
+                        const r = await api.revealInExplorer(f.path);
+                        if (r && r.success === false && api.openFolder) {
+                            // 文件已不在（被删/改名）：退回打开所在目录
+                            const dir = String(f.path).replace(/[\\/][^\\/]+$/, '');
+                            await api.openFolder(dir);
+                            if (st) st.textContent = '文件不在了，已经打开它所在的文件夹：' + dir;
+                        }
+                    } else if (api?.openFolder) {
+                        await api.openFolder(String(f.path).replace(/[\\/][^\\/]+$/, ''));
+                    }
+                } catch (err) {
+                    if (st) st.textContent = '打不开：' + (err?.message || err);
+                }
+            });
             const rmBtn = document.createElement('button');
             rmBtn.className = 'px-2.5 py-1.5 rounded-md text-xs font-medium shrink-0 transition-colors hover:opacity-80';
             rmBtn.style.background = 'rgba(239,68,68,.15)';
             rmBtn.style.color = '#ef4444';
             rmBtn.textContent = '移除';
             rmBtn.addEventListener('click', () => removeOne(f));
-            row.appendChild(icon); row.appendChild(info); row.appendChild(meta); row.appendChild(recheckBtn); row.appendChild(rmBtn);
+            row.appendChild(icon); row.appendChild(info); row.appendChild(meta); row.appendChild(openBtn); row.appendChild(recheckBtn); row.appendChild(rmBtn);
             // 界面上显示成 0 KB 的（实际 <1KB）就是彻底坏的文件，
             // 给一个「连源文件一起删」的入口
             if (Number(f.file_size || 0) < 1024) {

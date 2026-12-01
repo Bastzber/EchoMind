@@ -1,0 +1,22 @@
+EchoMind 测试版 V23 · r19（整包）
+生成时间：2026-12-02 00:20（Asia/Shanghai）
+
+【整包装（给新用户 / 换机器）】
+文件：EchoMind测试版V23-r19.zip
+大小：9.57 GB（10273839389 字节）
+sha256：3f13a03bbf064e277639b3d2a5edf5c14d6c2170128d8f667134e75bf5a46a6c
+条目核对（与构建目录逐字节一致）：
+  EchoMind.exe                                              249,468,272  · Authenticode Valid
+  resources/app.asar                                        13,513,093  · buildStamp r19
+  resources/backend/soundbot-backend/soundbot-backend.exe    63,151,080  · Authenticode Valid
+  更新说明.txt                                                2,841（r19 全部改动）
+asar 内已确认：buildStamp r19、含 legal-text.js（隐私政策/用户协议）、diagnostics.js、crash-store.js
+
+【软件内更新包】
+文件：EchoMind-update-r19.zip
+大小：70.4 MB（73,860,534 字节）
+sha256：482f7a0ed0fdd61df1eb0959182c0472a9990a372c97d945b807b9f677e07ba2
+
+签名：CN=EchoMind Self-Signed（指纹 DDC89E2E25771C148D7428633D2AA6E40827206F，5 年）
+干净机器首次运行仍有 SmartScreen 提示，点「更多信息 → 仍要运行」；
+想彻底干净：把 echomind-selfsign.cer 导入「受信任的根 + 受信任的发布者」。

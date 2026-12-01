@@ -31,7 +31,7 @@ async function showIgnoredDuplicates() {
     const body = modal.querySelector('#ignoredBody');
     try {
         const data = await rendererApi.get(
-            '/api/v1/duplicates/ignored?project_id=' + encodeURIComponent(currentProject?.id || 'default'),
+            '/api/v1/duplicates/ignored?project_id=' + encodeURIComponent(currentProjectId()),
             { timeoutMs: 30000 }
         );
         const groups = (data && data.groups) || [];
@@ -127,7 +127,7 @@ async function rescanLibraryInto(setBusy) {
 
         const startedAt = Date.now();
         const poll = async () => {
-            const status = await rendererApi.get('/api/v1/db/library/rescan', { timeoutMs: 30000 }).catch(() => null);
+            const status = await rendererApi.get('/api/v1/db/library/rescan?project_id=' + encodeURIComponent(projectId), { timeoutMs: 30000 }).catch(() => null);
             if (!status) { setBusy(false); return; }
             if (status.running) {
                 if (text) text.textContent = `正在补录… 已扫描 ${status.scanned}，已新增 ${status.added}`;
@@ -153,7 +153,7 @@ async function rescanLibraryInto(setBusy) {
 async function restoreBackup(manifest) {
     try {
         const result = await rendererApi.post(
-            '/api/v1/db/duplicates/restore?project_id=' + encodeURIComponent(currentProject?.id || 'default'),
+            '/api/v1/db/duplicates/restore?project_id=' + encodeURIComponent(currentProjectId()),
             { manifest: manifest || '' },
             { timeoutMs: 300000 }
         );
@@ -196,7 +196,7 @@ async function resolveDuplicates(paths, action, targetDir) {
         for (let start = 0; start < total; start += chunkSize) {
             const slice = paths.slice(start, start + chunkSize);
             const result = await rendererApi.post(
-                '/api/v1/db/duplicates/resolve?project_id=' + encodeURIComponent(currentProject?.id || 'default'),
+                '/api/v1/db/duplicates/resolve?project_id=' + encodeURIComponent(currentProjectId()),
                 { paths: slice, action, target_dir: targetDir || '' },
                 { timeoutMs: 300000 }
             );

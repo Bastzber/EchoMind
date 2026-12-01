@@ -130,7 +130,7 @@ async function showReviewPanel() {
 
     // 目标目录候选（库里已有目录，按文件数排序）
     try {
-        const targets = await rendererApi.get('/api/v1/db/review/targets');
+        const targets = await rendererApi.get(withProjectId('/api/v1/db/review/targets'));
         const list = overlay.querySelector('#reviewTargetList');
         (targets?.items || []).forEach((item) => {
             const opt = document.createElement('option');

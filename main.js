@@ -1379,10 +1379,15 @@ function getBuildStamp() {
   }
 }
 
+// 渲染层每次切换工程都会告诉主进程一声；全局搜索小窗靠它拿当前工程。
+// 空串 = 还没确定，这时请求里干脆不带 project_id，让后端用它自己的当前工程。
+let activeProjectId = '';
+
 function getRuntimeConfig() {
   return {
     port: backendPort,
     buildStamp: getBuildStamp(),
+    projectId: activeProjectId,
     apiBase: backendOrigin,
     apiV1Base: apiBaseUrl,
     wsBase: backendWsOrigin,
@@ -1766,22 +1771,25 @@ function createBackendRequest(action, data = {}) {
       return { localOnly: true, result: { success: true, url: `${apiBaseUrl}/audio/${encodedPath}` } };
     case 'waveform':
       return { url: `${backendOrigin}/api/waveform?path=${encodedPath}` };
-    case 'waveform-by-id':
-      return {
-        url: `${apiBaseUrl}/files/${encodeURIComponent(data.fileId)}/waveform?project_id=${encodeURIComponent(data.projectId || 'default')}`
-      };
+    case 'waveform-by-id': {
+      // 不带 project_id = 让后端按 uuid 全局找（旧行为）；带了就严格按工程。
+      // 以前这里兜 'default'，正好会把当前工程的键查成空工程 → 404。
+      const qs = data.projectId ? `?project_id=${encodeURIComponent(data.projectId)}` : '';
+      return { url: `${apiBaseUrl}/files/${encodeURIComponent(data.fileId)}/waveform${qs}` };
+    }
     case 'waveforms-batch':
-      return {
-        url: `${apiBaseUrl}/waveforms/batch`,
-        options: {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            file_ids: Array.isArray(data.fileIds) ? data.fileIds : [],
-            project_id: data.projectId || 'default'
-          })
-        }
-      };
+      {
+        const body = { file_ids: Array.isArray(data.fileIds) ? data.fileIds : [] };
+        if (data.projectId) body.project_id = data.projectId;
+        return {
+          url: `${apiBaseUrl}/waveforms/batch`,
+          options: {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body)
+          }
+        };
+      }
     case 'export-clip':
       return {
         url: `${backendOrigin}/api/export/clip`,
@@ -2029,7 +2037,8 @@ function resolveBreezePaths() {
     process.resourcesPath ? path.join(process.resourcesPath, 'breeze') : null,
     path.join(app.getPath('exe'), '..', 'breeze'),
     path.join(getUserDataDir(), 'breeze'),
-    'E:\\AI音效管理器\\breeze',
+    // 开发机想指定别的目录，用环境变量，别把某台机器的绝对路径写进代码
+    process.env.ECHOMIND_BREEZE_DIR || null,
   ].filter(Boolean);
 
   const modelNames = ['breeze-tts-2-q8_0.gguf', 'breeze-tts-2.gguf'];
@@ -2905,6 +2914,9 @@ ipcMain.handle('dialog-save', async (event, options) => {
   });
 
   ipcMain.handle('get-runtime-config', () => getRuntimeConfig());
+  ipcMain.on('set-active-project', (event, projectId) => {
+    activeProjectId = String(projectId || '');
+  });
   ipcMain.handle('open-log-directory', async () => {
     const logDir = app.getPath('logs');
     const error = await shell.openPath(logDir);

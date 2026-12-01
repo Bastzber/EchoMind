@@ -359,9 +359,39 @@ let importedFolderData = [];
 let folderMappings = {};
 
 const appState = rendererState.createStore({
-    currentProject: { id: 'default', name: '默认工程' }
+    // 空 id = 还没确定真实工程。以前这里写死 'default'，
+    // 于是冷启动头几秒所有请求都打到空工程上（详情空、波形 404、标签空）。
+    currentProject: { id: '', name: '' }
 });
 let currentProject = appState.get('currentProject');
+
+// ---------------------------------------------------------------------------
+// 工程作用域：所有 project-scoped 请求都必须带真实工程 id
+// ---------------------------------------------------------------------------
+// 后端对「不传 project_id」和「传 default」的处理不一样：
+//   不传 → 用它自己的当前工程（/files 这类端点）
+//   传 default → 去查一个空工程（user-tags / folder-stats / review targets 这类）
+// 于是「漏传」在界面上表现为「功能正常、数据是空的」。所以统一走这两个函数，
+// 任何地方都不要再写 'default'。
+function currentProjectId() {
+    // 原样返回：'default' 在只建过一个默认工程的库里就是真工程，
+    // 把它当空值会把正常环境搞坏。真正的坑是「写死 default 而不看当前工程」，
+    // 这台机器只有一个工程时它照样是真实工程。
+    return currentProject && currentProject.id ? String(currentProject.id) : '';
+}
+
+function withProjectId(url, projectId) {
+    const id = projectId === undefined ? currentProjectId() : String(projectId || '');
+    if (!id) return url;   // 空 id 就不带参数，交给后端自己的当前工程
+    return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'project_id=' + encodeURIComponent(id);
+}
+
+// 工程变了就告诉主进程：全局搜索小窗（独立窗口）靠它拿当前工程
+function syncActiveProject() {
+    try {
+        window.electronAPI?.setActiveProject?.(currentProjectId());
+    } catch (_error) { /* 桥没装好就算了 */ }
+}
 let backendReady = false;
 let backendReadyHandled = false;
 

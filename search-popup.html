@@ -12,7 +12,7 @@
      界面上就是「播放失败：Failed to load because no supported source was found」。
      逐条放行、别用 default-src 'self' —— 这个窗只干搜索，越窄越好。 -->
 <meta http-equiv="Content-Security-Policy"
-      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data:; media-src soundmind-audio:; connect-src http://127.0.0.1:8000 http://localhost:8000;" />
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; img-src 'self' data:; media-src soundmind-audio:; connect-src http://127.0.0.1:* http://localhost:*;" />
 <title>回声 · 全局搜索</title>
 <style>
   * { box-sizing: border-box; margin: 0; padding: 0; }

@@ -106,9 +106,23 @@
   const backendAPI = api.backendAPI || {};
 
   // ---------- 后端调用 ----------
+  // 端口不能写死：8000 被占时主进程会漂到 8001+，写死就永远连不上。
+  // 运行时配置里有 apiBase（和主窗口同一个来源）和当前工程 id。
+  let apiBase = 'http://127.0.0.1:8000';
+  let projectId = '';
+  async function loadRuntimeConfig() {
+    try {
+      const cfg = await api.runtime?.getConfig?.();
+      if (cfg && cfg.apiBase) apiBase = String(cfg.apiBase).replace(/\/+$/, '');
+      if (cfg && cfg.projectId) projectId = String(cfg.projectId);
+    } catch (_error) { /* 拿不到就退回默认端口，至少还能试 */ }
+  }
+  // 第一次搜索必须等配置到位，否则端口漂移时第一条永远失败
+  let runtimeReady = loadRuntimeConfig();
+
   // 主进程注入了 token 头，这里只管发请求
   async function backendPost(path, body) {
-    const res = await fetch('http://127.0.0.1:8000' + path, {
+    const res = await fetch(apiBase + path, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)
@@ -121,17 +135,18 @@
   }
 
   function buildPayload(query) {
-    // project_id 是必填的，不传后端直接 422。
-    // 全局搜索不区分工程，固定查 default（主工程）。
-    return {
+    const payload = {
       query,
-      project_id: 'default',
       top_k: 60,
       threshold: 0.25,
       page: 1,
       page_size: 40,
       fast: true
     };
+    // 跟着主窗口的工程走。空 id 就不传（后端用它的当前工程），
+    // 千万别写死 'default' —— 那是空工程，搜出来永远是 0 条。
+    if (projectId) payload.project_id = projectId;
+    return payload;
   }
 
   // ---------- 渲染 ----------
@@ -316,7 +331,9 @@
       });
     } catch (_error) { /* 描述拿不到就用格式兜底 */ }
     try {
-      const batch = await backendPost('/api/v1/waveforms/batch', { file_ids: ids, project_id: 'default' });
+      const batchBody = { file_ids: ids };
+      if (projectId) batchBody.project_id = projectId;
+      const batch = await backendPost('/api/v1/waveforms/batch', batchBody);
       (batch && batch.items ? batch.items : []).forEach((row) => {
         if (row && row.ok && Array.isArray(row.peaks) && row.peaks.length) {
           peaksCache.set(row.file_id, row.peaks);
@@ -351,6 +368,7 @@
       return;
     }
 
+    await runtimeReady;
     const mySeq = ++seq;
     setHint('搜索中…');
     try {
@@ -387,15 +405,16 @@
     let payload = null;
     try {
       if (backendAPI.getWaveformById) {
-        payload = await backendAPI.getWaveformById(item.id, 'default');
+        payload = await backendAPI.getWaveformById(item.id, projectId || undefined);
       }
     } catch (_error) {
       payload = null;
     }
     if ((!payload || !Array.isArray(payload.peaks)) && item.id) {
       try {
-        const res = await fetch('http://127.0.0.1:8000/api/v1/files/' +
-          encodeURIComponent(item.id) + '/waveform?project_id=default');
+        const qs = projectId ? ('?project_id=' + encodeURIComponent(projectId)) : '';
+        const res = await fetch(apiBase + '/api/v1/files/' +
+          encodeURIComponent(item.id) + '/waveform' + qs);
         if (res.ok) payload = await res.json();
       } catch (_error) { /* 拿不到就画空 */ }
     }
@@ -962,8 +981,10 @@
   if (globalSearch.onOpened) {
     globalSearch.onOpened(() => {
       clearAll();
-      // 可能在设置页里改过档位，每次唤起都重读一次
+      // 可能在设置页里改过档位、也可能切换了工程，每次唤起都重读
       loadDragSize();
+      runtimeReady = loadRuntimeConfig();
+      runtimeReady.then(() => { if (results.length) runSearch(queryEl.value); });
     });
   }
 

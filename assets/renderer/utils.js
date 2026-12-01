@@ -277,7 +277,7 @@ async function refreshProjectIndexStatus(options = {}) {
         paintIndexStatusLabel('读取中…');
     }
     try {
-        const status = await rendererProjects.indexStatus(currentProject?.id || 'default');
+        const status = await rendererProjects.indexStatus(currentProjectId());
         indexStatusFailures = 0;
         if (indexStatusRetryTimer) { clearTimeout(indexStatusRetryTimer); indexStatusRetryTimer = null; }
         const audio = rendererProjects.artifactSummary(status, 'audio_vector');

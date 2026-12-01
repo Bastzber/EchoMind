@@ -278,15 +278,17 @@ contextBridge.exposeInMainWorld('electronAPI', {
         getWaveform: (filePath, requestId = null) =>
           invokeBackend('waveform', { filePath, requestId }),
 
-        // 数据库文件优先使用稳定 file_id，避免路径编码和工程歧义
-        getWaveformById: (fileId, projectId = 'default', requestId = null) =>
+        // 数据库文件优先使用稳定 file_id，避免路径编码和工程歧义。
+        // projectId 不给就留空：主进程会省略该参数，后端按自己的当前工程处理。
+        // 这里千万别再兜 'default' —— 那会去查一个空工程，波形一律 404。
+        getWaveformById: (fileId, projectId, requestId = null) =>
           invokeBackend('waveform-by-id', { fileId, projectId, requestId }),
 
         // Abort a renderer-owned in-flight backend request (used by waveform selection).
         cancelRequest: (requestId) => ipcRenderer.invoke('backend-api-cancel', requestId),
 
-        // 批量获取可见列表项波形
-        getWaveformsBatch: (fileIds, projectId = 'default') =>
+        // 批量获取可见列表项波形（projectId 同样不兜 default）
+        getWaveformsBatch: (fileIds, projectId) =>
           invokeBackend('waveforms-batch', { fileIds, projectId }),
 
         // 裁切音频片段
@@ -333,6 +335,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
   runtime: {
     getConfig: () => ipcRenderer.invoke('get-runtime-config')
   },
+
+  // 工程切换时告诉主进程一声（全局搜索小窗靠它拿当前工程）
+  setActiveProject: (projectId) => ipcRenderer.send('set-active-project', projectId || ''),
 
   // 平台信息
   platform: process.platform,

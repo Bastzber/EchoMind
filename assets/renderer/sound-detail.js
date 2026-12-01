@@ -98,7 +98,7 @@ function syncSoundToList(sound, patch) {
 async function saveSoundDescription(sound, value) {
     const text = String(value || '').trim().slice(0, 500);
     await rendererApi.post(
-        '/api/v1/files/' + encodeURIComponent(sound.id) + '/description',
+        withProjectId('/api/v1/files/' + encodeURIComponent(sound.id) + '/description'),
         { description: text }
     );
     return text;
@@ -382,7 +382,7 @@ function renderSoundDetail(sound) {
     const reloadUserTags = async () => {
         if (!fileUuid) { renderUserChips(); return; }
         try {
-            const data = await rendererApi.get('/api/v1/files/' + encodeURIComponent(fileUuid) + '/user-tags');
+            const data = await rendererApi.get(withProjectId('/api/v1/files/' + encodeURIComponent(fileUuid) + '/user-tags'));
             userTagNames = Array.isArray(data?.names) ? data.names : [];
         } catch (_) {
             userTagNames = [];
@@ -453,7 +453,7 @@ function renderSoundDetail(sound) {
                     await setSoundTags(sound, nextSys, { silent: true });
                 }
                 if (!sameList(nextUser, prevUser) && fileUuid) {
-                    await rendererApi.post('/api/v1/files/' + encodeURIComponent(fileUuid) + '/tags',
+                    await rendererApi.post(withProjectId('/api/v1/files/' + encodeURIComponent(fileUuid) + '/tags'),
                         { names: nextUser, tag_ids: [] }, { timeoutMs: 60000 });
                 }
                 original.description = nextDesc;

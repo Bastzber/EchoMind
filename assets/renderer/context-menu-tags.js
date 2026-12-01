@@ -39,7 +39,7 @@ function showTagModal(sound) {
     // 否则保存时会用空的自定义标签覆盖掉原来那批。
     const fileUuidForLoad = sound.fileId || sound.file_uuid || '';
     if (fileUuidForLoad && window.rendererApi) {
-        window.rendererApi.get('/api/v1/files/' + encodeURIComponent(fileUuidForLoad) + '/user-tags')
+        window.rendererApi.get(withProjectId('/api/v1/files/' + encodeURIComponent(fileUuidForLoad) + '/user-tags'))
             .then((data) => {
                 const names = Array.isArray(data?.names) ? data.names : [];
                 if (!names.length) return;
@@ -250,7 +250,7 @@ function myTagIndex() {
 
 async function fetchSoundMyTags(sound) {
     try {
-        const res = await rendererApi.get('/api/v1/files/' + encodeURIComponent(sound.id) + '/user-tags');
+        const res = await rendererApi.get(withProjectId('/api/v1/files/' + encodeURIComponent(sound.id) + '/user-tags'));
         return { names: (res && res.names) || [], ids: (res && res.ids) || [] };
     } catch (_e) {
         return { names: [], ids: [] };
@@ -279,7 +279,7 @@ async function addSoundsToMyTags(sounds, picked) {
             // 用 tag_ids 而不是 names：传名字会把这些标签的来源改成 user，
             // 顺带把文件身上的 AI 标签全搬进左栏「我的标签」
             await rendererApi.post(
-                '/api/v1/files/' + encodeURIComponent(sound.id) + '/tags',
+                withProjectId('/api/v1/files/' + encodeURIComponent(sound.id) + '/tags'),
                 { tag_ids: merged },
                 { timeoutMs: 30000 }
             );

@@ -60,7 +60,7 @@ function renderSoundCards(container, sounds) {
                 cardFav.style.color = next ? '#f59e0b' : 'var(--text-secondary)';
                 cardFav.style.opacity = next ? '1' : '0.35';
                 try {
-                    await rendererApi.post(`/api/v1/files/${encodeURIComponent(sound.id)}/favorite`, { favorite: next }, { timeoutMs: 15000 });
+                    await rendererApi.post(withProjectId(`/api/v1/files/${encodeURIComponent(sound.id)}/favorite`), { favorite: next }, { timeoutMs: 15000 });
                     loadFavoriteCount();
                 } catch (error) {
                     sound.favorite = !next;
@@ -477,7 +477,7 @@ function renderSoundList(filter = '', sounds = soundData) {
                 favBtn.title = next ? '取消收藏' : '收藏';
                 try {
                     await rendererApi.post(
-                        `/api/v1/files/${encodeURIComponent(sound.id)}/favorite`,
+                        withProjectId(`/api/v1/files/${encodeURIComponent(sound.id)}/favorite`),
                         { favorite: next },
                         { timeoutMs: 15000 }
                     );

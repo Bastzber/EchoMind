@@ -63,9 +63,10 @@
         },
         listFiles: (projectId, options = {}) => {
             const query = new URLSearchParams({
-                project_id: projectId || 'default',
                 limit: String(options.limit || 200)
             });
+            // 空工程 id 就不带，交给后端当前工程
+            if (projectId) query.set('project_id', String(projectId));
             if (options.cursor) query.set('cursor', String(options.cursor));
             return api().get(`/api/v1/files?${query.toString()}`);
         },

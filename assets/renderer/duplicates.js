@@ -432,7 +432,7 @@ async function showDuplicatesModal() {
                     if (pickTags === 'cancel') return;
                     try {
                         const result = await rendererApi.post(
-                            '/api/v1/duplicates/merge-tags?project_id=' + encodeURIComponent(currentProject?.id || 'default'),
+                            '/api/v1/duplicates/merge-tags?project_id=' + encodeURIComponent(currentProjectId()),
                             { keep_path: keep.path, paths: dups, delete_source: true },
                             { timeoutMs: 300000 }
                         );
@@ -459,7 +459,7 @@ async function showDuplicatesModal() {
                     if (pickIgnore === 'cancel') return;
                     try {
                         await rendererApi.post(
-                            '/api/v1/duplicates/ignore?project_id=' + encodeURIComponent(currentProject?.id || 'default'),
+                            '/api/v1/duplicates/ignore?project_id=' + encodeURIComponent(currentProjectId()),
                             { sha256: group.sha256, note: '' },
                             { timeoutMs: 30000 }
                         );
@@ -629,7 +629,7 @@ async function showDuplicatesModal() {
                 if (!dups.length) continue;
                 try {
                     const result = await rendererApi.post(
-                        '/api/v1/duplicates/merge-tags?project_id=' + encodeURIComponent(currentProject?.id || 'default'),
+                        '/api/v1/duplicates/merge-tags?project_id=' + encodeURIComponent(currentProjectId()),
                         { keep_path: keep.path, paths: dups, delete_source: true },
                         { timeoutMs: 300000 }
                     );

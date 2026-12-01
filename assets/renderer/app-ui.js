@@ -655,7 +655,7 @@ let folderDriftNotified = false;
 
 async function checkFolderDrift({ notify = false } = {}) {
     try {
-        const health = await rendererApi.get('/api/v1/db/library/folder-health');
+        const health = await rendererApi.get(withProjectId('/api/v1/db/library/folder-health'));
         if (!health || health.success === false) return null;
         // 两种不一致都要管：整目录没了，或者目录还在但个别文件被移走
         const missingDirs = Number(health.missing_count || 0);

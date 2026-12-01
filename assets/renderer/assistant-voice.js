@@ -107,7 +107,10 @@ async function fishPlayPcmStream(text, options) {
     const opts = options || {};
     const ctx = fishAudioContext();
     if (!ctx) throw new Error('AudioContext 不可用');
-    const res = await fetch('http://127.0.0.1:8000/api/v1/assistant/speak/stream', {
+    // 端口从运行时配置来（8000 被占时主进程会漂到 8001+，写死就永远失败）
+    const cfg = (window.rendererApi && rendererApi.getConfig) ? rendererApi.getConfig() : {};
+    const base = String((cfg && cfg.apiBase) || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+    const res = await fetch(base + '/api/v1/assistant/speak/stream', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text }),

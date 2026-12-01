@@ -191,7 +191,7 @@ async function showTagPicker(sounds) {
         try {
             for (const sound of sounds) {
                 await rendererApi.post(
-                    `/api/v1/files/${encodeURIComponent(sound.id)}/tags`,
+                    withProjectId(`/api/v1/files/${encodeURIComponent(sound.id)}/tags`),
                     { tag_ids: tagIds }
                 );
             }
@@ -308,9 +308,9 @@ function createNewTag(preferredLayer) {
             const uuid = sound.fileId || sound.file_uuid;
             if (!uuid) continue;
             try {
-                const current = await rendererApi.get('/api/v1/files/' + encodeURIComponent(uuid) + '/user-tags');
+                const current = await rendererApi.get(withProjectId('/api/v1/files/' + encodeURIComponent(uuid) + '/user-tags'));
                 const names = Array.from(new Set([...(current?.names || []), name]));
-                await rendererApi.post('/api/v1/files/' + encodeURIComponent(uuid) + '/tags', { names, tag_ids: [] });
+                await rendererApi.post(withProjectId('/api/v1/files/' + encodeURIComponent(uuid) + '/tags'), { names, tag_ids: [] });
                 applied += 1;
             } catch (error) {
                 console.warn('[Tags] 打标签失败:', uuid, error);

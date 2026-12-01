@@ -75,7 +75,7 @@ async function showMoveToFolderDialog(sounds) {
     };
 
     try {
-        const stats = await rendererApi.get('/api/v1/db/folder-stats');
+        const stats = await rendererApi.get(withProjectId('/api/v1/db/folder-stats'));
         const folders = Array.isArray(stats?.folders) ? stats.folders : [];
         allDirs = folders.map(f => String(f.path || '')).filter(Boolean).sort();
         if (!allDirs.length) {

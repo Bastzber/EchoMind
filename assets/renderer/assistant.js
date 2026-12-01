@@ -100,9 +100,11 @@ function showFishChat(anchor) {
         body.scrollTop = body.scrollHeight;
         try {
             const payload = {
-                messages: fishChat.messages.filter((m) => m.role !== 'tool').map((m) => ({ role: m.role, content: m.text })),
-                project_id: 'default'
+                messages: fishChat.messages.filter((m) => m.role !== 'tool').map((m) => ({ role: m.role, content: m.text }))
             };
+            // 当前工程；空 id 就不传，让后端用它自己的当前工程
+            const pid = currentProjectId();
+            if (pid) payload.project_id = pid;
             const res = await rendererApi.post('/api/v1/assistant/chat', payload, { timeoutMs: 120000 });
             (res?.traces || []).forEach((tr) => {
                 let desc = tr.action;
@@ -226,7 +228,9 @@ function showFishPopover(anchor) {
     stats.innerHTML = '<div class="opacity-50">读取中…</div>';
     (async () => {
         try {
-            const data = await rendererApi.get('/api/v1/projects/default/index/status');
+            const pid = currentProjectId();
+            if (!pid) { stats.innerHTML = '<div class="opacity-50">工程还在加载</div>'; return; }
+            const data = await rendererApi.get('/api/v1/projects/' + encodeURIComponent(pid) + '/index/status');
             const a = data.artifacts?.audio_vector || {};
             const tx = data.artifacts?.text_vector || {};
             const playing = currentSound ? (currentSound.name || '') : '（未播放）';

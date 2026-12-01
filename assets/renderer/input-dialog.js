@@ -51,6 +51,7 @@ async function switchProject(projectId, projectName, options = {}) {
                 id: projectId,
                 name: resolvedProjectName
             });
+            syncActiveProject();
             rendererAudio.clearPlaybackSourceCache();
 
             // 更新UI显示
@@ -119,6 +120,13 @@ async function loadCurrentProject() {
     if (saved) {
         try {
             const savedProject = JSON.parse(saved);
+            // 'default' 是历史遗留的兜底值，不是真工程。
+            // 以前它会被当成本地缓存加载成功 → 所有请求打到空工程，
+            // 界面看着正常、数据全是 0。遇到它直接当作「没有缓存」。
+            if (!savedProject || !savedProject.id || savedProject.id === 'default') {
+                localStorage.removeItem('soundmind_current_project');
+                throw new Error('saved project is the legacy default placeholder');
+            }
             // 验证工程是否存在
             const project = await rendererProjects.get(savedProject.id);
             const projectName = project.name || savedProject.name || '默认工程';
@@ -132,11 +140,30 @@ async function loadCurrentProject() {
         localStorage.removeItem('soundmind_current_project');
     }
 
-    // 默认使用 default 工程（工程切换 UI 已删，这里只保证状态是 default）
-    currentProject = appState.set('currentProject', { id: 'default', name: '默认工程' });
-    // 顶栏的「当前工程」标签已随工程功能一起移除，元素可能不存在
+    // 兜底：问后端「最近使用的工程」，采纳它，别再臆想一个 'default' 空工程。
+    // 采纳而不切（不调 /switch）：冷启动不该顺带触发一次后端工程切换。
+    try {
+        const recent = await rendererProjects.list(true);
+        const first = (recent && recent.projects ? recent.projects : [])[0] || null;
+        if (first && first.id) {
+            currentProject = appState.set('currentProject', {
+                id: String(first.id),
+                name: String(first.name || '工程')
+            });
+            syncActiveProject();
+            const nameEl = document.getElementById('currentProjectName');
+            if (nameEl) nameEl.textContent = currentProject.name;
+            return true;
+        }
+    } catch (error) {
+        console.error('读取最近工程失败:', error);
+    }
+
+    // 一个工程都没有（全新装）：保持空 id，请求里不带 project_id，后端会用它的默认工程
+    currentProject = appState.set('currentProject', { id: '', name: '' });
+    syncActiveProject();
     const nameEl = document.getElementById('currentProjectName');
-    if (nameEl) nameEl.textContent = currentProject.name;
+    if (nameEl) nameEl.textContent = '';
     return false;
 }
 

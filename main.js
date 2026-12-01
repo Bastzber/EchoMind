@@ -19,6 +19,7 @@ const supportedAudioExtensions = new Set(Object.keys(audioCapabilityManifest.for
 const supportedAudioFilterExtensions = [...supportedAudioExtensions].map((value) => value.slice(1));
 
 const globalSearch = require('./lib/global-search');
+const delivery = require('./lib/delivery');
 // 单实例锁：重复双击快捷方式时聚焦已有窗口，避免出现多个实例、
 // 每个实例又各自拉起一个后端去写同一个数据库。
 if (!app.requestSingleInstanceLock()) {
@@ -2431,6 +2432,24 @@ function setupIpcHandlers() {
   ipcMain.handle('global-search:reset-accelerator', () => globalSearch.resetAccelerator());
   ipcMain.handle('global-search:show', () => { globalSearch.showSearchWindow(); return true; });
   ipcMain.handle('global-search:hide', () => { globalSearch.hideSearchWindow(); return true; });
+  // ---- 投递（把拖出去的片段落进当前剪辑工程的音频目录）----
+  ipcMain.handle('delivery:detect', async () => {
+    await delivery.refreshDetection();
+    return delivery.getDetected();
+  });
+  ipcMain.handle('delivery:commit', async (event, payload) => {
+    let fallbackDir = '';
+    try {
+      const cfg = await requestBackendJson(`${apiBaseUrl}/config/temp-dir`, { timeoutMs: 8000 });
+      fallbackDir = String(cfg && cfg.temp_dir || '');
+    } catch (_error) { /* 读不到设置就用系统临时区 */ }
+    return delivery.commitStaged({
+      ...(payload || {}),
+      fallbackDir,
+      appDataDir: path.join(app.getPath('appData'), 'EchoMind'),
+    });
+  });
+  ipcMain.handle('delivery:discard', (event, stagedPath) => delivery.discardStaged(stagedPath));
   ipcMain.handle('global-search:get-drag-size', () => globalSearch.getDragSize());
   ipcMain.handle('global-search:set-drag-size', (event, key) => globalSearch.setDragSize(key));
 
@@ -3818,6 +3837,12 @@ app.whenReady().then(async () => {
   // 后端启动成功后再创建主窗口
   createWindow();
 
+  // 投递：后台每 5 秒看一下有没有开着的剪辑工程（窗口标题 → .prproj → 音频目录）。
+  // 拖拽瞬间只读缓存，绝不现场解析（D06）。
+  try { delivery.startWatcher(); } catch (error) {
+    console.warn('[Delivery] 检测器启动失败:', error.message);
+  }
+
   // 全局搜索热键：在别的软件里也能呼出
   try {
     const shortcutState = globalSearch.init(mainWindow);
@@ -3834,6 +3859,7 @@ app.whenReady().then(async () => {
 app.on('before-quit', () => {
   isQuitting = true;
   try { globalSearch.dispose(); } catch (_e) { /* 退出时忽略 */ }
+  try { delivery.stopWatcher(); } catch (_e) { /* 退出时忽略 */ }
   // 退出时一定带走后端，否则下次启动会再起一个，多个后端抢同一个数据库
   if (backendProcess && backendProcess.exitCode === null) {
     try { backendProcess.kill(); } catch (error) { console.warn('[Backend] kill on quit failed:', error.message); }

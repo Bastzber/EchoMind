@@ -254,14 +254,13 @@
 
       card.addEventListener('pointerdown', (event) => {
         if (event.button !== 0) return;
+        gestureDragged = false;
         if (activeIndex !== index) setActive(index);
         prepareCopy(item);
       });
       card.addEventListener('dragstart', (event) => {
         if (copyPrep.file) {
-          event.preventDefault();
-          api.startDrag?.(copyPrep.file, dragThumb(peaksCache.get(item.id) || peaks, copyPrep.file));
-          setHint('▶ 拖 ' + (item.filename || ''));
+          deliverAndDrag(event, copyPrep.file, item, null, peaksCache.get(item.id) || peaks);
           return;
         }
         event.preventDefault();
@@ -877,9 +876,41 @@
     wheelChain = wheelChain.then(() => applyDragSize('min', '缩略图 ')).catch(() => {});
   });
 
+  // ---------- 投递（D03）：dragstart 才 commit 到工程目录 ----------
+  // 暂存文件留在系统临时区；没拖走就 discard，工程目录里不会长出没人要的片段。
+  let gestureDragged = false;
+  async function deliverAndDrag(event, stagedPath, item, range, peaksData) {
+    event.preventDefault();
+    gestureDragged = true;
+    if (!stagedPath) { setHint('还没有可拖的文件'); return; }
+    let finalPath = stagedPath;
+    try {
+      const res = await api.delivery?.commit?.({
+        stagedPath,
+        sourcePath: item && item.path,
+        fileId: item && item.id,
+        start: range ? range.start : null,
+        end: range ? range.end : null,
+        label: item && item.filename
+      });
+      if (res && res.ok && res.file) {
+        finalPath = res.file;
+        if (res.kind === 'temp') setHint('没检测到剪辑工程，已落临时区');
+        else if (res.kind === 'manual') setHint('已落手动目录');
+        else setHint('▶ ' + (item && item.filename || ''));
+      } else if (res && res.error) {
+        setHint('投递失败（先拖临时文件）：' + res.error);
+      }
+    } catch (error) {
+      setHint('投递失败（先拖临时文件）：' + (error.message || error));
+    }
+    api.startDrag?.(finalPath, dragThumb(peaksData, finalPath));
+  }
+
   // ---------- 拖拽条：唯一往外甩裁切件的入口 ----------
   dragStrip.addEventListener('pointerdown', (event) => {
     if (event.button !== 0) return;
+    gestureDragged = false;
     const item = results[activeIndex];
     if (item) prepareClip(item);
   });
@@ -893,14 +924,24 @@
     // 把上一份（甚至是别的范围）的文件拖出去 —— 名字对、内容错。
     const expected = clipKey(item, range);
     if (clipPrep.key === expected && clipPrep.file) {
-      event.preventDefault();
-      api.startDrag?.(clipPrep.file, dragThumb(peaks, clipPrep.file));
-      setHint('▶ 拖 ' + (item.filename || ''));
+      deliverAndDrag(event, clipPrep.file, item, range, peaks);
       return;
     }
     event.preventDefault();
     prepareClip(item);
     setHint(clipPrep.error ? ('裁切失败：' + clipPrep.error) : '这段还在裁切，再拖一次…');
+  });
+
+  // 按了卡片或蓝条、松手却没拖出去 → 把暂存删掉。
+  // 以前 pointerdown 就先落盘，点一下就多一个文件；现在只留到拖拽那一刻。
+  window.addEventListener('pointerup', () => {
+    if (gestureDragged) { gestureDragged = false; return; }
+    const staged = [clipPrep.file, copyPrep.file].filter(Boolean);
+    if (!staged.length) return;
+    staged.forEach((p) => { api.delivery?.discard?.(p); });
+    clipPrep = { key: '', file: null, pending: null, error: null };
+    copyPrep = { key: '', file: null, pending: null, error: null };
+    paintStrip();
   });
 
   // 空格：播放 / 暂停切换。

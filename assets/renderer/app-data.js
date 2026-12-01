@@ -1390,8 +1390,29 @@ document.addEventListener('DOMContentLoaded', async () => {
                         });
                     }
                 } catch (_thumbError) { /* 画不出来就让主进程退回小图标 */ }
-                window.electronAPI.startDrag(pendingDragPath, dragThumb);
-                console.log('[拖拽] Electron startDrag 调用:', pendingDragPath);
+                // 投递（D03）：拖拽这一刻才把片段落到剪辑工程的音频目录。
+                // 暂存文件留在临时区，没拖走就不落工程 —— 工程里不会长出没人要的片段。
+                const staged = pendingDragPath;
+                const meta = {
+                    stagedPath: staged,
+                    sourcePath: currentSound && (currentSound.path || currentSound.filePath),
+                    fileId: currentSound && (currentSound.fileId || currentSound.file_uuid || currentSound.id),
+                    start: selectionStart === null ? null : selectionStart / 1000,
+                    end: selectionEnd === null ? null : selectionEnd / 1000,
+                    label: currentSound && (currentSound.name || currentSound.filename)
+                };
+                (async () => {
+                    let finalPath = staged;
+                    try {
+                        const res = await window.electronAPI.delivery?.commit?.(meta);
+                        if (res && res.ok && res.file) finalPath = res.file;
+                        else if (res && res.error) console.warn('[投递] 失败，先拖临时文件:', res.error);
+                    } catch (error) {
+                        console.warn('[投递] 异常，先拖临时文件:', error && error.message);
+                    }
+                    window.electronAPI.startDrag(finalPath, dragThumb);
+                    console.log('[拖拽] Electron startDrag 调用:', finalPath);
+                })();
             } else {
                 // 浏览器环境：设置拖拽数据
                 e.dataTransfer.setData('text/plain', pendingDragPath);
@@ -1420,6 +1441,20 @@ document.addEventListener('DOMContentLoaded', async () => {
             pendingDragPath = null;
             clipGenerationPromise = null;
             lastSelectionKey = null;
+            window.__dragHandled = true;
+        });
+
+        // 按下去又松开、没真拖出去 → 丢掉刚生成的暂存片段，
+        // 免得工程/临时区堆一堆没人要的文件（D03）
+        window.addEventListener('mouseup', () => {
+            setTimeout(() => {
+                if (window.__dragHandled) { window.__dragHandled = false; return; }
+                if (!pendingDragPath) return;
+                window.electronAPI?.delivery?.discard?.(pendingDragPath);
+                pendingDragPath = null;
+                clipGenerationPromise = null;
+                lastSelectionKey = null;
+            }, 80);
         });
     }
 

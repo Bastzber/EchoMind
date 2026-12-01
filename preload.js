@@ -339,6 +339,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
   // 工程切换时告诉主进程一声（全局搜索小窗靠它拿当前工程）
   setActiveProject: (projectId) => ipcRenderer.send('set-active-project', projectId || ''),
 
+  // 投递：把拖出去的片段落进当前剪辑工程的音频目录
+  delivery: {
+    detect: () => ipcRenderer.invoke('delivery:detect'),
+    commit: (payload) => ipcRenderer.invoke('delivery:commit', payload),
+    discard: (stagedPath) => ipcRenderer.invoke('delivery:discard', stagedPath),
+  },
+
   // 平台信息
   platform: process.platform,
 

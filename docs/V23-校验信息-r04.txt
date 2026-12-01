@@ -1,21 +1,24 @@
 EchoMind 测试版 V23 · r04
-生成时间：2026-12-01 17:40（Asia/Shanghai）
+生成时间：2026-12-01 17:55（Asia/Shanghai）
 
-【更新包（整包装）】
+【软件内更新包（推荐，设置 → 关于与更新 → 安装本地更新包）】
+文件：EchoMind-update-r04.zip
+大小：70.4 MB（73,823,925 字节）
+sha256：3d9a5ca378b0b55061ed2d7dbd5fd077ae0da004ad1f74a3f6909fed4c267c53
+version     : 0.3.0-beta.23-r04
+baseVersion : 0.3.0-beta.23
+签名        : Ed25519（应用内公钥验签，改一个字节就拒装）
+内容        : resources/app.asar（13,454,119 字节，buildStamp r04）
+              resources/backend/soundbot-backend/soundbot-backend.exe（63,132,258 字节）
+              premiere-panel/panel.js、premiere-panel/jsx/host.jsx
+实测（走应用自己的 lib/updater-apply.js）：
+  inspect → version 0.3.0-beta.23-r04 / signed true / 4 文件 / 需替换 4（73.1 MB）
+  apply   → replaced 4 / app.asar 落地 13,454,119 字节（与源一致）
+
+【整包装（新用户）】
 文件：EchoMind测试版V23-r04.zip
 大小：9.61 GB（10,314,503,969 字节）
 sha256：BE01BB6B6ED3A4FF13AF763C822F28DF9B01A14FD0273B5B860410A2CF5FA9A4
-内含：resources/app.asar 13,454,119 字节（buildStamp r04，含 lib/delivery.js）
-      resources/backend/soundbot-backend/soundbot-backend.exe 63,132,258 字节（A01/B02/D11）
-      135 个 sound-design wav / 4 套 skins / premiere-panel / 更新说明.txt
-
-【补丁（70.7 MB，微信能发）】
-文件：V23补丁-r04-程序.zip
-大小：70.7 MB（74,097,779 字节）
-sha256：D7AA20C8CC06B7A5EE0857A96377B0A3D0A83C9B2FD4F330BF28F9BBD5E67485
-内容：整份 asar（r04）+ 28 个改动文件（目录布局）+ 新后端 exe + PR 面板
-      _internal 未变（依赖没动），只换 exe 就够
 
 【上一版】
-r03 整包 9.61 GB / 95E0F831…B8E15A（前端修，后端还是旧的）
-r03 补丁 11.0 MB / 5F0ECFCB…41D3
+r03 整包 9.61 GB / 95E0F831…B8E15A

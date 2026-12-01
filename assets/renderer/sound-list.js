@@ -582,10 +582,29 @@ async function loadMissingWaveforms(renderedSounds = lastRenderedSounds) {
     const visibleIds = getVisibleMiniWaveformIds();
     if (visibleIds.size === 0) return;
 
+    // 失败记忆：解码不了的文件不再反复重试。
+    // 诊断包实测：两个坏文件（喝彩-kids-cheer.mp3、可笑-Crazy-Laugh.mp3）在
+    // 一次会话里被重试 77 次，日志全是同一个错，纯浪费。
+    const waveformFailureMemo = window.__waveformFailureMemo || (window.__waveformFailureMemo = new Map());
+    const WAVEFORM_RETRY_MS = 10 * 60 * 1000;
+    const failedEarlier = (sound) => {
+        const key = String(sound.fileId || sound.filePath || sound.id || '');
+        const hit = waveformFailureMemo.get(key);
+        if (!hit) return null;
+        if (Date.now() - hit.at > WAVEFORM_RETRY_MS) { waveformFailureMemo.delete(key); return null; }
+        return hit;
+    };
+
     // 只加载当前可见区域需要波形且未在加载中的声音，避免启动时扫完整个库
     const soundsNeedingWaveform = (renderedSounds || [])
         .filter(s => visibleIds.has(String(s.id)))
         .filter(s => s.filePath && !getSoundWaveform(s) && !s.waveformLoading && !s.waveformError)
+        .filter((s) => {
+            const hit = failedEarlier(s);
+            if (!hit) return true;
+            s.waveformError = hit.message;   // 直接用上次的错，不再打后端
+            return false;
+        })
         .slice(0, 12);
     
     if (soundsNeedingWaveform.length === 0) return;
@@ -611,6 +630,10 @@ async function loadMissingWaveforms(renderedSounds = lastRenderedSounds) {
             } catch (e) {
                 console.warn(`[Waveform] 加载失败: ${sound.name}`, e);
                 sound.waveformError = e?.message || i18n.t('waveform.error');
+                waveformFailureMemo.set(String(sound.fileId || sound.filePath || sound.id || ''), {
+                    at: Date.now(),
+                    message: sound.waveformError,
+                });
                 drawSingleMiniWaveform(sound.id);
             } finally {
                 sound.waveformLoading = false;

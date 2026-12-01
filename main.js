@@ -3160,6 +3160,18 @@ ipcMain.handle('dialog-save', async (event, options) => {
     const outDir = path.join(baseDir, 'EchoMind-诊断包');
     const tmpDir = path.join(os.tmpdir(), 'echomind-diag-' + Date.now());
 
+    // 日志里的中文有两套来源：Electron 主进程写 UTF-8，Python 后端写 GBK（控制台默认）。
+    // 一律按 UTF-8 读会把后端那些行读成「鍠濆僵」这种乱码，所以先严格试 UTF-8，
+    // 出现替换字符（U+FFFD）就改用 GB18030 重新解码。
+    const decodeLog = (buf) => {
+      const utf8 = buf.toString('utf8');
+      if (!utf8.includes('\uFFFD')) return utf8;
+      try {
+        return new TextDecoder('gb18030').decode(buf);
+      } catch (_e) {
+        return utf8;
+      }
+    };
     const tail = (file, bytes) => {
       try {
         const stat = fsSync.statSync(file);
@@ -3168,7 +3180,7 @@ ipcMain.handle('dialog-save', async (event, options) => {
         const buf = Buffer.alloc(stat.size - start);
         fsSync.readSync(fd, buf, 0, buf.length, start);
         fsSync.closeSync(fd);
-        return buf.toString('utf8');
+        return decodeLog(buf);
       } catch (_e) { return ''; }
     };
     const redact = (text) => {
@@ -3859,6 +3871,12 @@ ipcMain.handle('dialog-save', async (event, options) => {
       // 拖影：渲染层把这条音频的波形画成小 PNG 传过来，拖起来看到的就是那条波形。
       // 传空的时候 Windows 会用文件关联图标 —— 那正好是软件 logo，所以要自己画。
       let dragIcon = null;
+      // startDrag 的 icon 参数是必需的：传空 Electron 直接抛
+      // "'icon' parameter is required"（诊断包里出现过 5 次），拖拽就哑了。
+      // 用一个 1x1 的透明 PNG 兜底，保证永远有值。
+      const blankIcon = () => nativeImage.createFromDataURL(
+        'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='
+      );
       if (iconDataUrl.startsWith('data:image/')) {
         try {
           const img = nativeImage.createFromDataURL(iconDataUrl);
@@ -3895,9 +3913,11 @@ ipcMain.handle('dialog-save', async (event, options) => {
         } else {
           // 没有缩略图（波形还没拿到）时先带小图标，别退回软件 logo
           const fallbackIcon = path.join(__dirname, 'assets', 'audio-icon-drag.png');
-          source.startDrag(fs.existsSync(fallbackIcon)
-            ? { file: filePath, icon: fallbackIcon }
-            : { file: filePath });
+          if (fs.existsSync(fallbackIcon)) {
+            source.startDrag({ file: filePath, icon: fallbackIcon });
+          } else {
+            source.startDrag({ file: filePath, icon: blankIcon() });
+          }
         }
       } finally {
         clearTimeout(restoreTimer);

@@ -1,0 +1,26 @@
+EchoMind 测试版 V23 · r16
+生成时间：2026-12-01 21:20（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r16.zip
+大小：70.4 MB（73844000 字节）
+sha256：193e769c3d6ae83874964be3e97879ad73d6c5e1d1437395033e07d99fcc19ce
+version / baseVersion：0.3.0-beta.23-r16 / 0.3.0-beta.23
+
+本轮两件（诊断包剩下的两条）：
+
+1 safeStorage.decryptString 弃用（48 条 WARN）
+  新增 decryptStoredSecretAsync（走 safeStorage.decryptStringAsync）；
+  把 resolveSecretForRequest / prepareAIConfigRequest / sfx-config-get 改成异步链路。
+  同步版保留给进程极早期兜底（拿不到 async 能力时仍能读）。
+  实测：重启后日志里最新一条 safeStorage WARN 停在 12:51:45（旧版本），r16 跑起来 0 条新增。
+
+2 「文件不存在」404（2 条）
+  日志上下文定位到 GET /api/v1/files/8113/waveform 404 —— 前端把数据库行 id
+  （纯数字 8113）当成 file_uuid 去查波形。现在 fileIdForSound 拒绝纯数字 id，
+  自动退回按文件路径取波形。
+  实测：uuid 正常返回 2000 个峰值；纯数字 id 直接走路径回退，不再打后端 404。
+
+顺带发现：backend 日志每隔约 1.5 秒出现一次 GET /system_stats 404。
+仓库里没有任何 system_stats 的调用（asar 内也搜不到），判断是外部工具在轮询
+  这个端口，不是本程序发出的，暂不处理。

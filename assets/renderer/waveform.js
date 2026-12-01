@@ -22,7 +22,13 @@
 
     function fileIdForSound(sound) {
         const fileId = sound?.fileId;
-        return typeof fileId === 'string' && fileId.trim() ? fileId : null;
+        if (typeof fileId !== 'string' || !fileId.trim()) return null;
+        const value = fileId.trim();
+        // 纯数字是数据库行 id，不是 file_uuid。拿它去请求
+        // /api/v1/files/<id>/waveform 后端只会回 404「文件不存在」
+        // （诊断包里抓到过 /files/8113/waveform 404）。这种情况退回按路径取波形。
+        if (/^\d+$/.test(value)) return null;
+        return value;
     }
 
     function applyPayload(sound, payload, invalidMessage = 'Invalid waveform data') {

@@ -555,6 +555,26 @@ function decryptStoredSecret(key) {
     return Buffer.from(encoded.slice(6), 'base64').toString('utf8');
   }
   if (!isSecureStorageAvailable()) return null;
+  // safeStorage.decryptString 在 Electron 45 已弃用（诊断包里刷了 48 条 WARN）。
+  // 老 API 仍可用，保留一条兜底：进程启动早期还没拿到 async 能力时仍能读。
+  if (typeof safeStorage.decryptStringAsync !== 'function') {
+    return safeStorage.decryptString(Buffer.from(encoded, 'base64'));
+  }
+  // 同步位置拿不到 Promise 结果，这里返回 null；需要真值的调用方用下面的 Async 版本。
+  return null;
+}
+
+async function decryptStoredSecretAsync(key) {
+  validateSecretKey(key);
+  const encoded = readSecureSecrets()[key];
+  if (!encoded) return null;
+  if (encoded.startsWith('plain:')) {
+    return Buffer.from(encoded.slice(6), 'base64').toString('utf8');
+  }
+  if (!isSecureStorageAvailable()) return null;
+  if (typeof safeStorage.decryptStringAsync === 'function') {
+    return await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'));
+  }
   return safeStorage.decryptString(Buffer.from(encoded, 'base64'));
 }
 
@@ -1532,7 +1552,7 @@ function normalizeSecretUpdate(value) {
   return { action, value: null };
 }
 
-function resolveSecretForRequest(scope, provider, update) {
+async function resolveSecretForRequest(scope, provider, update) {
   const key = secretKeyFor(scope, provider);
   const normalized = normalizeSecretUpdate(update);
   if (normalized.action === 'set') {
@@ -1545,17 +1565,17 @@ function resolveSecretForRequest(scope, provider, update) {
   // 会返回 null；这里不再直接抛错，否则一次保存失败会连带把后续设置卡死。
   // keep 意图：仅当本地安全存储确有密钥时才回填；否则省略 api_key 字段，
   // 让后端保留其内存配置（例如 .env.ark 注入的密钥），避免空串误清密钥。
-  const stored = decryptStoredSecret(key);
+  const stored = await decryptStoredSecretAsync(key);
   return { key, ...normalized, resolved: stored || undefined };
 }
 
-function prepareAIConfigRequest(payload = {}) {
+async function prepareAIConfigRequest(payload = {}) {
   const llmProvider = String(payload.llm_provider || '');
   const embeddingProvider = String(payload.embedding_provider || '');
   // Deriving the key also validates provider identifiers before any store or
   // backend operation occurs.
-  const llmSecret = resolveSecretForRequest('llm', llmProvider, payload.llm_secret);
-  const embeddingSecret = resolveSecretForRequest(
+  const llmSecret = await resolveSecretForRequest('llm', llmProvider, payload.llm_secret);
+  const embeddingSecret = await resolveSecretForRequest(
     'embedding', embeddingProvider, payload.embedding_secret
   );
   const llmConfig = stripRendererSecretFields(payload.llm_config);
@@ -1626,7 +1646,7 @@ async function hydrateBackendAISecrets() {
     const llmProvider = current?.llm?.provider;
     const embeddingProvider = current?.embedding?.provider;
     if (!llmProvider || !embeddingProvider) return;
-    const prepared = prepareAIConfigRequest({
+    const prepared = await prepareAIConfigRequest({
       llm_provider: llmProvider,
       llm_config: current?.llm?.config?.[llmProvider] || {},
       llm_secret: { action: 'keep' },
@@ -2743,7 +2763,7 @@ ipcMain.handle('dialog-save', async (event, options) => {
         return { success: false, code: 'UNKNOWN_AI_CONFIG_ACTION', error: '未知 AI 配置操作' };
       }
 
-      const prepared = prepareAIConfigRequest(payload);
+      const prepared = await prepareAIConfigRequest(payload);
       const snapshot = action === 'save' ? snapshotSecretStore() : null;
       try {
         if (action === 'save') {
@@ -2786,7 +2806,7 @@ ipcMain.handle('dialog-save', async (event, options) => {
   // 写完后在后台重试推送给后端，让运行中的进程立刻拿到 Key。
   // 音效 key 现在存在 secure_secrets 里（DPAPI），读取时只回掩码 + 是否存在，
   // 渲染层拿不到明文。旧版的 .sfx_config.json 明文文件会在启动时迁移并删除。
-  ipcMain.handle('sfx-config-get', () => {
+  ipcMain.handle('sfx-config-get', async () => {
     try {
       const file = path.join(app.getPath('appData'), 'soundbot', '.sfx_config.json');
       const saveDir = fs.existsSync(file)
@@ -2798,7 +2818,7 @@ ipcMain.handle('dialog-save', async (event, options) => {
         const key = secretKeyFor('sfx', 'default');
         hasKey = hasEncryptedSecret(key);
         if (hasKey) {
-          const plain = decryptStoredSecret(key) || '';
+          const plain = (await decryptStoredSecretAsync(key)) || '';
           tail = plain ? '••••' + plain.slice(-4) : '';
         }
       } catch (_e) { hasKey = false; }

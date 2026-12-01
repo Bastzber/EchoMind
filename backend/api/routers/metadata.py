@@ -10,7 +10,7 @@ import asyncio
 from pathlib import Path
 from typing import List, Dict, Any, Optional
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Depends
 
 import config
 from core.database import get_db_manager
@@ -62,7 +62,7 @@ def _relative_to_root(path: str, root: str) -> str:
 
 
 @router.post("/api/v1/metadata/preview")
-async def metadata_preview(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def metadata_preview(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """描述包导入预览：只算匹配，不写库。"""
     from core.metadata_pack import preview as run_preview
 
@@ -103,7 +103,7 @@ async def _after_metadata_apply(project_id: str) -> None:
 async def metadata_apply(
     payload: Dict[str, Any],
     background_tasks: BackgroundTasks,
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
 ):
     """按预览结果写库：默认只补空白字段。"""
     from core.metadata_pack import apply as run_apply

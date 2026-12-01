@@ -2442,11 +2442,24 @@ function setupIpcHandlers() {
     // D09：兜底只认"设置里的手动投递目录"，不再拿后端的裁剪临时区顶替 ——
     // 那个目录是预览暂存区，可以清理，把交付件丢进去就等着被误删。
     const settings = delivery.readSettings(appDataDir);
-    return delivery.commitStaged({
+    const result = await delivery.commitStaged({
       ...(payload || {}),
       fallbackDir: settings.manualDir || '',
       appDataDir,
     });
+    // D11：投递到剪辑工程的片段是工程素材，不该被库根的目录扫描重新收进来。
+    // 落进工程（kind=project）才记排除；落手动目录/临时区的不动（用户可能就是想入库）。
+    if (result && result.ok && result.kind === 'project' && result.file) {
+      requestBackendJson(`${apiBaseUrl}/db/excluded?project_id=${encodeURIComponent(activeProjectId || '')}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ paths: [result.file], reason: 'delivered' }),
+        timeoutMs: 8000,
+      }).catch((error) => {
+        console.warn('[Delivery] 记排除失败（不影响投递）:', error?.message || error);
+      });
+    }
+    return result;
   });
   ipcMain.handle('delivery:status', async () => {
     await delivery.refreshDetection();

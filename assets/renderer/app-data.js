@@ -424,8 +424,12 @@ document.addEventListener('DOMContentLoaded', async () => {
 
     // 初始化模型状态检查
     checkModelStatus();
-    // 定期更新模型状态（每5秒）
-    setInterval(checkModelStatus, 5000);
+    // 模型状态很少变，30 秒一次就够（原来 5 秒一次，一天 1.7 万次，
+    // 正好撞在索引器卡住的那些窗口上 —— 审计 B02）
+    setInterval(checkModelStatus, 30000);
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) checkModelStatus();
+    });
     // 索引进度自适应轮询：有处理中的任务时 2 秒刷新，空闲时 15 秒
     let indexPollTimer = null;
     const scheduleIndexPoll = (delay) => {
@@ -437,15 +441,16 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             const status = await refreshProjectIndexStatus();
+            // 波形补算不进"忙"的判断：库里有 1.6 万条待补波形（审计 C02），
+            // 一算进去界面就永远停在 2 秒轮询，自己把自己打成 45 次/分。
             const busy = Boolean(
                 status
                 && (Number(status.artifacts?.audio_vector?.pending || 0)
                     + Number(status.artifacts?.audio_vector?.processing || 0)
                     + Number(status.artifacts?.text_vector?.pending || 0)
-                    + Number(status.artifacts?.text_vector?.processing || 0)
-                    + Number(status.artifacts?.waveform?.pending || 0)) > 0
+                    + Number(status.artifacts?.text_vector?.processing || 0)) > 0
             );
-            scheduleIndexPoll(busy ? 2000 : 15000);
+            scheduleIndexPoll(busy ? 3000 : 20000);
         }, delay);
     };
     scheduleIndexPoll(3000);

@@ -6,7 +6,7 @@
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["descriptions"])
@@ -325,7 +325,7 @@ async def generate_one_description(
 
 
 @router.get("/api/v1/descriptions/export")
-async def export_descriptions(project_id: str = Query(default="default")):
+async def export_descriptions(project_id: str = Depends(_d.project_dep)):
     """导出一句话描述包：按「相对库根的路径」组织，换机器/换盘也能匹配。"""
     try:
         db_manager = get_db_manager()
@@ -362,7 +362,7 @@ async def export_descriptions(project_id: str = Query(default="default")):
 async def import_descriptions(
     payload: Dict[str, Any],
     background_tasks: BackgroundTasks,
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
 ):
     """导入描述包：按相对路径（大小写不敏感）匹配，套用到当前库。"""
     from core.metadata_pack import apply as run_apply

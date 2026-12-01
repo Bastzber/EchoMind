@@ -11,6 +11,27 @@
 import sys
 from typing import Any
 
+from fastapi import Query
+
+
+def project_dep(project_id: str = Query(default=None)) -> str:
+    """project-scoped 端点的统一默认值（审计 A01）。
+
+    以前这些参数是 Query(default="default")：前端一漏传就落到一个空工程上，
+    界面表现为「功能看着正常、数据全是 0」（搜索 0 条、星标消失、标签空、
+    状态 0/0）。现在缺省就是后端的当前工程，和 /files 的行为对齐。
+    """
+    # 直接调用（不经 FastAPI）时拿到的是 Query 对象而不是字符串，统一挡掉
+    value = project_id if isinstance(project_id, str) else ""
+    if value:
+        return value
+    try:
+        import config as _config
+        return str(getattr(_config, "CURRENT_PROJECT_ID", "default") or "default")
+    except Exception:
+        return "default"
+
+
 
 def main_module() -> Any:
     """返回已加载的主模块对象（不触发重新导入）。"""

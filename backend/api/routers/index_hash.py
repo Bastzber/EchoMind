@@ -8,7 +8,7 @@ _shutting_down 是 main 的全局，这里通过桥读当前值。
 
 import asyncio
 
-from fastapi import APIRouter, BackgroundTasks, Query
+from fastapi import APIRouter, BackgroundTasks, Query, Depends
 
 import config
 from core.database import get_db_manager
@@ -80,7 +80,7 @@ async def _backfill_content_hashes() -> None:
 # 补时长任务要读它，放主模块会跨模块改可变全局）。
 
 @router.get("/api/v1/index/hash")
-async def get_hash_status(project_id: str = Query(default="default")):
+async def get_hash_status(project_id: str = Depends(_d.project_dep)):
     """内容哈希（sha256）补算进度。重复检测依赖它，没算完就查不全。"""
     db_manager = get_db_manager()
     progress = db_manager.hash_progress(project_id)
@@ -95,7 +95,7 @@ async def get_hash_status(project_id: str = Query(default="default")):
 
 
 @router.post("/api/v1/index/hash")
-async def start_hash_backfill(background_tasks: BackgroundTasks, project_id: str = Query(default="default")):
+async def start_hash_backfill(background_tasks: BackgroundTasks, project_id: str = Depends(_d.project_dep)):
     """手动触发哈希补算（导入完成后、或想立刻查重时调用）。"""
     if _hash_task_running:
         return {"success": True, "already_running": True}

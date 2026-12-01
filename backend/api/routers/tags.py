@@ -6,7 +6,7 @@
 
 import logging
 
-from fastapi import APIRouter, HTTPException, Query, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
 
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["tags"])
@@ -68,7 +68,7 @@ def _get_current_project_id() -> str:
 
 
 @router.get("/api/v1/tags/auto-backup")
-async def tag_auto_backup_stats(project_id: str = Query(default="default")):
+async def tag_auto_backup_stats(project_id: str = Depends(_d.project_dep)):
     """查看自动补全标签的备份情况（支持撤销的依据）。"""
     db_manager = get_db_manager()
     with db_manager.get_cursor() as cursor:
@@ -88,7 +88,7 @@ async def tag_auto_backup_stats(project_id: str = Query(default="default")):
 
 
 @router.post("/api/v1/tags/auto-undo")
-async def tag_auto_undo(payload: TagAutoUndoRequest, project_id: str = Query(default="default")):
+async def tag_auto_undo(payload: TagAutoUndoRequest, project_id: str = Depends(_d.project_dep)):
     """撤销自动补全：把 files.tags 还原成补全前的样子。"""
     db_manager = get_db_manager()
     restored = 0
@@ -123,14 +123,14 @@ async def tag_auto_undo(payload: TagAutoUndoRequest, project_id: str = Query(def
 
 
 @router.get("/api/v1/tags/usage")
-async def get_tag_usage(project_id: str = Query(default="default")):
+async def get_tag_usage(project_id: str = Depends(_d.project_dep)):
     """标签 + 使用次数（标签管理面板用）。"""
     db_manager = get_db_manager()
     return {"success": True, "tags": db_manager.list_tag_usage(project_id)}
 
 
 @router.post("/api/v1/tags/rename")
-async def rename_tag(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def rename_tag(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """按名字改名；新名字已存在则自动合并。"""
     old_name = str(payload.get("old") or "").strip()
     new_name = str(payload.get("new") or "").strip()
@@ -148,7 +148,7 @@ async def rename_tag(payload: Dict[str, Any], project_id: str = Query(default="d
 
 
 @router.post("/api/v1/tags/delete")
-async def delete_tag_batch(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def delete_tag_batch(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """删除标签（含文件关联），同步 files.tags。"""
     name = str(payload.get("name") or "").strip()
     if not name:
@@ -163,7 +163,7 @@ async def delete_tag_batch(payload: Dict[str, Any], project_id: str = Query(defa
 
 
 @router.post("/api/v1/tags/merge")
-async def merge_tags(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def merge_tags(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """把多个标签合并到一个（旧的都并进 target）。"""
     target = str(payload.get("target") or "").strip()
     sources = [str(item).strip() for item in (payload.get("sources") or []) if str(item).strip()]
@@ -187,7 +187,7 @@ async def merge_tags(payload: Dict[str, Any], project_id: str = Query(default="d
 
 @router.get("/api/v1/tags")
 async def list_tags(
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
     origin: Optional[str] = Query(default=None, description="user / ai，不传则全部"),
 ):
     from core import tag_layers
@@ -205,7 +205,7 @@ async def list_tags(
 
 
 @router.post("/api/v1/tags")
-async def create_tag(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def create_tag(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     import uuid as _uuid
 
     from core import tag_layers
@@ -236,7 +236,7 @@ async def update_tag(
     tag_id: str,
     payload: Dict[str, Any],
     background_tasks: BackgroundTasks,
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
 ):
     from core import tag_layers
 
@@ -262,7 +262,7 @@ async def update_tag(
 async def delete_tag(
     tag_id: str,
     background_tasks: BackgroundTasks,
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
 ):
     from core import tag_layers
 

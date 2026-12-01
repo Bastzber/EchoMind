@@ -6,10 +6,12 @@ import asyncio
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 from pydantic import BaseModel
 
 import config
+
+from api.routers import _deps as _d
 from core.database import get_db_manager
 from utils.logger import logger
 
@@ -136,7 +138,7 @@ async def transcode_files(payload: TranscodeRequest):
 
 
 @router.post("/api/v1/transcode/scan-broken")
-async def scan_broken_files(project_id: str = Query(default="default")):
+async def scan_broken_files(project_id: str = Depends(_d.project_dep)):
     """列出解码失败的文件，附真实容器格式，便于判断是"格式不支持"还是"文件损坏"。"""
     from core.transcode import probe_format
 

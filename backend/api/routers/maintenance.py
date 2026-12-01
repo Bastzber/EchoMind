@@ -9,7 +9,7 @@ import asyncio
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Depends
 from pydantic import BaseModel, Field
 from pydantic import BaseModel, Field
 
@@ -35,7 +35,7 @@ async def _backfill_durations_task(*a, **k):
 
 @router.post("/api/v1/maintenance/prune-collections")
 async def prune_empty_collections(
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
     dry_run: bool = Query(default=False),
 ):
     """删除「没有被 manifest 引用、且里面 0 条向量」的集合（空壳清理）。
@@ -90,7 +90,7 @@ async def prune_empty_collections(
 
 @router.post("/api/v1/maintenance/backfill-durations")
 async def backfill_durations(
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
     background_tasks: BackgroundTasks = None,
 ):
     """回填缺失的时长 / 采样率 / 声道。

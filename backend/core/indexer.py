@@ -168,6 +168,10 @@ def collection_uses_cosine(collection: Any) -> bool:
 # 日志里就是一条条「[Loop] 事件循环卡顿 3.xs」。
 # 指纹只在重建/写入时才会变，所以按（集合名, 行数）缓存一小段时间足够。
 _FINGERPRINT_CACHE_TTL = 20.0
+# 索引器「引擎指纹」状态的刷新间隔（秒）。审计 B02：原来每次 add/query 都全表扫
+# metadatas（6.5 万条约 3 秒），一天 113 次把事件循环按住。30 秒足够——
+# 引擎指纹在写入时由 _record_engine_write 立即更新，不需要每次重扫。
+_ENGINE_STATE_TTL = 30.0
 _fingerprint_cache: Dict[tuple, tuple] = {}
 _fingerprint_lock = threading.RLock()
 
@@ -350,9 +354,14 @@ class AudioIndexer:
                 "CLAP engine fingerprint changed; active collection requires shadow rebuild"
             )
 
-    def _refresh_engine_state(self) -> None:
+    def _refresh_engine_state(self, force: bool = False) -> None:
+        # B02（审计）：这里原本每次真扫全表 metadatas。现在 30 秒 TTL + 带缓存的扫描；
+        # 需要「当下事实」的判断（重建前校验）才传 force=True。
+        now = time.monotonic()
+        if not force and (now - getattr(self, "_engine_state_at", 0.0)) < _ENGINE_STATE_TTL:
+            return
         self._engine_fingerprints, self._unknown_engine_metadata = (
-            collection_engine_fingerprints(self.collection)
+            collection_engine_fingerprints(self.collection, cached=True)
         )
         count = int(self.collection.count())
         self.needs_rebuild = bool(
@@ -369,6 +378,8 @@ class AudioIndexer:
     def _record_engine_write(self, fingerprint: str) -> None:
         self._engine_fingerprints = {str(fingerprint)}
         self._unknown_engine_metadata = False
+        # 自己写的指纹永远是当下的，顺手把 TTL 也刷新
+        self._engine_state_at = time.monotonic()
 
     @property
     def indexed_files_meta(self) -> Dict[str, Dict[str, Any]]:
@@ -977,9 +988,14 @@ class TextMetadataIndexer:
         self._write_lock = threading.RLock()
         self._refresh_engine_state()
 
-    def _refresh_engine_state(self) -> None:
+    def _refresh_engine_state(self, force: bool = False) -> None:
+        # B02（审计）：这里原本每次真扫全表 metadatas。现在 30 秒 TTL + 带缓存的扫描；
+        # 需要「当下事实」的判断（重建前校验）才传 force=True。
+        now = time.monotonic()
+        if not force and (now - getattr(self, "_engine_state_at", 0.0)) < _ENGINE_STATE_TTL:
+            return
         self._engine_fingerprints, self._unknown_engine_metadata = (
-            collection_engine_fingerprints(self.collection)
+            collection_engine_fingerprints(self.collection, cached=True)
         )
         count = int(self.collection.count())
         self.needs_rebuild = bool(
@@ -1010,6 +1026,8 @@ class TextMetadataIndexer:
     def _record_engine_write(self, fingerprint: str) -> None:
         self._engine_fingerprints = {str(fingerprint)}
         self._unknown_engine_metadata = False
+        # 自己写的指纹永远是当下的，顺手把 TTL 也刷新
+        self._engine_state_at = time.monotonic()
 
     def _provider(self) -> TextEmbeddingProvider:
         if self._provider_override:

@@ -1,3 +1,4 @@
+from api.routers import _deps as _d
 # -*- coding: utf-8 -*-
 """媒体流接口：给 PR 面板（CEP）试听用。
 
@@ -19,7 +20,7 @@ import time
 from pathlib import Path
 from typing import Dict, Optional, Tuple
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 from fastapi.responses import FileResponse
 
 logger = logging.getLogger(__name__)
@@ -47,7 +48,7 @@ _DURATION_CACHE: Dict[str, Tuple[float, float]] = {}
 
 
 @router.get("/api/v1/files/{file_uuid}/audio-meta")
-async def file_audio_meta(file_uuid: str, project_id: str = Query(default="default")):
+async def file_audio_meta(file_uuid: str, project_id: str = Depends(_d.project_dep)):
     """真实时长/采样率/声道（<audio> 对 VBR MP3 报的时长经常偏短，用它校正）。"""
     from main import get_db_manager
     from core.audio_service import get_audio_service
@@ -97,7 +98,7 @@ async def file_audio_meta(file_uuid: str, project_id: str = Query(default="defau
 @router.get("/api/v1/files/{file_uuid}/audio")
 async def file_audio(
     file_uuid: str,
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
     transcode: bool = Query(default=False),
 ):
     """按 file_uuid 流式返回音频文件（支持 Range，浏览器可 seek）。"""

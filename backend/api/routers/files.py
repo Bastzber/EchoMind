@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Depends
 from pydantic import BaseModel
 
 import uuid
@@ -57,7 +57,7 @@ class FileMetaRequest(BaseModel):
 async def batch_rename(
     payload: Dict[str, Any],
     background_tasks: BackgroundTasks,
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
 ):
     """批量重命名：先 dry_run 预览，确认后再动磁盘。"""
     import os as _os
@@ -168,7 +168,7 @@ async def batch_rename(
 
 
 @router.post("/api/v1/files/{file_uuid}/favorite")
-async def set_favorite(file_uuid: str, payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def set_favorite(file_uuid: str, payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     db_manager = get_db_manager()
     value = bool(payload.get("favorite", True))
     ok = db_manager.set_favorite(project_id, file_uuid, value)
@@ -282,7 +282,7 @@ async def set_file_description(
     file_uuid: str,
     payload: Dict[str, Any],
     background_tasks: BackgroundTasks,
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
 ):
     """单条改「一句话描述」：写库 + 同步 FTS，并把这条的文本向量标脏。"""
     description = str(payload.get("description") or "").strip()[:500]
@@ -320,7 +320,7 @@ async def set_file_description(
 
 
 @router.get("/api/v1/files/{file_uuid}/user-tags")
-async def get_file_user_tags(file_uuid: str, project_id: str = Query(default="default")):
+async def get_file_user_tags(file_uuid: str, project_id: str = Depends(_d.project_dep)):
     """读取某个文件的「我的标签」（用户自定义，和 6 维系统标签分开）。"""
     from core import tag_layers
 
@@ -338,7 +338,7 @@ async def set_file_tags(
     file_uuid: str,
     payload: Dict[str, Any],
     background_tasks: BackgroundTasks,
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
 ):
     from core import tag_layers
 

@@ -10,7 +10,7 @@ import asyncio
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 from pydantic import BaseModel, Field
 from pydantic import BaseModel, Field
 
@@ -47,7 +47,7 @@ def _move_to_recycle_bin(*a, **k):
 
 
 @router.get("/api/v1/duplicates")
-async def list_duplicates(project_id: str = Query(default="default"), limit: int = Query(default=20000, le=20000)):
+async def list_duplicates(project_id: str = Depends(_d.project_dep), limit: int = Query(default=20000, le=20000)):
     db_manager = get_db_manager()
     groups = db_manager.duplicate_groups(project_id, limit=limit)
     total_files = sum(g["count"] for g in groups)
@@ -63,7 +63,7 @@ async def list_duplicates(project_id: str = Query(default="default"), limit: int
 
 
 @router.post("/api/v1/duplicates/merge-tags")
-async def merge_duplicates_into_tags(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def merge_duplicates_into_tags(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """把"副本所在目录名"变成保留文件的标签，然后删掉副本。
 
     这样一个音效只留一份物理文件，多分类归属靠标签表达，不再占双倍空间。
@@ -152,14 +152,14 @@ async def merge_duplicates_into_tags(payload: Dict[str, Any], project_id: str = 
 
 
 @router.get("/api/v1/duplicates/ignored")
-async def list_ignored_duplicates(project_id: str = Query(default="default")):
+async def list_ignored_duplicates(project_id: str = Depends(_d.project_dep)):
     """被标记为"有意保留多个分类副本"的组。"""
     db_manager = get_db_manager()
     return {"success": True, "groups": db_manager.list_ignored_duplicate_groups(project_id)}
 
 
 @router.post("/api/v1/duplicates/ignore")
-async def ignore_duplicate(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def ignore_duplicate(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """忽略一组重复：同一个音效本来就要归到多个分类时用。"""
     sha = str(payload.get("sha256") or "").strip()
     if not sha:
@@ -171,7 +171,7 @@ async def ignore_duplicate(payload: Dict[str, Any], project_id: str = Query(defa
 
 
 @router.delete("/api/v1/duplicates/ignore/{sha256}")
-async def unignore_duplicate(sha256: str, project_id: str = Query(default="default")):
+async def unignore_duplicate(sha256: str, project_id: str = Depends(_d.project_dep)):
     db_manager = get_db_manager()
     removed = db_manager.unignore_duplicate_group(project_id, sha256)
     return {"success": True, "removed": removed}

@@ -1,3 +1,4 @@
+from api.routers import _deps as _d
 # -*- coding: utf-8 -*-
 """收藏夹接口。
 
@@ -7,7 +8,7 @@
 
 import logging
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Query, Depends
 
 from core.database import get_db_manager
 
@@ -17,7 +18,7 @@ router = APIRouter(tags=["favorites"])
 
 @router.get("/api/v1/favorites")
 async def list_favorites(
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
     limit: int = Query(default=500, le=2000),
 ):
     db_manager = get_db_manager()

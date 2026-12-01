@@ -9,7 +9,7 @@ import logging
 from pathlib import Path
 from typing import Optional, List, Dict, Any
 
-from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Body, HTTPException, Query, Depends
 from pydantic import BaseModel, Field
 
 from core.errors import SoundBotAPIError
@@ -674,7 +674,7 @@ async def reanalyze_db_file(
 
 
 @router.post("/api/v1/db/duplicates/resolve")
-async def resolve_duplicates(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def resolve_duplicates(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """处理重复文件的"多余副本"。
 
     - backup：**复制**到备份目录（原文件与库记录都保留），并写一份可撤回的清单
@@ -759,7 +759,7 @@ async def resolve_duplicates(payload: Dict[str, Any], project_id: str = Query(de
 
 
 @router.post("/api/v1/db/folder/precheck")
-async def precheck_folder_import(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def precheck_folder_import(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """导入前的重复预检：这个目录里有多少文件已经以"同名同大小"存在于库里。
 
     只看文件名 + 字节数，不读内容，所以很快；用来提醒"这个包可能已经导入过"。
@@ -826,7 +826,7 @@ async def rescan_status():
 
 @router.post("/api/v1/db/library/rescan")
 async def start_library_rescan(payload: Dict[str, Any] = None, background_tasks: BackgroundTasks = None,
-                               project_id: str = Query(default="default")):
+                               project_id: str = Depends(_d.project_dep)):
     """扫描库目录，找回"磁盘上有、库里没有"的文件（比如从回收站还原的）。
 
     传 dry_run=true 只统计不写入。
@@ -884,7 +884,7 @@ async def start_library_rescan(payload: Dict[str, Any] = None, background_tasks:
 
 
 @router.get("/api/v1/db/review/targets")
-async def review_targets(limit: int = Query(default=400, ge=1, le=1000), project_id: str = Query(default="default")):
+async def review_targets(limit: int = Query(default=400, ge=1, le=1000), project_id: str = Depends(_d.project_dep)):
     """归类目标目录候选：库里已有文件所在的目录（按文件数排序）。"""
     db_manager = get_db_manager()
     with db_manager.get_cursor() as cursor:
@@ -908,7 +908,7 @@ async def review_unclassified(
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     keyword: str = Query(default=""),
-    project_id: str = Query(default="default"),
+    project_id: str = Depends(_d.project_dep),
 ):
     """待归类文件列表（_待归类 / 待人工判断 目录下的文件）。"""
     db_manager = get_db_manager()
@@ -1130,7 +1130,7 @@ async def batch_delete_db_files(payload: BatchDeleteRequest):
 
 
 @router.get("/api/v1/db/library/folder-health")
-async def library_folder_health(project_id: str = Query(default="default"), limit: int = 200):
+async def library_folder_health(project_id: str = Depends(_d.project_dep), limit: int = 200):
     """检测库里的目录是否还存在于磁盘（改名/移动会导致不一致）。"""
     from core.library_health import folder_health
 
@@ -1176,7 +1176,7 @@ async def retry_folder_index(payload: RetryFolderRequest, background_tasks: Back
 
 
 @router.get("/api/v1/library/roots")
-async def library_roots(project_id: str = Query(default="default")):
+async def library_roots(project_id: str = Depends(_d.project_dep)):
     """返回素材库的真实根目录。
 
     主进程要用它做文件操作边界（写文件、重命名、送回收站只放行这些目录以内）。
@@ -1229,7 +1229,7 @@ def _scan_disk_by_name_size(search_roots):
 
 
 @router.post("/api/v1/db/library/repair-paths")
-async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), project_id: str = Query(default="default")):
+async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), project_id: str = Depends(_d.project_dep)):
     """磁盘上文件夹改名/移动后，把数据库里的旧路径按"同名同大小"修正回来。
 
     dry_run=True 只返回计划，不动数据库。
@@ -1392,7 +1392,7 @@ async def list_duplicate_backups(limit: int = Query(default=20, le=100)):
 
 
 @router.post("/api/v1/db/duplicates/restore")
-async def restore_duplicate_backup(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def restore_duplicate_backup(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """按备份清单把副本还原回**原来的目录**（仅还原缺失的文件，不覆盖已有文件）。"""
     import json as _json
     import shutil
@@ -1449,7 +1449,7 @@ async def restore_duplicate_backup(payload: Dict[str, Any], project_id: str = Qu
 
 
 @router.get("/api/v1/db/folder/stats")
-async def folder_stats(path: str = Query(...), project_id: str = Query(default="default")):
+async def folder_stats(path: str = Query(...), project_id: str = Depends(_d.project_dep)):
     """目录统计：文件数 / 有描述数 / 有标签数 / 总大小。"""
     db_manager = get_db_manager()
     stats = db_manager.folder_stats(project_id, path)
@@ -1458,7 +1458,7 @@ async def folder_stats(path: str = Query(...), project_id: str = Query(default="
 
 
 @router.post("/api/v1/db/folder/delete")
-async def delete_folder_records(payload: Dict[str, Any], project_id: str = Query(default="default")):
+async def delete_folder_records(payload: Dict[str, Any], project_id: str = Depends(_d.project_dep)):
     """删除目录下的文件记录。
 
     默认只删库内记录（描述、标签、索引一起删），保留磁盘源文件；
@@ -1592,7 +1592,7 @@ async def delete_db_file(path: str):
 
 
 @router.get("/api/v1/db/folder-stats")
-async def get_folder_stats(project_id: str = Query(default="default")):
+async def get_folder_stats(project_id: str = Depends(_d.project_dep)):
     """返回库内所有目录及其直接文件数，供左侧文件夹树构建。
 
     前端只拿到分页加载的文件，用它们反推目录树会得到不完整、不稳定的结果
@@ -1611,15 +1611,31 @@ async def get_folder_stats(project_id: str = Query(default="default")):
 
 
 @router.get("/api/v1/db/excluded")
-async def list_excluded(project_id: str = Query(default="default")):
+async def list_excluded(project_id: str = Depends(_d.project_dep)):
     """列出「已从库里移除、重读目录不会再补录」的文件。"""
     db_manager = get_db_manager()
     paths = db_manager.list_excluded_paths(project_id)
     return {"success": True, "count": len(paths), "paths": paths}
 
 
+@router.post("/api/v1/db/excluded")
+async def add_excluded(payload: Dict[str, Any] = Body(default={}), project_id: str = Depends(_d.project_dep)):
+    """把一批路径加进排除列表（重读目录不会再补录）。
+
+    用途（审计 D11）：投递到剪辑工程的片段不该被库根的目录扫描重新收进来 ——
+    那些文件是工程素材，不是库素材。前端投递成功后按需调用。
+    """
+    paths = [str(p) for p in (payload.get("paths") or []) if p]
+    reason = str(payload.get("reason") or "delivered")
+    if not paths:
+        return {"success": True, "added": 0}
+    db_manager = get_db_manager()
+    added = db_manager.add_excluded_paths(project_id, paths, reason=reason)
+    return {"success": True, "added": added, "paths": paths[:20]}
+
+
 @router.delete("/api/v1/db/excluded")
-async def clear_excluded(project_id: str = Query(default="default")):
+async def clear_excluded(project_id: str = Depends(_d.project_dep)):
     """清空排除列表：之后重读目录又会把这些文件补录回来。"""
     db_manager = get_db_manager()
     removed = db_manager.clear_excluded_paths(project_id)

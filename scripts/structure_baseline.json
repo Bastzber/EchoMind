@@ -122,6 +122,7 @@
     "POST /api/v1/db/broken/recheck",
     "POST /api/v1/db/duplicates/resolve",
     "POST /api/v1/db/duplicates/restore",
+    "POST /api/v1/db/excluded",
     "POST /api/v1/db/file/{path:path}/reanalyze",
     "POST /api/v1/db/file/{path:path}/rename",
     "POST /api/v1/db/files/delete",

@@ -64,6 +64,7 @@
     "GET /api/v1/jobs/{job_id}",
     "GET /api/v1/knowledge/available",
     "GET /api/v1/library/roots",
+    "GET /api/v1/maintenance/doctor",
     "GET /api/v1/model/status",
     "GET /api/v1/projects",
     "GET /api/v1/projects/recent",

@@ -3145,6 +3145,139 @@ ipcMain.handle('dialog-save', async (event, options) => {
     }
   });
 
+  // ===== 诊断包 =====
+  // 用户报问题时让他点一下，把这个 zip 发过来：日志尾巴、库状态、脱敏配置、环境信息。
+  // 不偷偷上传任何东西，包留在本机，用户自己决定发给谁。
+  ipcMain.handle('diagnostics-bundle', async () => {
+    const os = require('os');
+    const fsPromises = fsSync.promises;
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    const userData = app.getPath('userData');
+    const logDir = path.join(userData, 'logs');
+    const baseDir = (() => {
+      try { return app.getPath('desktop'); } catch (_e) { return app.getPath('documents'); }
+    })();
+    const outDir = path.join(baseDir, 'EchoMind-诊断包');
+    const tmpDir = path.join(os.tmpdir(), 'echomind-diag-' + Date.now());
+
+    const tail = (file, bytes) => {
+      try {
+        const stat = fsSync.statSync(file);
+        const start = Math.max(0, stat.size - bytes);
+        const fd = fsSync.openSync(file, 'r');
+        const buf = Buffer.alloc(stat.size - start);
+        fsSync.readSync(fd, buf, 0, buf.length, start);
+        fsSync.closeSync(fd);
+        return buf.toString('utf8');
+      } catch (_e) { return ''; }
+    };
+    const redact = (text) => {
+      const user = (() => { try { return os.userInfo().username; } catch (_e) { return ''; } })();
+      let out = String(text || '');
+      if (user) out = out.split(user).join('<user>');
+      out = out.replace(/("?(?:api[_-]?key|token|secret|password|passwd)"?\s*[:=]\s*)"[^"]*"/gi, '$1"***"');
+      return out;
+    };
+
+    try {
+      await fsPromises.mkdir(tmpDir, { recursive: true });
+      await fsPromises.mkdir(outDir, { recursive: true });
+
+      // 1) 日志：主进程日志 + 当天后端日志，各取尾部 2MB
+      const logFiles = [];
+      try {
+        for (const name of fsSync.readdirSync(logDir)) {
+          const full = path.join(logDir, name);
+          const stat = fsSync.statSync(full);
+          if (stat.isFile() && /\.log(\.1)?$/.test(name)) logFiles.push({ name, full, mtime: stat.mtimeMs });
+        }
+      } catch (_e) { /* 没有日志目录也照打 */ }
+      logFiles.sort((a, b) => b.mtime - a.mtime);
+      for (const item of logFiles.slice(0, 3)) {
+        await fsPromises.writeFile(path.join(tmpDir, item.name.replace(/[^\w.-]/g, '_')), redact(tail(item.full, 2 * 1024 * 1024)), 'utf8');
+      }
+
+      // 2) 最近错误单独抽一份
+      const errLines = [];
+      for (const item of logFiles.slice(0, 2)) {
+        const text = tail(item.full, 1024 * 1024);
+        for (const line of text.split(/\r?\n/)) {
+          if (/\b(ERROR|WARN|Traceback|Exception)\b/.test(line)) errLines.push(line);
+        }
+      }
+      await fsPromises.writeFile(
+        path.join(tmpDir, 'errors.txt'),
+        redact(errLines.slice(-50).join('\n')) || '（最近没有 ERROR/WARN，挺好的）',
+        'utf8'
+      );
+
+      // 3) 库状态：走体检接口（只算数）
+      const pid = activeProjectId || '';
+      let doctor = null;
+      try {
+        doctor = await requestBackendJson(`${apiBaseUrl}/maintenance/doctor?project_id=${encodeURIComponent(pid)}`, { timeoutMs: 60000 });
+      } catch (error) {
+        doctor = { error: String(error?.message || error) };
+      }
+      await fsPromises.writeFile(path.join(tmpDir, 'library.json'), JSON.stringify(doctor, null, 2), 'utf8');
+
+      // 4) 脱敏配置
+      const settings = {};
+      for (const name of ['delivery.json', 'global-search.json', 'settings.json', 'telemetry.json']) {
+        try {
+          settings[name] = JSON.parse(fsSync.readFileSync(path.join(userData, name), 'utf8'));
+        } catch (_e) { /* 没有就算了 */ }
+      }
+      await fsPromises.writeFile(path.join(tmpDir, 'settings-redacted.json'), redact(JSON.stringify(settings, null, 2)), 'utf8');
+
+      // 5) 环境
+      const disks = [];
+      try {
+        for (const d of ['C:', 'D:', 'E:', 'F:']) {
+          try {
+            const st = await fsPromises.statfs(d + '\\');
+            disks.push({ drive: d, freeGB: Math.round((st.bfree * st.bsize) / 1e9) });
+          } catch (_e) { /* 盘不存在 */ }
+        }
+      } catch (_e) { /* ignore */ }
+      const env = {
+        buildStamp: (() => { try { return require(__dirname + '/package.json').buildStamp || ''; } catch (_e) { return ''; } })(),
+        appVersion: app.getVersion(),
+        electron: process.versions.electron,
+        chrome: process.versions.chrome,
+        node: process.versions.node,
+        os: os.version ? os.version() : os.release(),
+        arch: process.arch,
+        cpus: os.cpus().length,
+        totalMemGB: Math.round(os.totalmem() / 1e9),
+        freeMemGB: Math.round(os.freemem() / 1e9),
+        uptimeMin: Math.round(process.uptime() / 60),
+        appPath: app.getAppPath(),
+        userData,
+        backendPort,
+        activeProjectId,
+        disks,
+      };
+      await fsPromises.writeFile(path.join(tmpDir, 'environment.json'), redact(JSON.stringify(env, null, 2)), 'utf8');
+
+      // 6) 打包（用系统 Compress-Archive，不引依赖，也不弹窗）
+      const zipPath = path.join(outDir, `EchoMind-诊断包-${stamp}.zip`);
+      const ps = [`Compress-Archive -Path '${tmpDir}\\*' -DestinationPath '${zipPath}' -CompressionLevel Optimal -Force`].join(';');
+      await new Promise((resolve, reject) => {
+        const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', ps], {
+          windowsHide: true,
+        });
+        child.on('error', reject);
+        child.on('exit', (code) => (code === 0 ? resolve() : reject(new Error('压缩失败，退出码 ' + code))));
+      });
+      try { await fsPromises.rm(tmpDir, { recursive: true, force: true }); } catch (_e) { /* ignore */ }
+      return { ok: true, path: zipPath, sizeMB: Math.round(fsSync.statSync(zipPath).size / 1048576 * 10) / 10 };
+    } catch (error) {
+      try { await fsPromises.rm(tmpDir, { recursive: true, force: true }); } catch (_e) { /* ignore */ }
+      return { ok: false, error: error?.message || String(error) };
+    }
+  });
+
   ipcMain.handle('updater-restart', async () => {
     app.relaunch();
     app.exit(0);

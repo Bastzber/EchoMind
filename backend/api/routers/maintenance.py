@@ -88,6 +88,73 @@ async def prune_empty_collections(
     }
 
 
+def _doctor_counts(db_manager, project_id: str) -> Dict[str, Any]:
+    """数据体检：只算数，不改任何东西。慢的（磁盘存在性）放到线程里。"""
+    out: Dict[str, Any] = {}
+    with db_manager.get_cursor() as cursor:
+        out["files"] = int(cursor.execute(
+            "SELECT COUNT(*) FROM files WHERE project_id=?", (project_id,)).fetchone()[0])
+        out["zeroDuration"] = int(cursor.execute(
+            "SELECT COUNT(*) FROM files WHERE project_id=? AND (duration <= 0 OR sample_rate <= 0)",
+            (project_id,)).fetchone()[0])
+        out["missingHash"] = int(cursor.execute(
+            "SELECT COUNT(*) FROM files WHERE project_id=? AND (sha256 IS NULL OR TRIM(sha256)='')",
+            (project_id,)).fetchone()[0])
+        out["duplicateNames"] = int(cursor.execute(
+            "SELECT COUNT(*) FROM (SELECT filename FROM files WHERE project_id=? "
+            "GROUP BY filename HAVING COUNT(*) > 1)", (project_id,)).fetchone()[0])
+        out["duplicateNameFiles"] = int(cursor.execute(
+            "SELECT COALESCE(SUM(c),0) FROM (SELECT COUNT(*) AS c FROM files WHERE project_id=? "
+            "GROUP BY filename HAVING COUNT(*) > 1)", (project_id,)).fetchone()[0])
+        out["tags"] = int(cursor.execute(
+            "SELECT COUNT(*) FROM tags WHERE project_id=?", (project_id,)).fetchone()[0])
+    try:
+        counts = db_manager.get_artifact_counts(project_id)
+        out["waveformPending"] = int((counts.get("waveform") or {}).get("pending", 0))
+        out["waveformFailed"] = int((counts.get("waveform") or {}).get("failed", 0))
+    except Exception:
+        out["waveformPending"] = 0
+        out["waveformFailed"] = 0
+    return out
+
+
+def _count_missing_files(db_manager, project_id: str) -> int:
+    """磁盘上已经不存在的记录数（65k 条 stat 要几秒，必须放线程池）。"""
+    import os as _os
+    missing = 0
+    with db_manager.get_cursor() as cursor:
+        rows = cursor.execute("SELECT path FROM files WHERE project_id=?", (project_id,)).fetchall()
+    for row in rows:
+        p = str((row[0] if not isinstance(row, dict) else row.get("path")) or "")
+        if not p:
+            continue
+        try:
+            if not _os.path.exists(p):
+                missing += 1
+        except OSError:
+            missing += 1
+    return missing
+
+
+@router.get("/api/v1/maintenance/doctor")
+async def data_doctor(project_id: str = Depends(_d.project_dep), deep: bool = Query(default=True)):
+    """数据体检：各类「脏数据」计数。deep=false 时跳过磁盘存在性扫描（快）。"""
+    from starlette.concurrency import run_in_threadpool
+
+    db_manager = get_db_manager()
+    try:
+        counts = await run_in_threadpool(_doctor_counts, db_manager, project_id)
+        if deep:
+            counts["missingFiles"] = await run_in_threadpool(_count_missing_files, db_manager, project_id)
+        else:
+            counts["missingFiles"] = -1
+        counts["success"] = True
+        return counts
+    except Exception as exc:
+        logger.error("[体检] 失败: %s", exc)
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @router.post("/api/v1/maintenance/backfill-durations")
 async def backfill_durations(
     project_id: str = Depends(_d.project_dep),

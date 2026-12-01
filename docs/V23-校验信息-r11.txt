@@ -1,0 +1,25 @@
+EchoMind 测试版 V23 · r11
+生成时间：2026-12-01 20:20（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r11.zip
+大小：70.4 MB（73841940 字节）
+sha256：4634ec47831cf984ea592eb7f8830517b6141f26cafc22c84988e2aac991329a
+version / baseVersion：0.3.0-beta.23-r11 / 0.3.0-beta.23
+
+本轮两件：
+1 一键诊断包：设置 → 关于与更新 → 导出诊断包
+  产出 C:\Users\<你>\Desktop\EchoMind-诊断包\EchoMind-诊断包-<时间>.zip
+  内含 soundbot-main.log / soundbot-main.log.1 / soundmind_YYYYMMDD.log（各尾部 2MB）、
+  errors.txt（最近 50 条 ERROR/WARN）、library.json（体检计数）、
+  settings-redacted.json（口令类全部打成 ***，用户名替换成 <user>）、
+  environment.json（buildStamp/Electron/Chrome/Node/系统/CPU/内存/磁盘/端口）
+  实测：0.2 MB，7 个文件，内容正确，不偷偷上传任何东西
+
+2 数据体检：设置 → 关于与更新 → 数据体检
+  后端 GET /api/v1/maintenance/doctor 返回：files / zeroDuration / missingHash /
+  duplicateNames / duplicateNameFiles / waveformPending / waveformFailed / missingFiles / tags
+  前端逐项给修复入口：重算时长（backfill-durations）、补波形（index/reconcile kinds=waveform）、
+  补哈希（db/hash/backfill）、修复路径（打开修复路径弹窗）；同名只提示不处理
+  本机实测：65,125 条 / 零时长 0 / 缺哈希 0 / 同名 724 组 1,968 个 /
+            缺波形待补 5 / 失败 2 / 磁盘缺失 0 / 标签 5,141

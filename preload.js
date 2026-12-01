@@ -124,6 +124,12 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
 
+  // 诊断包（把日志 + 库状态 + 环境打成 zip，用户手动发给我们）
+  diagnostics: {
+    export: () => ipcRenderer.invoke('diagnostics-bundle'),
+    reveal: (filePath) => ipcRenderer.invoke('file-import', 'reveal-in-explorer', filePath),
+  },
+
   // 菜单事件监听
   onMenuEvent: (callback) => {
     ipcRenderer.on('menu-new-project', (event, ...args) => callback(event, 'menu-new-project', ...args));

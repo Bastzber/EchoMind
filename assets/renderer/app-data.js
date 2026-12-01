@@ -1473,8 +1473,19 @@ document.addEventListener('DOMContentLoaded', async () => {
             return;
         }
                 
-        const startSec = selectionStart / 1000;
-        const endSec = selectionEnd / 1000;
+        let startSec = selectionStart / 1000;
+        let endSec = selectionEnd / 1000;
+        // 范围先收敛到真实时长，别把「裁切范围超出音频时长」这种 400 丢给后端再弹错
+        const knownDuration = Number(currentSound.waveformDuration || currentSound.duration) || 0;
+        if (knownDuration > 0 && endSec > knownDuration + 0.01) {
+            endSec = knownDuration;
+            if (startSec >= endSec) startSec = Math.max(0, endSec - 0.05);
+            console.warn('[拖拽] 选区超出音频时长，已收敛到', startSec.toFixed(2), '-', endSec.toFixed(2));
+        }
+        if (endSec - startSec < 0.05) {
+            console.warn('[拖拽] 选区太短，跳过生成');
+            return;
+        }
         const filePath = currentSound.path || currentSound.filePath;
         const selectionKey = `${filePath}_${startSec}_${endSec}`;
                 
@@ -1500,7 +1511,14 @@ document.addEventListener('DOMContentLoaded', async () => {
             try {
                 let result;
                 if (window.electronAPI && window.electronAPI.backendAPI) {
-                    result = await window.electronAPI.backendAPI.exportClip(filePath, startSec, endSec);
+                    // 索引任务正忙时后端可能迟迟不返回；超时就退避重试一次，别直接判失败
+                    result = await window.electronAPI.backendAPI.exportClip(filePath, startSec, endSec)
+                        .catch(async (error) => {
+                            if (error?.code !== 'BACKEND_TIMEOUT') throw error;
+                            console.warn('[拖拽] 裁切超时，2 秒后重试一次');
+                            await new Promise(r => setTimeout(r, 2000));
+                            return window.electronAPI.backendAPI.exportClip(filePath, startSec, endSec);
+                        });
                 } else {
                     const response = await rendererApi.fetch('/api/export/clip', {
                         method: 'POST',

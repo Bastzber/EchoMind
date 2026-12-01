@@ -1806,6 +1806,9 @@ function createBackendRequest(action, data = {}) {
         options: {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
+          // 裁切要走解码 + 写盘，索引任务正忙时会排到后面。
+          // 60 秒的默认超时太紧（诊断包里出现过「后端无响应（可能正在索引）」），单独放宽到 180 秒。
+          timeoutMs: 180000,
           body: JSON.stringify({
             path: data.filePath,
             start: data.start,

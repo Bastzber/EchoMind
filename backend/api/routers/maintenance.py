@@ -115,6 +115,29 @@ def _doctor_counts(db_manager, project_id: str) -> Dict[str, Any]:
     except Exception:
         out["waveformPending"] = 0
         out["waveformFailed"] = 0
+    # 损坏文件（artifact state=failed）+ 失败原因分布：
+    # 前端拿这个解释「为什么这条没有波形」，比只给个数字有用
+    try:
+        with db_manager.get_cursor() as cursor:
+            rows = cursor.execute(
+                "SELECT kind, COALESCE(error_code,'') AS code, COUNT(*) AS c "
+                "FROM file_artifacts a JOIN files f ON f.file_uuid=a.file_uuid "
+                "WHERE a.project_id=? AND a.state='failed' "
+                "GROUP BY kind, code ORDER BY c DESC LIMIT 6",
+                (project_id,),
+            ).fetchall()
+        out["brokenReasons"] = [
+            {"kind": str(r["kind"]), "code": str(r["code"]), "count": int(r["c"])} for r in rows
+        ]
+        with db_manager.get_cursor() as cursor:
+            out["brokenFiles"] = int(cursor.execute(
+                "SELECT COUNT(DISTINCT a.file_uuid) FROM file_artifacts a "
+                "JOIN files f ON f.file_uuid=a.file_uuid "
+                "WHERE a.project_id=? AND a.state='failed'", (project_id,)).fetchone()[0])
+    except Exception as exc:
+        logger.warning("[体检] 损坏文件统计失败: %s", exc)
+        out["brokenFiles"] = 0
+        out["brokenReasons"] = []
     return out
 
 

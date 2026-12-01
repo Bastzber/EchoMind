@@ -61,6 +61,9 @@ async function openDataDoctor() {
       + doctorRow('waveform', '缺波形', data.waveformPending, '点「补波形」排队重算（失败 ' + (data.waveformFailed || 0) + ' 条）', '补波形')
       + doctorRow('files', '磁盘上找不到', data.missingFiles, Number(data.missingFiles) < 0 ? '本次没扫（deep=false）' : '这些记录指向的文件不在了，走「修复路径」按同名同大小找回', '修复路径')
       + doctorRow('hash', '没有 sha256', data.missingHash, '重复检测和路径修复的第二层匹配都靠它', '补哈希')
+      + doctorRow('broken', '损坏文件（解码失败）', data.brokenFiles, (data.brokenReasons || []).length
+          ? (data.brokenReasons || []).map(function (r) { return r.kind + ':' + (r.code || '无错误码') + ' ×' + r.count; }).join(' · ')
+          : '这些文件解不出波形/音频，列表里显示空波形', '查看')
       + doctorRow('names', '同名文件（仅提示）', data.duplicateNames, '共 ' + (data.duplicateNameFiles || 0) + ' 个文件同名，属于正常现象（02.WAV × 18 这种）', '')
       + '<div class="mt-3 text-[11px] opacity-50">共 ' + (data.files || 0).toLocaleString() + ' 条记录 · 标签 ' + (data.tags || 0) + ' 个</div>';
   };
@@ -98,6 +101,11 @@ async function openDataDoctor() {
       } else if (kind === 'files') {
         overlay.remove();
         await repairLibraryPaths();
+        return;
+      } else if (kind === 'broken') {
+        // 复用现成的「损坏文件」面板（分类查看 + 单个/批量清理）
+        overlay.remove();
+        document.getElementById('brokenFilesBtn')?.click();
         return;
       }
       setTimeout(load, 2500);

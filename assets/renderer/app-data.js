@@ -50,6 +50,10 @@ const repairLibraryPaths = async (button) => {
         '    <div id="rpBar" class="h-full" style="width: 8%; background: linear-gradient(90deg,#4b6bd6,#6b8afd); transition: width .3s;"></div>',
         '  </div>',
         '  <div id="rpLog" class="mt-3 rounded-lg p-2.5 text-[11px] leading-relaxed font-mono overflow-hidden" style="height: 92px; background: #0d0e12; border: 1px solid var(--border-color); color: var(--text-secondary);"></div>',
+        '  <div id="rpAmbigWrap" class="mt-3 hidden">',
+        '    <div class="text-[11px] mb-1" style="color: var(--text-secondary);">下列同名文件分不清，请挑一个（默认选哈希对得上的那个）：</div>',
+        '    <div id="rpAmbig" class="rounded-lg p-2 text-[11px]" style="max-height: 150px; overflow-y: auto; background: var(--bg-tertiary); border: 1px solid var(--border-color);"></div>',
+        '  </div>',
         '  <div class="flex items-center gap-2 mt-4 text-xs" style="color: var(--text-secondary);">',
         '    <span id="rpElapsed">已用 0 秒</span><span class="flex-1"></span>',
         '    <button id="rpCancel" class="px-3 py-1.5 rounded-lg border hover:bg-white/5" style="border-color: var(--border-color);">关掉</button>',
@@ -150,11 +154,45 @@ const repairLibraryPaths = async (button) => {
             return;
         }
         planToken = preview.plan_token || '';
-        setPhase('planned', '找到 ' + preview.fixable + ' 条可修复',
-            '只改数据库里记的路径，不动任何音频文件；多候选的 ' + (preview.ambiguous || 0) + ' 条这次跳过');
-        pushLog('扫描完成：缺失 ' + preview.missing + ' 条，可修复 ' + preview.fixable + ' 条');
+        const layers = preview.by_layer || {};
+        setPhase('planned', '找到 ' + preview.fixable + ' 条可自动修',
+            '需你确认 ' + (preview.ambiguous || 0) + ' 条 · 找不到 ' + (preview.not_found || 0) + ' 条'
+            + '　（库根重映射 ' + (layers.root_remap || 0) + ' / 相对路径 ' + (layers.tail || 0)
+            + ' / 哈希 ' + (layers.hash || 0) + ' / 父目录 ' + (layers.parent || 0) + ' / 唯一 ' + (layers.unique || 0) + '）');
+        pushLog('扫描完成：缺失 ' + preview.missing + ' 条，自动可修 ' + preview.fixable + ' 条');
+        if (preview.ambiguous) pushLog('同名歧义 ' + preview.ambiguous + ' 条，列在下面等你挑');
+
+        const picks = new Map();
+        const ambiguousItems = Array.isArray(preview.ambiguous_items) ? preview.ambiguous_items : [];
+        if (ambiguousItems.length) {
+            const wrap = $('rpAmbigWrap');
+            const box = $('rpAmbig');
+            box.innerHTML = ambiguousItems.map((group, gi) => {
+                const suggested = group.suggest || (group.candidates[0] && group.candidates[0].path) || '';
+                picks.set(group.old_path, suggested);
+                const options = (group.candidates || []).map((cand) => {
+                    const tail = String(cand.path).replace(/\\/g, '/').split('/').slice(-3).join('/');
+                    return '<option value="' + String(cand.path).replace(/"/g, '&quot;')
+                        + '"' + (cand.path === suggested ? ' selected' : '') + '>'
+                        + tail + (cand.score === 1 ? ' ✓哈希' : '') + '　' + String(cand.sha256 || '').slice(0, 8) + '</option>';
+                }).join('');
+                return '<div class="mb-2" data-old="' + String(group.old_path).replace(/"/g, '&quot;') + '">'
+                    + '<div style="color: var(--text-primary);">' + String(group.filename || group.old_path).split(/[\\/]/).pop()
+                    + '　<span style="opacity:.6">' + (group.size ? (group.size / 1024).toFixed(0) + ' KB' : '') + '</span></div>'
+                    + '<select class="rp-pick mt-1 w-full rounded px-2 py-1 text-[11px]" style="background:#0d0e12;border:1px solid var(--border-color);color:var(--text-primary)">'
+                    + options + '</select></div>';
+            }).join('');
+            box.querySelectorAll('select.rp-pick').forEach((sel) => {
+                sel.addEventListener('change', () => {
+                    const row = sel.closest('[data-old]');
+                    if (row) picks.set(row.getAttribute('data-old'), sel.value);
+                });
+            });
+            wrap.classList.remove('hidden');
+        }
+
         const confirmBtn = $('rpConfirm');
-        confirmBtn.textContent = '确认修正 ' + preview.fixable + ' 条';
+        confirmBtn.textContent = '确认修正 ' + (preview.fixable + ambiguousItems.length) + ' 条';
         confirmBtn.classList.remove('hidden');
 
         const result = await new Promise((resolve) => {
@@ -162,7 +200,10 @@ const repairLibraryPaths = async (button) => {
                 setPhase('apply', '正在写入数据库', '逐条改路径，单条冲突不影响其余');
                 pushLog('开始写入…');
                 try {
-                    const res = await rendererApi.post(api, { dry_run: false, plan_token: planToken }, { timeoutMs: 900000 });
+                    const decisions = Array.from(picks.entries())
+                        .filter(([, newPath]) => !!newPath)
+                        .map(([oldPath, newPath]) => ({ old_path: oldPath, new_path: newPath }));
+                    const res = await rendererApi.post(api, { dry_run: false, plan_token: planToken, decisions }, { timeoutMs: 900000 });
                     resolve(res);
                 } catch (error) {
                     resolve({ __error: error });

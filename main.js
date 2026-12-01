@@ -220,14 +220,23 @@ async function getLibraryRoots() {
     return cachedLibraryRoots.roots;
   }
   try {
-    const data = await requestBackendJson(`${apiBaseUrl}/api/v1/library/roots`);
+    // 注意：apiBaseUrl 本身已经以 /api/v1 结尾，这里再拼就是 /api/v1/api/v1 → 404。
+    // 404 的连锁反应很隐蔽：库根取不到 → 边界退化成「用户数据/安装/临时」三条 →
+    // 所有库内文件判「路径不在素材库范围内」→ 删除源文件、重命名全坏。
+    const data = await requestBackendJson(`${apiBaseUrl}/library/roots`);
     const roots = Array.isArray(data?.roots) ? data.roots.map(String).filter(Boolean) : [];
     cachedLibraryRoots = { roots, at: now };
     return roots;
-  } catch (_error) {
+  } catch (error) {
+    // 取不到库根时不要静默：这会直接影响删除/重命名的边界判断
+    console.warn('[LibraryRoots] 读取库根失败，沿用缓存/兜底边界:', error?.message || error);
+    libraryRootsFallbackUsed = true;
     return cachedLibraryRoots.roots;
   }
 }
+
+// 供 assertInsideRoots 判断：这次边界是不是「退化」的（库根没读到）
+let libraryRootsFallbackUsed = false;
 
 // 库根改名后，库里存的绝对路径会指向旧根，文件看着「不存在」。
 // 这里按当前库根 + 尾部相对路径重映射一次，返回真实存在的路径（找不到返回空串）。
@@ -3572,7 +3581,7 @@ ipcMain.handle('dialog-save', async (event, options) => {
           fs.renameSync(oldPath, newPath);
           try {
             const encodedOld = encodeURIComponent(oldPath);
-            await requestBackendJson(`${apiBaseUrl}/api/v1/db/file/${encodedOld}/rename`, {
+            await requestBackendJson(`${apiBaseUrl}/db/file/${encodedOld}/rename`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ new_name: newName })

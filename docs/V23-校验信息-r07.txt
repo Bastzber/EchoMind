@@ -1,0 +1,25 @@
+EchoMind 测试版 V23 · r07
+生成时间：2026-12-01 18:35（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r07.zip
+大小：70.4 MB（73834457 字节）
+sha256：cf3c80c94bf0713e3a7a31b7d6c077a5dd1a1338a6e0904eb13e71d10c0781f1
+version / baseVersion：0.3.0-beta.23-r07 / 0.3.0-beta.23
+内容：app.asar（buildStamp r07）+ 后端 exe（分层匹配 + 删除/重命名 URL 修复）+ PR 面板
+
+本轮两件事：
+A 删除源文件 / 重命名全坏（P0 紧急）
+  根因：main.js 两处把 apiBaseUrl（已含 /api/v1）又拼了一次 /api/v1 → 404
+        → 库根取不到 → 边界退化成「用户数据/安装/临时」三条 → 所有库内文件判越界
+  修复：去掉多余的 /api/v1（main.js 库根读取 + 重命名）；库根读取失败改为 console.warn 并标记；
+        删除失败提示延长
+  实测：库内测试副本走 trashFiles → success:true、文件离开目录、日志里
+        /api/v1/api/v1 命中 0 次，/library/roots 正常
+
+B 修复路径同名歧义（分层匹配）
+  L1 库根重映射 / L2 相对路径尾部 / L3 sha256 / L4 父目录名 / L5 唯一候选 / L6 歧义明细
+  dry-run 返回 by_layer 与 ambiguous_items（含候选、哈希前 16 位、mtime、建议项）
+  前端弹窗显示「自动可修 N · 需你确认 M · 找不到 K」，歧义逐条下拉选，确认时带 decisions
+  单元测试：18 个同名 02.WAV 中按 sha256 精确命中第 7 个；无哈希时返回 8 个候选；
+           相对尾部命中 pack3

@@ -1286,6 +1286,147 @@ def _scan_disk_by_name_size(search_roots, progress=None):
     return disk_index, scanned
 
 
+def _file_sha256(path: str) -> str:
+    """算一个文件的 sha256（分块读，1MB）。只在候选真的需要区分时才调用。"""
+    import hashlib
+    h = hashlib.sha256()
+    try:
+        with open(path, "rb") as fh:
+            while True:
+                chunk = fh.read(1 << 20)
+                if not chunk:
+                    break
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return ""
+
+
+def _tail_segments(path: str, n: int) -> str:
+    parts = [p for p in str(path).replace("\\", "/").split("/") if p]
+    return "/".join(parts[-n:]).lower() if parts else ""
+
+
+def _plan_repair(missing, disk_index, hashes=None):
+    """分层匹配：库根重映射 → 相对尾部 → sha256 → 父目录名 → 唯一候选 → 歧义明细。
+
+    为什么不能只靠「文件名 + 大小」：本机 999 组重名（02.WAV 有 18 个），
+    一遇重名就放弃，等于把 323 条永远判死。这里按信号强弱逐层收敛，
+    真分不清的返回候选明细，交给用户一次性确认，而不是静默丢掉。
+    """
+    hash_cache = hashes if hashes is not None else {}
+    by_name: Dict[str, List[Any]] = {}
+    for (name, size), paths in disk_index.items():
+        bucket = by_name.setdefault(str(name), [])
+        for p in paths:
+            bucket.append((str(p), int(size or 0)))
+
+    plan: List[Dict[str, Any]] = []
+    ambiguous_items: List[Dict[str, Any]] = []
+    not_found = 0
+    by_layer: Dict[str, int] = {"root_remap": 0, "tail": 0, "hash": 0, "parent": 0, "unique": 0}
+
+    def sha_of(p: str) -> str:
+        if p not in hash_cache:
+            hash_cache[p] = _file_sha256(p)
+        return hash_cache[p]
+
+    for record in missing:
+        file_uuid, old_path, filename, size, expected_sha = record
+        size = int(size or 0)
+        candidates = by_name.get(str(filename), [])
+        if not candidates:
+            not_found += 1
+            continue
+        same_size = [c for c in candidates if c[1] == size]
+        if not same_size:
+            not_found += 1
+            continue
+
+        # 同盘优先：跨盘同名同大小基本是另一份素材
+        old_drive = os.path.splitdrive(str(old_path))[0].lower()
+        same_drive = [c for c in same_size if os.path.splitdrive(c[0])[0].lower() == old_drive]
+        pool = same_drive or same_size
+
+        if len(pool) == 1:
+            plan.append({"file_uuid": file_uuid, "old": old_path, "new": pool[0][0], "layer": "unique"})
+            by_layer["unique"] += 1
+            continue
+
+        # L2/L1：相对尾部（N=4..2）；全路径尾部命中即「库根重映射」
+        tail_hits = []
+        for n in (4, 3, 2):
+            tail = _tail_segments(old_path, n)
+            if not tail:
+                continue
+            hits = [c[0] for c in pool if str(c[0]).replace("\\", "/").lower().endswith(tail)]
+            if len(hits) == 1:
+                tail_hits = hits
+                break
+            if len(hits) > 1:
+                pool = [(p, s) for (p, s) in pool if p in hits] or pool
+                break
+        if len(tail_hits) == 1:
+            layer = "root_remap" if old_drive and not str(tail_hits[0]).lower().startswith(old_drive.lower()) else "tail"
+            plan.append({"file_uuid": file_uuid, "old": old_path, "new": tail_hits[0], "layer": layer})
+            by_layer[layer] += 1
+            continue
+
+        # L3：sha256（库里 99.998% 有哈希；只对候选算，不全库算）
+        expected = str(expected_sha or "").strip().lower()
+        hash_hits = []
+        if expected:
+            for p, _s in pool:
+                if sha_of(p) == expected:
+                    hash_hits.append(p)
+            if len(hash_hits) == 1:
+                plan.append({"file_uuid": file_uuid, "old": old_path, "new": hash_hits[0], "layer": "hash"})
+                by_layer["hash"] += 1
+                continue
+            if len(hash_hits) > 1:
+                pool = [(p, s) for (p, s) in pool if p in hash_hits]
+
+        # L4：旧父目录名出现在候选路径里
+        old_parent = os.path.basename(os.path.dirname(str(old_path))).lower()
+        if old_parent:
+            parent_hits = [p for p, _s in pool if old_parent and old_parent in str(p).replace("\\", "/").lower()]
+            if len(parent_hits) == 1:
+                plan.append({"file_uuid": file_uuid, "old": old_path, "new": parent_hits[0], "layer": "parent"})
+                by_layer["parent"] += 1
+                continue
+
+        # L6：还是分不清 → 给候选明细，交给人工
+        scored = []
+        for p, _s in pool[:8]:
+            score = 0.0
+            if expected and sha_of(p) == expected:
+                score = 1.0
+            elif old_parent and old_parent in str(p).replace("\\", "/").lower():
+                score = 0.6
+            try:
+                mtime = datetime.fromtimestamp(os.path.getmtime(p)).isoformat(timespec="seconds")
+            except OSError:
+                mtime = ""
+            scored.append({
+                "path": p,
+                "score": round(score, 2),
+                "mtime": mtime,
+                "sha256": (sha_of(p)[:16] if expected else ""),
+            })
+        scored.sort(key=lambda item: (-item["score"], item["mtime"]), reverse=False)
+        ambiguous_items.append({
+            "file_uuid": file_uuid,
+            "old_path": old_path,
+            "filename": filename,
+            "size": size,
+            "sha256": expected[:16] if expected else "",
+            "candidates": scored,
+            "suggest": scored[0]["path"] if scored else "",
+        })
+
+    return plan, ambiguous_items, not_found, by_layer
+
+
 @router.get("/api/v1/db/library/repair-paths/progress")
 async def repair_paths_progress(project_id: str = Depends(_d.project_dep)):
     """修复路径的实时进度（前端进度条用）。
@@ -1312,13 +1453,13 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
 
     with db_manager.get_cursor() as cursor:
         rows = cursor.execute(
-            "SELECT file_uuid, path, filename, file_size FROM files WHERE project_id=?",
+            "SELECT file_uuid, path, filename, file_size, sha256 FROM files WHERE project_id=?",
             (project_id,),
         ).fetchall()
 
     missing = []
     by_name_size = {}
-    for file_uuid, path, filename, size in rows:
+    for file_uuid, path, filename, size, file_sha in rows:
         if os.path.exists(path):
             by_name_size.setdefault((str(filename), int(size or 0)), []).append(path)
         else:
@@ -1326,7 +1467,8 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
                 path_str = str(path or '')
                 if not any(path_str.startswith(prefix) for prefix in only_prefixes):
                     continue
-            missing.append((file_uuid, path, filename, size))
+            # sha256 一起带上：分层匹配的 L3 靠它区分重名文件
+            missing.append((file_uuid, path, filename, size, file_sha))
 
     # 磁盘扫描：在指定根目录（或旧路径的盘符根）下找同名同大小的文件
     search_roots = [str(item) for item in roots if item]
@@ -1358,22 +1500,8 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         lambda count, _dirpath: _repair_progress(project_id, phase="scan", scanned=count),
     )
 
-    plan = []
-    ambiguous = 0
-    not_found = 0
-    for file_uuid, path, filename, size in missing:
-        candidates = disk_index.get((str(filename), int(size or 0)), [])
-        if not candidates:
-            not_found += 1
-            continue
-        if len(candidates) > 1:
-            # 优先同盘
-            same_drive = [c for c in candidates if os.path.splitdrive(c)[0] == os.path.splitdrive(path)[0]]
-            candidates = same_drive or candidates
-        if len(candidates) > 1:
-            ambiguous += 1
-            continue
-        plan.append({"file_uuid": file_uuid, "old": path, "new": candidates[0]})
+    plan, ambiguous_items, not_found, by_layer = _plan_repair(missing, disk_index)
+    ambiguous = len(ambiguous_items)
 
     if dry_run:
         _repair_progress(
@@ -1401,7 +1529,9 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
             "scanned": scanned,
             "fixable": len(plan),
             "ambiguous": ambiguous,
+            "ambiguous_items": ambiguous_items[:200],
             "not_found": not_found,
+            "by_layer": by_layer,
             "samples": plan[:20],
             "plan_token": token,
         }
@@ -1414,6 +1544,26 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         scanned = int(cached["meta"].get("scanned") or scanned)
         ambiguous = int(cached["meta"].get("ambiguous") or 0)
         not_found = int(cached["meta"].get("not_found") or 0)
+
+    # 人工确认的条目：用户在同名候选里挑了哪一个，就按他挑的改。
+    # new_path 必须真存在、且必须在 missing 集合里（防前端传错/传刁）。
+    decisions = payload.get("decisions") or []
+    if decisions:
+        known = {str(item[1]): item for item in missing}
+        for pick in decisions:
+            old_path = str((pick or {}).get("old_path") or "")
+            new_path = str((pick or {}).get("new_path") or "")
+            record = known.get(old_path)
+            if not record or not new_path:
+                continue
+            if not os.path.isfile(new_path):
+                continue
+            plan.append({
+                "file_uuid": record[0],
+                "old": old_path,
+                "new": new_path,
+                "layer": "manual",
+            })
 
     # files 上有 UNIQUE(project_id, canonical_path)：目标被别人占着时直接 UPDATE 会抛
     # IntegrityError，整批回滚（用户看到 14 条一条没落库 + 500）。逐条处理：

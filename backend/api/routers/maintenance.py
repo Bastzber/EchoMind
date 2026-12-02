@@ -141,6 +141,50 @@ def _doctor_counts(db_manager, project_id: str) -> Dict[str, Any]:
     return out
 
 
+def _fts_orphans(db_manager, project_id: str) -> int:
+    """全文索引里有、files 表里已经没有的孤儿行数（审计 F02：差 2 条幽灵）。"""
+    try:
+        with db_manager.get_cursor() as cursor:
+            row = cursor.execute(
+                "SELECT COUNT(*) FROM files_fts f WHERE f.project_id=? "
+                "AND NOT EXISTS (SELECT 1 FROM files x WHERE x.file_uuid=f.file_uuid)",
+                (project_id,),
+            ).fetchone()
+        return int(row[0] or 0)
+    except Exception:
+        return 0
+
+
+def _split_zero_duration(db_manager, project_id: str) -> Dict[str, int]:
+    """把「时长为 0」拆成两类：文件还在（可重算）/ 文件已丢失（重算没意义）。
+
+    审计 F10：238 条全是死链，点「重算时长」任务 0.13 秒就 completed，
+    界面却还显示 238 —— 用户以为按钮坏了。
+    """
+    import os as _os
+
+    exists = 0
+    missing = 0
+    with db_manager.get_cursor() as cursor:
+        rows = cursor.execute(
+            "SELECT path FROM files WHERE project_id=? AND (duration <= 0 OR sample_rate <= 0)",
+            (project_id,),
+        ).fetchall()
+    for row in rows:
+        p = str((row[0] if not isinstance(row, dict) else row.get("path")) or "")
+        if not p:
+            missing += 1
+            continue
+        try:
+            if _os.path.isfile(p):
+                exists += 1
+            else:
+                missing += 1
+        except OSError:
+            missing += 1
+    return {"recomputable": exists, "missing": missing}
+
+
 def _count_missing_files(db_manager, project_id: str) -> int:
     """磁盘上已经不存在的记录数（65k 条 stat 要几秒，必须放线程池）。"""
     import os as _os
@@ -218,11 +262,37 @@ async def data_doctor(project_id: str = Depends(_d.project_dep), deep: bool = Qu
             counts["missingFiles"] = await run_in_threadpool(_count_missing_files, db_manager, project_id)
         else:
             counts["missingFiles"] = -1
+        zero_split = await run_in_threadpool(_split_zero_duration, db_manager, project_id)
+        counts["zeroDurationRecomputable"] = zero_split["recomputable"]
+        counts["zeroDurationMissing"] = zero_split["missing"]
+        counts["ftsOrphans"] = await run_in_threadpool(_fts_orphans, db_manager, project_id)
         counts["success"] = True
         return counts
     except Exception as exc:
         logger.error("[体检] 失败: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.post("/api/v1/maintenance/fts-cleanup")
+async def fts_cleanup(project_id: str = Depends(_d.project_dep), dry_run: bool = Query(default=False)):
+    """删掉全文索引里的孤儿行（files 里已经没有对应记录）。
+
+    审计 F02：删文件只清了 files / file_artifacts / file_tags，files_fts 留着，
+    于是搜「风与气流」「stupid」还能命中已经不存在的条目。
+    """
+    db_manager = get_db_manager()
+    orphans = await asyncio.to_thread(_fts_orphans, db_manager, project_id)
+    if dry_run or orphans == 0:
+        return {"success": True, "dry_run": True, "orphans": orphans}
+    removed = 0
+    with db_manager.get_cursor() as cursor:
+        removed = cursor.execute(
+            "DELETE FROM files_fts WHERE project_id=? "
+            "AND NOT EXISTS (SELECT 1 FROM files x WHERE x.file_uuid=files_fts.file_uuid)",
+            (project_id,),
+        ).rowcount
+    logger.info("[FTS] 清理孤儿 %d 条", removed)
+    return {"success": True, "dry_run": False, "orphans": orphans, "removed": removed}
 
 
 @router.post("/api/v1/maintenance/backfill-durations")
@@ -244,7 +314,18 @@ async def backfill_durations(
     if not missing:
         return {"success": True, "missing": 0, "message": "没有需要回填的文件"}
 
-    job_id = db_manager.create_job(project_id, "backfill_durations", int(missing))
+    # 全是死链时直接说清楚，别起一个 0.1 秒「完成」的任务骗用户（审计 F10）
+    split = _split_zero_duration(db_manager, project_id)
+    if split["recomputable"] == 0:
+        return {
+            "success": False,
+            "missing": int(missing),
+            "recomputable": 0,
+            "skipped_missing": split["missing"],
+            "message": "这 %d 条的文件都不在磁盘上，重算没有意义：先去「修复路径」找回，或把它们从库里移除" % split["missing"],
+        }
+
+    job_id = db_manager.create_job(project_id, "backfill_durations", int(split["recomputable"]))
     background_tasks.add_task(_backfill_durations_task, job_id, project_id)
     return {"success": True, "job_id": job_id, "missing": int(missing)}
 

@@ -57,13 +57,24 @@ async function openDataDoctor() {
   const paint = (data) => {
     body.classList.remove('opacity-70');
     body.innerHTML = ''
-      + doctorRow('duration', '时长 / 采样率为 0', data.zeroDuration, '这些在列表里显示 00:00，播放条也画不出来', '重算时长')
-      + doctorRow('waveform', '缺波形', data.waveformPending, '点「补波形」排队重算（失败 ' + (data.waveformFailed || 0) + ' 条）', '补波形')
+      + doctorRow('duration', '时长 / 采样率为 0', data.zeroDuration,
+          (function () {
+            const can = Number(data.zeroDurationRecomputable === undefined ? data.zeroDuration : data.zeroDurationRecomputable);
+            const gone = Number(data.zeroDurationMissing || 0);
+            if (!gone) return '这些在列表里显示 00:00，播放条也画不出来；点「重算时长」一次跑完';
+            if (!can) return '这 ' + gone + ' 条的文件都不在磁盘上，重算没有意义 —— 先用「修复路径」找回，或把它们从库里移除';
+            return '可重算 ' + can + ' 条 · 文件已丢失 ' + gone + ' 条（丢失的那些重算无意义）';
+          })(),
+          Number(data.zeroDurationRecomputable === undefined ? data.zeroDuration : data.zeroDurationRecomputable) > 0 ? '重算时长' : '')
+      + doctorRow('waveform', '缺波形', data.waveformPending,
+          '点「补波形」一次排队补一批（每批约 3000 条，1 万条要点几次）；补的时候面板数字不会自己变，关掉重开就是新数字'
+          + '（失败 ' + (data.waveformFailed || 0) + ' 条）', '补波形')
       + doctorRow('files', '磁盘上找不到', data.missingFiles, Number(data.missingFiles) < 0 ? '本次没扫（deep=false）' : '这些记录指向的文件不在了，走「修复路径」按同名同大小找回', '修复路径')
       + doctorRow('hash', '没有 sha256', data.missingHash, '重复检测和路径修复的第二层匹配都靠它', '补哈希')
       + doctorRow('broken', '损坏文件（解码失败）', data.brokenFiles, (data.brokenReasons || []).length
           ? (data.brokenReasons || []).map(function (r) { return r.kind + ':' + (r.code || '无错误码') + ' ×' + r.count; }).join(' · ')
           : '这些文件解不出波形/音频，列表里显示空波形', '查看')
+      + doctorRow('fts', '全文索引孤儿', data.ftsOrphans, '这些是删记录时没清掉的残留，会让搜索命中已经不存在的条目', '清理')
       + doctorRow('names', '同名文件（仅提示）', data.duplicateNames, '共 ' + (data.duplicateNameFiles || 0) + ' 个文件同名，属于正常现象（02.WAV × 18 这种）', '')
       + '<div class="mt-3 text-[11px] opacity-50">共 ' + (data.files || 0).toLocaleString() + ' 条记录 · 标签 ' + (data.tags || 0) + ' 个</div>';
   };
@@ -102,6 +113,9 @@ async function openDataDoctor() {
         overlay.remove();
         await repairLibraryPaths();
         return;
+      } else if (kind === 'fts') {
+        const res = await rendererApi.post('/api/v1/maintenance/fts-cleanup' + q, {});
+        showNotification(res?.removed ? '已清理 ' + res.removed + ' 条孤儿索引' : '没有可清理的孤儿索引', 'success');
       } else if (kind === 'broken') {
         // 复用现成的「损坏文件」面板（分类查看 + 单个/批量清理）
         overlay.remove();

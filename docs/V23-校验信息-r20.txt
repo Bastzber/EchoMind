@@ -1,0 +1,38 @@
+EchoMind 测试版 V23 · r20
+生成时间：2026-12-02 19:50（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r20.zip
+大小：70.4 MB（73863782 字节）
+sha256：127b71eb6b9bb254506d5127b192ffcbfb151a37c24e4dedb1ca3492cb64c5df
+version / baseVersion：0.3.0-beta.23-r20 / 0.3.0-beta.23
+
+本轮修 20261202-01 审计里的 5 条（P0/P1）：
+
+F01 修复路径 500（too many values to unpack）
+   根因：missing 列表为了带上 sha256 变成 5 元组，但「按盘符推扫描根」那段还是
+   4 元解包 → 一进函数就抛，进度永远不动，界面看着「没反应」。已改成 5 元。
+   实测：dry_run 返回 200 + plan_token。
+
+F11 同步目录「预演 313 可修、确认后 0 个」
+   1) 执行时带上预演返回的 plan_token，直接复用那份计划，不再重扫（避免两次结果漂移）；
+   2) 目标 canonical 被占用时区分两种情况：sha256 相同 → 安全合并（标签并过去）；
+      内容不同 → 跳过并给出原因，计入 skipped，不再静默吞掉；
+   3) 结果页从只显示「修好了 N 个」改成：改路径 X / 合并重复 Y / 跳过（目标被占）Z /
+      仍没找到 K，并列出前 5 条跳过原因。
+
+F10 「重算时长」点了没用（238 条全是死链）
+   1) doctor 把「时长/采样率为 0」拆成 zeroDurationRecomputable / zeroDurationMissing；
+   2) 全缺失时 backfill 直接拒绝：「这 N 条的文件都不在磁盘上，重算没有意义」，
+      不再起一个 0.13 秒「完成」的任务骗人；
+   3) 面板文案写清「可重算 N 条 · 文件已丢失 M 条」，可重算为 0 时按钮不出现。
+
+F02 全文索引孤儿
+   新增 POST /api/v1/maintenance/fts-cleanup（?dry_run=true 只报数）；
+   doctor 多返 ftsOrphans，面板多一行「全文索引孤儿」+「清理」按钮。
+
+F03 缺文件时 /audio/channels 500
+   文件不存在返回 404 + 明确文案，不再 500。
+
+实测（本机）：dry_run 200 + plan_token=true；doctor 新字段齐全；backfill 正确拒绝；
+fts-cleanup dry_run 正常；buildStamp r20。

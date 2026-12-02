@@ -162,6 +162,12 @@ async def audio_channels(path: str = Query(...), points: int = 400):
     """逐声道波形峰值（最多 8 条），用于播放器下方的声道条。"""
     from core.channel_tools import channel_peaks
 
+    # 文件不存在时回 404，别丢 500（审计 F03：死链记录一打开就 500，前端只能显示「错误」）
+    import os as _os
+
+    if not path or not _os.path.isfile(path):
+        raise HTTPException(status_code=404, detail="文件不存在：" + str(path))
+
     loop = asyncio.get_running_loop()
     result = await loop.run_in_executor(None, channel_peaks, path, points)
     if not result.get("ok"):

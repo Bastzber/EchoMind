@@ -160,6 +160,7 @@
     "POST /api/v1/knowledge/import",
     "POST /api/v1/maintenance/backfill-durations",
     "POST /api/v1/maintenance/decode-test",
+    "POST /api/v1/maintenance/fts-cleanup",
     "POST /api/v1/maintenance/prune-collections",
     "POST /api/v1/metadata/apply",
     "POST /api/v1/metadata/preview",

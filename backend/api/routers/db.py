@@ -1474,7 +1474,9 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
     search_roots = [str(item) for item in roots if item]
     if not search_roots:
         seen = set()
-        for _uuid, path, _fn, _size in missing:
+        # missing 里现在是 5 元组（多了 sha256），这里少解一个就是
+        # 「too many values to unpack (expected 4)」—— 修复路径一进去就 500 的元凶。
+        for _uuid, path, _fn, _size, _sha in missing:
             drive = os.path.splitdrive(path)[0]
             if drive and drive not in seen:
                 seen.add(drive)
@@ -1573,6 +1575,7 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
     merged = 0
     conflicts = 0
     failed_items = []
+    skipped_conflict: List[Dict[str, Any]] = []
     _repair_progress(
         project_id,
         phase="apply",
@@ -1596,6 +1599,33 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
                 occupied = cursor.fetchone()
                 if occupied:
                     target_id = occupied[0]
+                    # 目标被占：只有「同一份文件」（sha256 相同）才安全合并（标签并过去、删悬空记录）。
+                    # 内容不同却占了同一个 canonical，说明是另一条记录，直接并过去会把两份素材的记录
+                    # 合成一条 —— 这里改成跳过并给原因，让用户看得见（审计 F11：修好 0 个却不说为什么）。
+                    cursor.execute(
+                        "SELECT sha256 FROM files WHERE project_id=? AND canonical_path=? AND file_uuid<>? LIMIT 1",
+                        (project_id, new_canonical, item["file_uuid"]),
+                    )
+                    occupied_sha_row = cursor.fetchone()
+                    occupied_sha = str(occupied_sha_row[0] or "").lower() if occupied_sha_row else ""
+                    cursor.execute(
+                        "SELECT sha256 FROM files WHERE file_uuid=? AND project_id=?",
+                        (item["file_uuid"], project_id),
+                    )
+                    own_sha_row = cursor.fetchone()
+                    own_sha = str(own_sha_row[0] or "").lower() if own_sha_row else ""
+                    if occupied_sha and own_sha and occupied_sha != own_sha:
+                        skipped_conflict.append({
+                            "old": item.get("old"),
+                            "new": new_path,
+                            "reason": "目标路径已被另一条内容不同的记录占用",
+                        })
+                        cursor.execute("RELEASE " + sp_name)
+                        _repair_progress(
+                            project_id, phase="apply", applied=updated + merged,
+                            failed=conflicts + len(skipped_conflict), total=len(plan),
+                        )
+                        continue
                     cursor.execute(
                         "SELECT id FROM files WHERE file_uuid=? AND project_id=?",
                         (item["file_uuid"], project_id),
@@ -1650,6 +1680,8 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         "updated": updated,
         "merged": merged,
         "conflicts": conflicts,
+        "skipped": skipped_conflict[:50],
+        "skipped_count": len(skipped_conflict),
         "failed": failed_items,
         "ambiguous": ambiguous,
         "not_found": not_found,

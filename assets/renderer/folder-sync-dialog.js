@@ -103,13 +103,18 @@
             acts.querySelector('[data-fs="preview"]').addEventListener('click', runPreview);
         }
 
+        let previewToken = '';
         function payloadFor(dryRun) {
             const prefixes = Array.from(selected);
-            return {
+            const body = {
                 dry_run: dryRun,
                 roots: health.root ? [health.root] : [],
                 only_prefixes: prefixes.length === dirs.length ? [] : prefixes,
             };
+            // 执行时带上预演生成的计划令牌：直接复用那份计划，不再重扫一遍磁盘。
+            // 不传的话 apply 会重新扫描，候选可能漂移（审计 F11：预演 313 可修，执行 0 个）。
+            if (!dryRun && previewToken) body.plan_token = previewToken;
+            return body;
         }
 
         function summaryBox(plan) {
@@ -143,6 +148,7 @@
                 acts.appendChild(again);
                 return;
             }
+            previewToken = String(plan.plan_token || '');
             const fixable = Number(plan.fixable || 0);
             const stuck = Number(plan.not_found || 0) + Number(plan.ambiguous || 0);
 
@@ -191,9 +197,22 @@
                 const result = await rendererApi.post('/api/v1/db/library/repair-paths?project_id='
                     + encodeURIComponent(currentProject?.id || 'default'), payloadFor(false), { timeoutMs: 1800000 });
                 const fixed = Number(result?.updated || 0);
+                const merged = Number(result?.merged || 0);
+                const skipped = Number(result?.skipped_count || 0);
                 const left = Number(result?.not_found || 0) + Number(result?.ambiguous || 0);
+                const skippedRows = Array.isArray(result?.skipped) ? result.skipped.slice(0, 5) : [];
+                // 以前只显示 updated，合并和跳过的全都不说 —— 预演说 313、执行显示「修好了 0 个」就是这么来的。
                 body.innerHTML = ''
-                    + '<div class="fs-lead">修好了：' + fmt(fixed) + ' 个文件' + (left ? '，' + fmt(left) + ' 个仍没找到' : '') + '。</div>'
+                    + '<div class="fs-lead">改路径：' + fmt(fixed) + ' 个'
+                    + (merged ? '；合并重复记录：' + fmt(merged) + ' 个' : '')
+                    + (skipped ? '；跳过（目标被占）：' + fmt(skipped) + ' 个' : '')
+                    + (left ? '；仍没找到：' + fmt(left) + ' 个' : '')
+                    + '。</div>'
+                    + (skippedRows.length
+                        ? '<div class="fs-note" style="max-height:120px;overflow:auto">'
+                          + skippedRows.map(r => '· ' + String(r.new || '').split(/[\\/]/).pop() + '：' + (r.reason || '冲突')).join('<br>')
+                          + '</div>'
+                        : '')
                     + '<div class="fs-note">列表会刷新；没找到的会标成「文件不存在」。点下面按钮收工。</div>';
                 acts.innerHTML = '<button type="button" class="ac-btn is-primary" data-fs="close"><span>完成</span></button>';
                 acts.querySelector('[data-fs="close"]').addEventListener('click', function () {

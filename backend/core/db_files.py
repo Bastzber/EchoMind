@@ -170,7 +170,7 @@ class FilesMixin:
         try:
             with self.get_cursor() as cursor:
                 existing = cursor.execute("""
-                    SELECT file_uuid, source_fingerprint, filename, tags
+                    SELECT file_uuid, source_fingerprint, filename, tags, sha256
                     FROM files WHERE project_id=? AND canonical_path=?
                 """, (project_id, canonical_path)).fetchone()
                 file_uuid = (
@@ -180,6 +180,16 @@ class FilesMixin:
                 source_changed = bool(
                     existing and existing["source_fingerprint"] != source_fingerprint
                 )
+                # 指纹是「大小 + 修改时间」，跨盘复制/恢复备份都会改 mtime，
+                # 内容其实一模一样。这时按 sha256 判：哈希没变就不算源变化，
+                # 只把新指纹采纳过去，不白白重编码一遍向量（1,187 条那批就是这么来的）。
+                if source_changed and existing and existing["sha256"]                         and str(existing["sha256"]).lower() == str(record.sha256 or "").lower()                         and str(record.sha256 or "").strip():
+                    source_changed = False
+                    cursor.execute(
+                        "UPDATE file_artifacts SET source_fingerprint=? "
+                        "WHERE project_id=? AND file_uuid=?",
+                        (source_fingerprint, project_id, existing["file_uuid"]),
+                    )
                 metadata_changed = bool(
                     existing and existing["filename"] != record.filename
                 )

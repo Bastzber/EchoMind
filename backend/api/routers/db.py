@@ -1646,6 +1646,28 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
                         (new_path, new_canonical, datetime.now().isoformat(), item["file_uuid"]),
                     )
                     updated += cursor.rowcount
+                    # 路径修好了，但「大小+修改时间」指纹可能因为跨盘复制变了 ——
+                    # 内容没变（sha256 一致）就不该让向量失效，直接把新指纹采纳过去。
+                    # 这就是用户看到的「修完路径 1,187 条又要重编码」的来源。
+                    try:
+                        from core.db_common import make_source_fingerprint as _mk_fp
+                        new_fp = _mk_fp(new_path)
+                        row_fp = cursor.execute(
+                            "SELECT source_fingerprint, sha256 FROM files WHERE file_uuid=?",
+                            (item["file_uuid"],),
+                        ).fetchone()
+                        if row_fp and str(row_fp[0] or "") != new_fp and str(row_fp[1] or "").strip():
+                            cursor.execute(
+                                "UPDATE files SET source_fingerprint=? WHERE file_uuid=?",
+                                (new_fp, item["file_uuid"]),
+                            )
+                            cursor.execute(
+                                "UPDATE file_artifacts SET source_fingerprint=? "
+                                "WHERE project_id=? AND file_uuid=?",
+                                (new_fp, project_id, item["file_uuid"]),
+                            )
+                    except Exception as _fp_exc:
+                        logger.debug("[修复路径] 采纳新指纹失败 %s: %s", new_path, _fp_exc)
                 cursor.execute("RELEASE " + sp_name)
             except Exception as exc:
                 cursor.execute("ROLLBACK TO " + sp_name)

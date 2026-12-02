@@ -1,0 +1,29 @@
+EchoMind 测试版 V23 · r24
+生成时间：2026-12-02 22:00（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r24.zip
+大小：70.5 MB（73884161 字节）
+sha256：760e7c6ea1b992629e89528dd82994624eef7ac59b4c4456200597859aa06966
+version / baseVersion：0.3.0-beta.23-r24 / 0.3.0-beta.23
+
+本轮回答并修掉「修复路径之后为什么要重新编码向量」：
+
+根因（代码事实）：
+  向量失效判据是 source_fingerprint，而它的定义是 sha256(文件大小:修改时间)，
+  不是内容哈希（core/db_common.make_source_fingerprint）。
+  跨盘复制、恢复备份、任何改 mtime 的动作都会让指纹变 → source_changed=true
+  → audio_vector 与 text_vector 被标 stale（core/db_files.upsert_file）。
+  那 1,187 条就是这么来的：文件被搬到别的盘，字节一模一样，只是 mtime 变了。
+
+修法（两处，都用 sha256 兜底）：
+  1 upsert_file：指纹变了但 sha256 与库里一致 → 不算源变化，
+    只把新指纹采纳到 file_artifacts，不再标 stale；
+  2 修复路径 apply：改完 path 后重算指纹，若文件有 sha256 就写回 files 与 file_artifacts
+    （采纳），不让向量无谓失效。
+  配合 r23 的启动重排：历史遗留的 stale 仍会被自动改回 pending 处理一次。
+
+实测：
+  指纹确实随 mtime 变（改 mtime 后指纹不同、sha256 不变）—— 确认了触发条件；
+  r24 冒烟 7/8（投递检测失败是因为 Premiere 没开，环境原因）：
+    buildStamp=r24 / 健康 / 列表 200 条 / 搜索 5 条 / 波形 2000 峰值 / 裁切 46ms / 投递落盘 temp / 清理 2 个。

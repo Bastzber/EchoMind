@@ -645,6 +645,7 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(_backfill_content_hashes())
     asyncio.create_task(_warm_search_snapshot())
     asyncio.create_task(_warm_zh_embedder())
+    asyncio.create_task(_resume_pending_waveforms())
 
     yield
 
@@ -3925,6 +3926,26 @@ def _schedule_waveform_after_import(project_id: str) -> None:
         logger.debug("补波形调度失败: %s", exc)
 
 
+async def _resume_pending_waveforms() -> None:
+    """启动后把积压的波形任务接着补（审计 F06）。
+
+    以前索引被重启打断就永远停在那儿：pending 只增不减，16,639 条能一直挂着。
+    这里等界面稳定 90 秒再排一次对账，并且只在确实有积压时才排，避免空跑。
+    """
+    try:
+        await asyncio.sleep(90)
+        db_manager = get_db_manager()
+        project_id = str(getattr(config, "CURRENT_PROJECT_ID", "default") or "default")
+        counts = db_manager.get_artifact_counts(project_id)
+        pending = int((counts.get("waveform") or {}).get("pending", 0) or 0)
+        if pending <= 0:
+            return
+        logger.info("[Waveform] 启动续跑：pending=%d，排队补波形", pending)
+        _schedule_project_reconcile(project_id, ("waveform",), reason="startup_resume")
+    except Exception as exc:
+        logger.debug("[Waveform] 启动续跑失败: %s", exc)
+
+
 def _adopt_before_reconcile(db_manager, project_id: str, kinds) -> list:
     """对账之前先把"其实已经建好"的行接管回 ready。
 
@@ -4854,6 +4875,38 @@ if __name__ == "__main__":
     if _port != config.PORT:
         print(f"[SoundBot] Port {config.PORT} busy, using port {_port}", flush=True)
     print(f"[SoundBot] BOUND_PORT={_port}", flush=True)
+
+    # 父进程心跳（审计 F04）：主进程被杀后留在后台的后端会继续持有 SQLite 写锁，
+    # 下一个实例再起一个就会互相锁死。这里起一个守护线程，父进程没了就自己退出。
+    _parent_pid = os.getenv("ECHOMIND_PARENT_PID", "").strip()
+    if _parent_pid.isdigit():
+        _parent = int(_parent_pid)
+
+        def _watch_parent() -> None:
+            import time as _time
+            while True:
+                _time.sleep(5)
+                try:
+                    if sys.platform == "win32":
+                        import ctypes
+                        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+                        handle = ctypes.windll.kernel32.OpenProcess(
+                            PROCESS_QUERY_LIMITED_INFORMATION, False, _parent
+                        )
+                        if not handle:
+                            raise OSError("parent gone")
+                        exit_code = ctypes.c_ulong()
+                        ok = ctypes.windll.kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+                        ctypes.windll.kernel32.CloseHandle(handle)
+                        if ok and exit_code.value != 259:  # 259 = STILL_ACTIVE
+                            raise OSError("parent exited")
+                    else:
+                        os.kill(_parent, 0)
+                except Exception:
+                    print("[SoundBot] 父进程已退出，后端自行关闭", flush=True)
+                    os._exit(0)
+
+        threading.Thread(target=_watch_parent, daemon=True, name="parent-watchdog").start()
 
     # 必须传 app 对象而非字符串 "main:app"
     # 字符串形式会让 uvicorn 尝试 importlib.import_module("main")，

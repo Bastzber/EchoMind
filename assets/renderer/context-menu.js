@@ -37,7 +37,13 @@ async function batchDeleteSounds(targets, deleteSource) {
     const list = (targets || []).filter(Boolean);
     if (!list.length) return;
     const names = list.map(item => item.name).filter(Boolean);
-    const pick = await appConfirm({
+    // 审计 F13：点「删除源文件并移除」什么都不发生、也没有提示。
+    // 全程留痕，哪一步断了一眼能看出来（控制台 + 主进程日志都有）。
+    console.info('[Delete] 开始：' + list.length + ' 条，deleteSource=' + !!deleteSource,
+        list.slice(0, 3).map(i => (i.path || i.filePath || '').split(/[\\/]/).pop()));
+    let pick;
+    try {
+        pick = await appConfirm({
         title: deleteSource
             ? '删除 ' + list.length + ' 个音效的源文件（' + list.length + ' 条）'
             : '从软件中移除 ' + list.length + ' 条记录？',
@@ -56,7 +62,15 @@ async function batchDeleteSounds(targets, deleteSource) {
                 { id: 'source', label: '删除 ' + list.length + ' 个文件', kind: 'danger' },
             ]
             : [{ id: 'records', label: '移除记录', kind: 'primary', default: true }],
-    });
+        });
+    } catch (error) {
+        // 确认框本身崩了（卡片渲染异常等）：降级成系统确认，别让整个动作静默消失
+        console.error('[Delete] 确认框异常，降级为系统确认:', error);
+        const ok = window.confirm((deleteSource ? '删除源文件并移除 ' : '从软件中移除 ') + list.length + ' 条记录？');
+        if (!ok) return;
+        pick = deleteSource ? 'source' : 'records';
+    }
+    console.info('[Delete] 用户选择:', pick);
     if (pick === 'cancel') return;
     const deleteSources = pick === 'source' || (pick !== 'records' && deleteSource);
 
@@ -64,8 +78,22 @@ async function batchDeleteSounds(targets, deleteSource) {
     showNotification('正在处理 ' + paths.length + ' 个…', 'info');
     try {
         if (deleteSources) {
-            const trashed = await window.electronAPI?.fileImport?.trashFiles?.(paths);
-            const failed = (trashed && trashed.failed) || [];
+            const trashApi = window.electronAPI?.fileImport?.trashFiles;
+            if (typeof trashApi !== 'function') {
+                console.error('[Delete] trashFiles 接口不可用（preload 没挂上？）');
+                showNotification('回收站接口不可用，已中止（记录没动）', 'error', 8000);
+                return;
+            }
+            const trashed = await trashApi(paths);
+            // IPC 返回 undefined 也当失败：以前 undefined 会当成「没有失败项」继续删记录，
+            // 结果是文件还在、记录没了，还提示成功。
+            if (!trashed || typeof trashed !== 'object') {
+                console.error('[Delete] trashFiles 返回异常:', trashed);
+                showNotification('回收站接口没有返回结果，已中止（记录没动）', 'error', 8000);
+                return;
+            }
+            console.info('[Delete] 回收站结果: ok=' + (trashed.ok || []).length + ' failed=' + (trashed.failed || []).length);
+            const failed = trashed.failed || [];
             if (failed.length) {
                 // 源文件没进回收站就不能删记录：以前照样调后端删库，
                 // 表现是「文件还在、记录没了」，还显示成功。

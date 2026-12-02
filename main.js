@@ -1152,6 +1152,65 @@ function updateBackendEndpoint(port) {
 /**
  * 启动后端服务
  */
+// 找出占用某个端口的进程是不是我们自己的后端。
+// 审计 F04：上一个后端没退出时，findFreePort 会换一个新端口再起一个 ——
+// 两个后端指向同一个 SQLite，互相抢写锁（database is locked）。
+function findPortOwnerPid(port) {
+  try {
+    const { execSync } = require('child_process');
+    const out = execSync(
+      'powershell -NoProfile -NonInteractive -Command "' +
+      '(Get-NetTCPConnection -LocalPort ' + Number(port) + ' -State Listen -ErrorAction SilentlyContinue | ' +
+      'Select-Object -First 1 -ExpandProperty OwningProcess)"',
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000 }
+    ).toString().trim();
+    const pid = Number(out);
+    return Number.isFinite(pid) && pid > 0 ? pid : null;
+  } catch (_e) {
+    return null;
+  }
+}
+
+function processImagePath(pid) {
+  try {
+    const { execSync } = require('child_process');
+    const out = execSync(
+      'powershell -NoProfile -NonInteractive -Command "' +
+      '(Get-Process -Id ' + Number(pid) + ' -ErrorAction SilentlyContinue).Path"',
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'], timeout: 8000 }
+    ).toString().trim();
+    return out || '';
+  } catch (_e) {
+    return '';
+  }
+}
+
+// 端口被自己的旧后端占着就杀掉它（同一个 SQLite 只能有一个写入者）。
+function reclaimBackendPort(port) {
+  const pid = findPortOwnerPid(port);
+  if (!pid || pid === process.pid) return false;
+  const image = processImagePath(pid).toLowerCase();
+  if (!image.includes('soundbot-backend')) {
+    console.log('[Backend] 端口 ' + port + ' 被其它程序占用（' + (image || '未知路径') + '），改用新端口');
+    return false;
+  }
+  try {
+    const { execSync } = require('child_process');
+    console.log('[Backend] 发现残留后端 pid=' + pid + '（占用 ' + port + '），先结束它');
+    execSync('taskkill /F /T /PID ' + Number(pid), { windowsHide: true, stdio: 'ignore', timeout: 8000 });
+    // 等端口真的释放（Windows 上 TIME_WAIT 之前监听会立刻消失，最多等 3 秒）
+    const deadline = Date.now() + 3000;
+    while (Date.now() < deadline) {
+      if (!findPortOwnerPid(port)) return true;
+      try { execSync('powershell -NoProfile -Command "Start-Sleep -Milliseconds 200"', { windowsHide: true, stdio: 'ignore' }); } catch (_e) {}
+    }
+    return !findPortOwnerPid(port);
+  } catch (error) {
+    console.warn('[Backend] 结束残留后端失败:', error?.message || error);
+    return false;
+  }
+}
+
 async function startBackend() {
   migrateLegacyPlaintextSecrets();
   migrateLegacySfxSecret();
@@ -1159,6 +1218,9 @@ async function startBackend() {
     console.log('[Backend] Backend service already running');
     return { success: true };
   }
+
+  // 先尝试收回自己的端口；收不回来（被别人占着）才换端口
+  reclaimBackendPort(backendPort);
 
   // 找可用端口，避免 "Address already in use" 错误
   const freePort = await findFreePort(backendPort);
@@ -1198,6 +1260,8 @@ async function startBackend() {
   const env = {
     ...process.env,
     SOUNDBOT_PORT: String(backendPort),
+    // 父进程心跳：主进程被杀后，后端自己退出，不留孤儿继续抢写锁（审计 F04）
+    ECHOMIND_PARENT_PID: String(process.pid),
     ECHOMIND_API_TOKEN: backendApiToken,
     SOUNDBOT_MODELS_PATH: modelStatus.path,
     // 允许显式覆盖（README 里就是这么写的：测试/便携诊断用）。

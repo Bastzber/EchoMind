@@ -714,6 +714,39 @@ window.addEventListener('focus', () => {
     checkFolderDrift({ notify: true });
 });
 
+// 外部变更（另一个窗口、后台任务、直接改库）删掉的记录，列表不会自己消失 ——
+// 审计 F03：删完记录打开还挂着红色「无法索引」，点播放才 404。
+// 这里在窗口聚焦时用一次极轻的计数比对（/db/stats 只查 COUNT），
+// 数量对不上才重载列表；30 秒内不重复，避免频繁刷。
+let lastRecordCountCheck = 0;
+window.addEventListener('focus', async () => {
+    const now = Date.now();
+    if (now - lastRecordCountCheck < 30 * 1000) return;
+    lastRecordCountCheck = now;
+    try {
+        const stats = await rendererApi.get('/api/v1/db/stats', { timeoutMs: 8000 });
+        const total = Number(stats?.total_files ?? -1);
+        if (total < 0) return;
+        const shown = Array.isArray(window.soundData) ? window.soundData.length : 0;
+        // 只在「库里的总数比列表里的多/少」明显不一致时才重载：
+        // 分页场景下 soundData 只是已加载的一部分，比总数小是正常的，
+        // 所以只处理「库变小了」（删记录）与「当前页出现幽灵」两种情况。
+        if (total < shown) {
+            console.info('[List] 库记录变少（' + shown + ' → ' + total + '），重载列表');
+            await loadFilesFromDatabase({ reset: true });
+            return;
+        }
+        const ghost = (window.soundData || []).some((item) => {
+            const id = item && (item.fileId || item.id);
+            return id && typeof id === 'string' && item.missing === true;
+        });
+        if (ghost) {
+            console.info('[List] 检测到失效记录，重载列表');
+            await loadFilesFromDatabase({ reset: true });
+        }
+    } catch (_e) { /* 焦点检查失败不影响使用 */ }
+});
+
 
 // 用后端返回的「全库目录统计」建树：只靠分页加载的 soundData 反推，
 // 得到的目录既不全也不稳定（实测只显示出 7/8/9 三个子目录）。

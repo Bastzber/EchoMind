@@ -74,6 +74,10 @@ async function openDataDoctor() {
       + doctorRow('broken', '损坏文件（解码失败）', data.brokenFiles, (data.brokenReasons || []).length
           ? (data.brokenReasons || []).map(function (r) { return r.kind + ':' + (r.code || '无错误码') + ' ×' + r.count; }).join(' · ')
           : '这些文件解不出波形/音频，列表里显示空波形', '查看')
+      + doctorRow('stale', '待重建（stale 工件）', data.staleVectors,
+          '这些记录的向量和当前指纹对不上，而索引器只处理 pending，所以以前会一直挂在「待索引」里不动；点「重排」改回 pending 就会重新编码'
+          + (Number(data.orphanArtifacts || 0) > 0 ? '（另有 ' + data.orphanArtifacts + ' 条孤儿工件会顺手清掉）' : ''),
+          '重排')
       + doctorRow('fts', '全文索引孤儿', data.ftsOrphans, '这些是删记录时没清掉的残留，会让搜索命中已经不存在的条目', '清理')
       + doctorRow('names', '同名文件（仅提示）', data.duplicateNames, '共 ' + (data.duplicateNameFiles || 0) + ' 个文件同名，属于正常现象（02.WAV × 18 这种）', '')
       + '<div class="mt-3 text-[11px] opacity-50">共 ' + (data.files || 0).toLocaleString() + ' 条记录 · 标签 ' + (data.tags || 0) + ' 个</div>';
@@ -113,6 +117,13 @@ async function openDataDoctor() {
         overlay.remove();
         await repairLibraryPaths();
         return;
+      } else if (kind === 'stale') {
+        const res = await rendererApi.post('/api/v1/maintenance/requeue-stale' + q, {}).catch(() => null);
+        if (res?.success) {
+          showNotification('已重排 ' + (res.requeued || 0) + ' 条'
+            + (res.orphans_removed ? '，清掉孤儿 ' + res.orphans_removed + ' 条' : '')
+            + '；索引会自己跑起来', 'success');
+        } else showNotification('重排失败', 'error');
       } else if (kind === 'fts') {
         const res = await rendererApi.post('/api/v1/maintenance/fts-cleanup' + q, {});
         showNotification(res?.removed ? '已清理 ' + res.removed + ' 条孤儿索引' : '没有可清理的孤儿索引', 'success');

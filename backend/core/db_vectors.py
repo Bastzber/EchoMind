@@ -670,3 +670,51 @@ class VectorsMixin:
             kind: self.get_index_manifest(project_id, kind) or {}
             for kind in valid
         }
+
+
+def requeue_stale_artifacts(self, project_id: str, kinds: Iterable[str] = ("audio_vector", "text_vector")) -> Dict[str, int]:
+    """把 stale 的工件改回 pending，并清掉没有 files 行的孤儿工件。
+
+    为什么需要：stale = 「记录还在，但和当前指纹对不上」，索引器只处理 pending，
+    于是这些行永远挂着 —— 界面上就是「待索引 1187」一直不动。
+    改回 pending 后索引器会重新编码，跑完就变 ready。
+    """
+    kinds = [str(k) for k in kinds]
+    marks = ",".join("?" * len(kinds))
+    requeued = 0
+    orphans = 0
+    with self.get_cursor() as cursor:
+        requeued = cursor.execute(
+            "UPDATE file_artifacts SET state='pending', error_code=NULL, error_message=NULL, updated_at=? "
+            "WHERE project_id=? AND state='stale' AND kind IN (" + marks + ")",
+            (datetime.now().isoformat(), str(project_id), *kinds),
+        ).rowcount
+        orphans = cursor.execute(
+            "DELETE FROM file_artifacts WHERE project_id=? "
+            "AND NOT EXISTS (SELECT 1 FROM files f WHERE f.file_uuid=file_artifacts.file_uuid)",
+            (str(project_id),),
+        ).rowcount
+    try:
+        self._artifact_counts_cache = None
+    except Exception:
+        pass
+    if requeued or orphans:
+        import logging as _logging
+
+        _logging.getLogger(__name__).info(
+            "[工件] stale→pending %d 条，清理孤儿 %d 条", requeued, orphans
+        )
+    return {"requeued": int(requeued), "orphans_removed": int(orphans)}
+
+
+def artifact_state_counts(self, project_id: str) -> Dict[str, Dict[str, int]]:
+    """按 kind+state 的原始计数（含 stale），体检与排查用。"""
+    out: Dict[str, Dict[str, int]] = {}
+    with self.get_cursor() as cursor:
+        rows = cursor.execute(
+            "SELECT kind, state, COUNT(*) FROM file_artifacts WHERE project_id=? GROUP BY kind, state",
+            (str(project_id),),
+        ).fetchall()
+    for row in rows:
+        out.setdefault(str(row[0]), {})[str(row[1])] = int(row[2])
+    return out

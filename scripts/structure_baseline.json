@@ -163,6 +163,7 @@
     "POST /api/v1/maintenance/decode-test",
     "POST /api/v1/maintenance/fts-cleanup",
     "POST /api/v1/maintenance/prune-collections",
+    "POST /api/v1/maintenance/requeue-stale",
     "POST /api/v1/metadata/apply",
     "POST /api/v1/metadata/preview",
     "POST /api/v1/projects",

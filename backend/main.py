@@ -646,6 +646,7 @@ async def lifespan(app: FastAPI):
     asyncio.create_task(_warm_search_snapshot())
     asyncio.create_task(_warm_zh_embedder())
     asyncio.create_task(_resume_pending_waveforms())
+    asyncio.create_task(_resume_stale_artifacts())
 
     yield
 
@@ -3924,6 +3925,31 @@ def _schedule_waveform_after_import(project_id: str) -> None:
         loop.call_later(delay, _kick)
     except Exception as exc:
         logger.debug("补波形调度失败: %s", exc)
+
+
+async def _resume_stale_artifacts() -> None:
+    """启动 60 秒后把 stale 的向量工件改回 pending（审计跟进：界面「待索引 1187」不动）。
+
+    stale 表示「记录在、但和当前指纹对不上」，索引器只处理 pending，
+    所以这批数据以前会一直挂着。改回 pending 后由正常索引流程重新编码。
+    """
+    try:
+        await asyncio.sleep(60)
+        db_manager = get_db_manager()
+        project_id = str(getattr(config, "CURRENT_PROJECT_ID", "default") or "default")
+        raw = db_manager.artifact_state_counts(project_id)
+        stale = int((raw.get("audio_vector") or {}).get("stale", 0)) + int((raw.get("text_vector") or {}).get("stale", 0))
+        if stale <= 0:
+            return
+        logger.info("[工件] 启动重排：stale=%d，改回 pending", stale)
+        result = await asyncio.to_thread(
+            db_manager.requeue_stale_artifacts, project_id, ["audio_vector", "text_vector"]
+        )
+        logger.info("[工件] 重排完成：%s", result)
+        if result.get("requeued"):
+            _schedule_project_reconcile(project_id, ("audio_vector", "text_vector"), reason="startup_stale")
+    except Exception as exc:
+        logger.debug("[工件] 启动重排失败: %s", exc)
 
 
 async def _resume_pending_waveforms() -> None:

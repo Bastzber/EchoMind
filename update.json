@@ -22,10 +22,10 @@
     "sha256": "90630f8919c4a50ff6b24725e97fd5c32b2443713d019042b752eca74c52e52c"
   },
   "incremental": {
-    "name": "EchoMind-update-r22.zip",
-    "size_bytes": 73878362,
+    "name": "EchoMind-update-r23.zip",
+    "size_bytes": 73883299,
     "size_text": "70.5 MB",
-    "sha256": "1b1c16f4959743f8724bd1253ed8713ba4bb869f15dcd3bf49c2d5e91210db1a",
+    "sha256": "884664221f5d8f400e6884721b29c10675742bc88dcc44212672ba494d5bda85",
     "install": "设置 → 关于与更新 → 安装本地更新包"
   }
 }

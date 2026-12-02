@@ -266,11 +266,39 @@ async def data_doctor(project_id: str = Depends(_d.project_dep), deep: bool = Qu
         counts["zeroDurationRecomputable"] = zero_split["recomputable"]
         counts["zeroDurationMissing"] = zero_split["missing"]
         counts["ftsOrphans"] = await run_in_threadpool(_fts_orphans, db_manager, project_id)
+        try:
+            raw = db_manager.artifact_state_counts(project_id)
+            counts["staleVectors"] = int((raw.get("audio_vector") or {}).get("stale", 0))
+            counts["staleWaveforms"] = int((raw.get("waveform") or {}).get("stale", 0))
+            counts["pendingVectors"] = int((raw.get("audio_vector") or {}).get("pending", 0))
+            with db_manager.get_cursor() as cursor:
+                counts["orphanArtifacts"] = int(cursor.execute(
+                    "SELECT COUNT(*) FROM file_artifacts a WHERE a.project_id=? "
+                    "AND NOT EXISTS (SELECT 1 FROM files f WHERE f.file_uuid=a.file_uuid)",
+                    (project_id,),
+                ).fetchone()[0])
+        except Exception as exc:
+            logger.warning("[体检] 工件状态统计失败: %s", exc)
         counts["success"] = True
         return counts
     except Exception as exc:
         logger.error("[体检] 失败: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.post("/api/v1/maintenance/requeue-stale")
+async def requeue_stale(project_id: str = Depends(_d.project_dep), include_waveform: bool = Query(default=False)):
+    """把 stale 的向量工件改回 pending（顺手清孤儿工件）。
+
+    界面上的「待索引 1187」就是这么来的：stale 只有重新编码才会消失，
+    但它不在索引器的待办队列里，所以数字一直不动。
+    """
+    kinds = ["audio_vector", "text_vector"]
+    if include_waveform:
+        kinds.append("waveform")
+    db_manager = get_db_manager()
+    result = await asyncio.to_thread(db_manager.requeue_stale_artifacts, project_id, kinds)
+    return {"success": True, **result, "kinds": kinds}
 
 
 @router.post("/api/v1/maintenance/fts-cleanup")

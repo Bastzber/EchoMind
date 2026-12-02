@@ -1,0 +1,27 @@
+EchoMind 测试版 V23 · r23
+生成时间：2026-12-02 21:25（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r23.zip
+大小：70.5 MB（73883299 字节）
+sha256：884664221f5d8f400e6884721b29c10675742bc88dcc44212672ba494d5bda85
+version / baseVersion：0.3.0-beta.23-r23 / 0.3.0-beta.23
+
+本轮：解释并修掉「音频/文本 待索引 1187 一直不动」
+
+根因（查库确认）：
+  audio_vector 与 text_vector 各有 1,187 行处于 state='stale'；
+  另有 21 行 pending（孤儿）、63 行孤儿工件（files 表里已无对应记录）。
+  stale = 记录还在、但向量指纹与当前数据对不上（修路径、清理损坏文件都会让路径/内容变），
+  而索引器只处理 pending —— 所以这 1,187 条既不算已索引，也永远不进队列。
+
+修法：
+  1 db_vectors 新增 requeue_stale_artifacts()：把 stale 改回 pending，并删掉没有 files 行的孤儿工件
+  2 后端启动 60 秒后自动执行一次（有 stale 才跑），跑完排一次 audio_vector/text_vector 对账
+  3 体检面板新增「待重建（stale 工件）」行 +「重排」按钮；同时显示孤儿工件数
+  4 doctor 新增 staleVectors / staleWaveforms / pendingVectors / orphanArtifacts 四个字段
+
+实测（本机 65,113 条）：
+  启动前：audio_vector stale 1,187 / text_vector stale 1,187 / 孤儿工件 63
+  启动后：stale 0、pending 0，两路各 1,180 正在 processing，waveform 已全部 ready（65,113）
+  手动 /maintenance/requeue-stale 幂等（再点 requeued=0）

@@ -1431,6 +1431,14 @@ class DatabaseManager(FilesMixin, JobsMixin, ProjectsMixin, TagsMixin, VectorsMi
             return cursor.fetchall()
 
 
+# db_vectors 里新加的两个辅助函数是模块级写的（历史原因），这里显式挂到管理器上，
+# 避免「方法不存在」这种只有运行时才炸的坑。
+from core import db_vectors as _db_vectors  # noqa: E402
+
+DatabaseManager.requeue_stale_artifacts = _db_vectors.requeue_stale_artifacts  # type: ignore[attr-defined]
+DatabaseManager.artifact_state_counts = _db_vectors.artifact_state_counts  # type: ignore[attr-defined]
+
+
 # ========== 全局单例 ==========
 
 _db_manager: Optional[DatabaseManager] = None

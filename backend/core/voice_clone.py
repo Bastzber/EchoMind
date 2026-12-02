@@ -374,8 +374,27 @@ def vs_speak_to_cache(text: str, voice: str, speed: float = 1.0, model: str = "o
             return {"ok": False, "error": "VoiceStudio 返回的不是 WAV：" + raw[:120].decode("utf-8", "ignore")}
         from core import tts as _tts
 
-        target = _tts.cache_dir() / ("vs-%s.wav" % uuid.uuid4().hex[:12])
+        # 语义化命名 + 同名 .json 元信息：以前叫 vs-<hash>.wav，弃用的克隆只能靠听
+        # 才能分辨（审计 F12）。重名时加 _1/_2，绝不覆盖。
+        base = _tts.cache_dir()
+        name = _tts.semantic_name(text, voice)
+        target = base / name
+        index = 1
+        while target.exists():
+            target = base / (name[:-4] + "_%d.wav" % index)
+            index += 1
         target.write_bytes(raw)
+        try:
+            _tts.write_sidecar(target, {
+                "text": text[:500],
+                "voice": str(voice or ""),
+                "engine": VS_PROVIDER,
+                "model": model,
+                "speed": speed,
+                "bytes": len(raw),
+            })
+        except Exception:
+            pass
         return {"ok": True, "path": str(target), "engine": VS_PROVIDER}
     except urllib.error.HTTPError as exc:
         detail = ""

@@ -374,6 +374,57 @@ def _unique_target(folder: Path, stem: str, suffix: str = ".wav") -> Path:
     return candidate
 
 
+@router.get("/api/v1/voice/cache")
+async def voice_cache_list():
+    """列出克隆缓存里的生成结果（带文本/音色/是否入库），供「未入库的生成」分组用。"""
+    from core import tts as _tts
+
+    return {"success": True, **_tts.list_cache_files()}
+
+
+class VoiceCacheDirRequest(BaseModel):
+    dir: str
+    migrate: bool = False
+
+
+@router.post("/api/v1/voice/cache/dir")
+async def voice_cache_set_dir(payload: VoiceCacheDirRequest):
+    """改克隆缓存目录；migrate=true 时把旧目录里的文件搬过去。"""
+    from core import tts as _tts
+
+    result = _tts.set_cache_dir(payload.dir, migrate=bool(payload.migrate))
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=str(result.get("error") or "改目录失败"))
+    return {"success": True, **result}
+
+
+class VoiceCacheCleanupRequest(BaseModel):
+    only_unsaved: bool = True
+
+
+@router.post("/api/v1/voice/cache/cleanup")
+async def voice_cache_cleanup(payload: VoiceCacheCleanupRequest = VoiceCacheCleanupRequest()):
+    """清理缓存：默认只删「既没入库也没导出过」的生成结果。"""
+    from core import tts as _tts
+
+    result = _tts.cleanup_cache(only_unsaved=bool(payload.only_unsaved))
+    return {"success": True, **result}
+
+
+class VoiceCacheDeleteRequest(BaseModel):
+    path: str
+
+
+@router.post("/api/v1/voice/cache/delete")
+async def voice_cache_delete(payload: VoiceCacheDeleteRequest):
+    from core import tts as _tts
+
+    result = _tts.delete_cache_file(payload.path)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=str(result.get("error") or "删除失败"))
+    return {"success": True, **result}
+
+
 @router.post("/api/v1/voice/export")
 async def voice_export_endpoint(payload: VoiceExportRequest):
     """导出克隆/合成的语音到用户选定的任意目录。
@@ -417,7 +468,18 @@ async def voice_export_endpoint(payload: VoiceExportRequest):
     except Exception as exc:
         raise SoundBotAPIError("export_failed", f"导出失败：{exc}", status_code=500)
     logger.info("[克隆] 导出 %s -> %s", src, dest)
-    return {"success": True, "path": str(dest), "size": dest.stat().st_size}
+    # 导出成功就回收缓存副本（审计 F12：导出后缓存还留一份，只涨不减）。
+    # 只有缓存目录里的文件才删；库内文件绝不动。
+    cache_removed = False
+    try:
+        from core import tts as _tts
+
+        if dest.stat().st_size > 0 and _tts.cache_dir().resolve() in src.resolve().parents:
+            _tts.mark_sidecar(src, exported=True, exported_to=str(dest))
+            cache_removed = bool(_tts.delete_cache_file(str(src)).get("removed"))
+    except Exception as exc:
+        logger.debug("[克隆] 回收缓存副本失败（不影响导出）: %s", exc)
+    return {"success": True, "path": str(dest), "size": dest.stat().st_size, "cache_removed": cache_removed}
 
 
 @router.post("/api/v1/voice/save-to-library")
@@ -501,10 +563,24 @@ async def voice_save_to_library_endpoint(
 
     background_tasks.add_task(_import_then_mark)
     logger.info("[克隆] 已复制进素材库 %s，入库任务 %s", target, job_id)
+
+    # 复制进库成功后回收缓存副本（审计 F12：入库后缓存还留一份，用户以为导出后就没了）。
+    # 失败就保留缓存并告知，绝不因为删缓存把用户的东西弄丢。
+    cache_removed = False
+    try:
+        from core import tts as _tts
+
+        if target.stat().st_size > 0 and _tts.cache_dir().resolve() in src.resolve().parents:
+            _tts.mark_sidecar(src, saved_to_library=True, saved_to=str(target))
+            cache_removed = bool(_tts.delete_cache_file(str(src)).get("removed"))
+    except Exception as exc:
+        logger.debug("[克隆] 回收缓存副本失败（缓存保留）: %s", exc)
+
     return {
         "success": True,
         "path": str(target),
         "job_id": job_id,
         "library_root": str(library_root),
+        "cache_removed": cache_removed,
     }
 

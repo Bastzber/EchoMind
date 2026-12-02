@@ -505,3 +505,201 @@ def status() -> Dict[str, Any]:
         'breeze_url': breeze_url(),
         'doubao_profiles': len(load_profiles()),
     }
+
+# ---------------------------------------------------------------- 缓存目录与会话文件
+
+def _config_cache_dir() -> str:
+    """用户在设置里指定的克隆缓存目录（user_config 里的 tts_cache_dir）。"""
+    try:
+        import config
+
+        raw = ""
+        try:
+            path = (Path(config.get_user_data_dir()) / "user_config.json")
+            if path and Path(path).is_file():
+                raw = str((json.loads(Path(path).read_text(encoding="utf-8")) or {}).get("tts_cache_dir") or "")
+        except Exception:
+            raw = ""
+        return raw
+    except Exception:
+        return ""
+
+
+def cache_dir() -> Path:
+    """克隆语音缓存目录：优先用户配置，其次 %APPDATA%\\EchoMind\\tts_cache。"""
+    configured = _config_cache_dir()
+    if configured and os.path.isabs(configured):
+        target = Path(configured)
+    else:
+        try:
+            import config
+
+            base = Path(config.get_user_data_dir())
+        except Exception:
+            base = Path(os.environ.get("APPDATA", ".")) / "EchoMind"
+        target = base / "tts_cache"
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        fallback = Path(os.environ.get("APPDATA", ".")) / "EchoMind" / "tts_cache"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+    return target
+
+
+def set_cache_dir(directory: str, migrate: bool = False) -> Dict[str, object]:
+    """改缓存目录；migrate=True 时把旧目录里的文件搬过去。"""
+    import shutil as _shutil
+
+    raw = str(directory or "").strip()
+    if not raw or not os.path.isabs(raw):
+        return {"ok": False, "error": "必须是绝对路径"}
+    old = cache_dir()
+    new = Path(raw)
+    try:
+        new.mkdir(parents=True, exist_ok=True)
+    except Exception as exc:
+        return {"ok": False, "error": "目录建不出来：%s" % exc}
+
+    try:
+        import config
+
+        path = (Path(config.get_user_data_dir()) / "user_config.json")
+        data: Dict[str, object] = {}
+        if path and Path(path).is_file():
+            try:
+                data = json.loads(Path(path).read_text(encoding="utf-8")) or {}
+            except Exception:
+                data = {}
+        data["tts_cache_dir"] = str(new)
+        Path(path).write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    except Exception as exc:
+        return {"ok": False, "error": "写配置失败：%s" % exc}
+
+    moved = 0
+    if migrate and old != new and old.is_dir():
+        for item in old.iterdir():
+            if not item.is_file():
+                continue
+            try:
+                _shutil.move(str(item), str(new / item.name))
+                moved += 1
+            except Exception:
+                pass
+    return {"ok": True, "dir": str(new), "moved": moved, "oldDir": str(old)}
+
+
+def semantic_name(text: str, voice: str, suffix: str = ".wav") -> str:
+    """语义化文件名：克隆_20261202_153012_前12字_音色.wav"""
+    import re as _re
+    from datetime import datetime as _dt
+
+    stamp = _dt.now().strftime("%Y%m%d_%H%M%S")
+    snippet = _re.sub(r"[\\/:*?\"<>|\s]+", "", str(text or ""))[:12] or "克隆"
+    speaker = _re.sub(r"[\\/:*?\"<>|\s]+", "", str(voice or ""))[:16] or "默认"
+    return "克隆_%s_%s_%s%s" % (stamp, snippet, speaker, suffix)
+
+
+def write_sidecar(audio_path: Path, meta: Dict[str, object]) -> None:
+    """每个缓存 WAV 旁边写一个同名 .json：文本、音色、时间、入库/导出状态。
+
+    审计 F12：文件名是 omni-<hash>.wav，弃用的克隆只能靠听才能分辨。
+    """
+    try:
+        payload = dict(meta or {})
+        payload.setdefault("created_at", __import__("datetime").datetime.now().isoformat())
+        payload.setdefault("saved_to_library", False)
+        payload.setdefault("exported", False)
+        audio_path.with_suffix(".json").write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
+
+def read_sidecar(audio_path: Path) -> Dict[str, object]:
+    try:
+        sibling = audio_path.with_suffix(".json")
+        if sibling.is_file():
+            return json.loads(sibling.read_text(encoding="utf-8")) or {}
+    except Exception:
+        pass
+    return {}
+
+
+def mark_sidecar(audio_path: Path, **fields: object) -> None:
+    meta = read_sidecar(audio_path)
+    meta.update({k: v for k, v in fields.items() if v is not None})
+    write_sidecar(audio_path, meta)
+
+
+def list_cache_files() -> Dict[str, object]:
+    """列出缓存里的克隆结果（带 sidecar 元信息），供「未入库的生成」分组用。"""
+    directory = cache_dir()
+    items = []
+    total = 0
+    try:
+        for item in directory.iterdir():
+            if not item.is_file() or item.suffix.lower() not in (".wav", ".mp3", ".flac"):
+                continue
+            try:
+                size = item.stat().st_size
+                created = __import__("datetime").datetime.fromtimestamp(item.stat().st_mtime).isoformat()
+            except OSError:
+                continue
+            if size <= 0:
+                continue
+            meta = read_sidecar(item)
+            total += size
+            items.append({
+                "name": item.name,
+                "path": str(item),
+                "size": size,
+                "created_at": meta.get("created_at") or created,
+                "text": str(meta.get("text") or ""),
+                "voice": str(meta.get("voice") or ""),
+                "engine": str(meta.get("engine") or ""),
+                "saved_to_library": bool(meta.get("saved_to_library")),
+                "exported": bool(meta.get("exported")),
+            })
+    except Exception as exc:
+        return {"dir": str(directory), "files": [], "totalBytes": 0, "error": str(exc)}
+    items.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+    return {"dir": str(directory), "files": items, "totalBytes": total, "count": len(items)}
+
+
+def delete_cache_file(path: str) -> Dict[str, object]:
+    """删一个缓存文件（含 sidecar）。只允许删缓存目录里的文件。"""
+    try:
+        target = Path(str(path)).resolve()
+        root = cache_dir().resolve()
+        if root not in target.parents:
+            return {"ok": False, "error": "只允许删克隆缓存目录里的文件"}
+        removed = False
+        if target.is_file():
+            target.unlink()
+            removed = True
+        sibling = target.with_suffix(".json")
+        if sibling.is_file():
+            try:
+                sibling.unlink()
+            except OSError:
+                pass
+        return {"ok": True, "removed": removed}
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+
+
+def cleanup_cache(only_unsaved: bool = True) -> Dict[str, object]:
+    """清理缓存：默认只删「既没入库也没导出过」的生成结果。"""
+    listing = list_cache_files()
+    removed = 0
+    freed = 0
+    for row in listing.get("files") or []:
+        if only_unsaved and (row.get("saved_to_library") or row.get("exported")):
+            continue
+        result = delete_cache_file(str(row.get("path") or ""))
+        if result.get("removed"):
+            removed += 1
+            freed += int(row.get("size") or 0)
+    return {"ok": True, "removed": removed, "freed_bytes": freed}

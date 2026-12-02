@@ -246,3 +246,57 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('privacyBtn')?.addEventListener('click', () => openLegalDoc('privacy'));
   document.getElementById('termsBtn')?.addEventListener('click', () => openLegalDoc('terms'));
 });
+
+/* ---- 克隆缓存（设置 → 本地数据） ---- */
+async function refreshCloneCache() {
+  const info = document.getElementById('cloneCacheInfo');
+  if (!info) return;
+  try {
+    const data = await rendererApi.get('/api/v1/voice/cache', { timeoutMs: 15000 });
+    const count = Number(data?.count || 0);
+    const mb = ((Number(data?.totalBytes) || 0) / 1048576).toFixed(1);
+    const unsaved = (data?.files || []).filter((f) => !f.saved_to_library).length;
+    info.textContent = count
+      ? '（' + count + ' 个 / ' + mb + ' MB，未入库 ' + unsaved + ' 个）'
+      : '（空）';
+    info.title = String(data?.dir || '');
+  } catch (_e) { info.textContent = '（读取失败）'; }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('cloneCacheOpenBtn')?.addEventListener('click', async () => {
+    try {
+      const data = await rendererApi.get('/api/v1/voice/cache', { timeoutMs: 10000 });
+      await window.electronAPI?.fileImport?.openFolder?.(data?.dir || '');
+    } catch (_e) { showNotification('打不开缓存目录', 'error'); }
+  });
+  document.getElementById('cloneCacheMoveBtn')?.addEventListener('click', async () => {
+    try {
+      const picked = await window.electronAPI?.fileImport?.selectFolder?.({ title: '选一个文件夹放克隆缓存' });
+      const dir = picked?.path || picked?.filePath || (Array.isArray(picked) ? picked[0] : '') || picked?.dir;
+      if (!dir) return;
+      const migrate = await appConfirm({
+        title: '把已有的克隆文件搬过去？',
+        body: '新目录：' + dir,
+        buttons: [
+          { id: 'move', label: '搬过去', kind: 'primary', default: true },
+          { id: 'keep', label: '只改以后' },
+        ],
+      });
+      if (migrate === 'cancel') return;
+      const res = await rendererApi.post('/api/v1/voice/cache/dir', { dir, migrate: migrate === 'move' });
+      if (res?.success) {
+        showNotification('缓存目录已改为 ' + (res.dir || dir) + (res.moved ? '，搬了 ' + res.moved + ' 个文件' : ''), 'success');
+        refreshCloneCache();
+      } else showNotification('改目录失败：' + (res?.detail || res?.error || '未知原因'), 'error');
+    } catch (error) { showNotification('改目录失败：' + (error?.message || error), 'error'); }
+  });
+  document.getElementById('cloneCacheCleanBtn')?.addEventListener('click', async () => {
+    const res = await rendererApi.post('/api/v1/voice/cache/cleanup', { only_unsaved: true }).catch(() => null);
+    if (res?.ok) {
+      showNotification('已清理 ' + (res.removed || 0) + ' 个（释放 ' + ((res.freed_bytes || 0) / 1048576).toFixed(1) + ' MB）', 'success');
+      refreshCloneCache();
+    } else showNotification('清理失败', 'error');
+  });
+  refreshCloneCache();
+});

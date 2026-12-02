@@ -1,0 +1,33 @@
+EchoMind 测试版 V23 · r22
+生成时间：2026-12-02 20:30（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r22.zip
+大小：70.5 MB（73878362 字节）
+sha256：1b1c16f4959743f8724bd1253ed8713ba4bb869f15dcd3bf49c2d5e91210db1a
+version / baseVersion：0.3.0-beta.23-r22 / 0.3.0-beta.23
+
+本轮做审计 20261202-01 的最后一条 F12（声音克隆缓存生命周期）：
+
+1 缓存目录可配
+   core/tts.cache_dir() 优先读 user_config.json 的 tts_cache_dir，其次 %APPDATA%\EchoMind\tts_cache；
+   POST /api/v1/voice/cache/dir {dir, migrate} 改目录，migrate=true 时把旧文件搬过去。
+   设置 → 关于与更新 → 本地数据 新增「克隆缓存」：显示 数量/占用/未入库数 + 打开目录 / 改目录… / 清理未入库。
+
+2 语义化命名 + sidecar
+   新生成的文件叫 克隆_20261202_201655_这是测试文本hello_少女A.wav，
+   旁边同名 .json 记 text / voice / engine / model / saved_to_library / exported。
+   （老的 breeze-<hash>.wav 保持原样，列表里 text 空是正常的。）
+
+3 导出/入库后回收缓存副本
+   POST /voice/export：目标写入成功且大小 >0 才删缓存，返回 cache_removed；
+   POST /voice/save-to-library：复制进库成功后才删缓存，失败则保留缓存并返回 cache_removed=false。
+
+4 未入库的生成可见
+   GET /api/v1/voice/cache → { dir, count, totalBytes, files[{name,text,voice,created_at,saved_to_library,exported}] }
+   「我创建的音效 → 声音克隆」下方多一块：克隆缓存 N 个（M MB），未入库 X 个，
+   带「打开缓存目录 / 清理未入库」和逐条「删」。
+   POST /voice/cache/cleanup（默认只删没入库也没导出的）、POST /voice/cache/delete（只许删缓存目录内）。
+
+实测（本机）：缓存 307 个 / 41.5 MB；设置页显示「（307 个 / 41.5 MB，未入库 307 个）」，
+三个按钮都在；语义命名自检输出 克隆_20261202_201655_这是测试文本hello_少女A.wav。

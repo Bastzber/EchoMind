@@ -83,6 +83,65 @@
     }
 
     // 右侧主列表换成某一个来源的全部文件
+
+    /* ---- 克隆缓存：未入库的生成（审计 F12） ----
+     * 以前克隆完只写进 tts_cache，列表里看不到；导出/入库后缓存也不回收，
+     * 目录只涨不减、文件名还是纯哈希，用户根本不知道那是自己生成的东西。
+     */
+    async function renderCloneCache(box) {
+        if (!box) return;
+        let data = null;
+        try {
+            data = await rendererApi.get('/api/v1/voice/cache', { timeoutMs: 15000 });
+        } catch (_e) { return; }
+        const files = (data && data.files) || [];
+        if (!files.length) return;
+        const mb = ((Number(data.totalBytes) || 0) / 1048576).toFixed(1);
+        const unsaved = files.filter((x) => !x.saved_to_library).length;
+        const wrap = document.createElement('div');
+        wrap.className = 'mx-2 my-2 rounded-lg p-2';
+        wrap.style.border = '1px solid var(--border-color)';
+        wrap.style.background = 'var(--bg-tertiary)';
+        wrap.innerHTML = '<div class="text-[11px] mb-1" style="color:var(--text-secondary)">'
+            + '克隆缓存：' + files.length + ' 个（' + mb + ' MB），其中 ' + unsaved + ' 个还没入库'
+            + '</div>'
+            + '<div class="flex gap-2 mb-1">'
+            + '<button class="cc-open px-2 py-0.5 rounded text-[10.5px] border" style="border-color:var(--border-color)">打开缓存目录</button>'
+            + '<button class="cc-clean px-2 py-0.5 rounded text-[10.5px] border" style="border-color:var(--border-color)">清理未入库</button>'
+            + '</div>'
+            + '<div class="cc-list" style="max-height:120px;overflow:auto"></div>';
+        const list = wrap.querySelector('.cc-list');
+        list.innerHTML = files.slice(0, 20).map((f) => {
+            const label = f.text ? String(f.text).slice(0, 24) : String(f.name).slice(0, 24);
+            const tag = f.saved_to_library ? '已入库' : (f.exported ? '已导出' : '未入库');
+            return '<div class="flex items-center gap-1 py-0.5 text-[10.5px]">'
+                + '<span class="truncate flex-1" title="' + String(f.path).replace(/"/g, '&quot;') + '">' + label + '</span>'
+                + '<span style="opacity:.5">' + tag + '</span>'
+                + '<button class="cc-del px-1 rounded border" data-path="' + String(f.path).replace(/"/g, '&quot;') + '" style="border-color:var(--border-color)">删</button>'
+                + '</div>';
+        }).join('');
+        wrap.querySelector('.cc-open').addEventListener('click', async () => {
+            try { await window.electronAPI?.fileImport?.openFolder?.(data.dir); }
+            catch (_e) { showNotification('打不开缓存目录', 'error'); }
+        });
+        wrap.querySelector('.cc-clean').addEventListener('click', async () => {
+            const res = await rendererApi.post('/api/v1/voice/cache/cleanup', { only_unsaved: true }).catch(() => null);
+            if (res && res.ok) {
+                showNotification('已清理 ' + (res.removed || 0) + ' 个未入库的生成（释放 ' + ((res.freed_bytes || 0) / 1048576).toFixed(1) + ' MB）', 'success');
+                wrap.remove();
+            }
+        });
+        list.querySelectorAll('.cc-del').forEach((btn) => {
+            btn.addEventListener('click', async () => {
+                const p = btn.getAttribute('data-path');
+                const res = await rendererApi.post('/api/v1/voice/cache/delete', { path: p }).catch(() => null);
+                if (res && res.success) { btn.closest('div').remove(); }
+                else showNotification('删除失败', 'error');
+            });
+        });
+        box.parentElement ? box.parentElement.insertBefore(wrap, box.nextSibling) : box.appendChild(wrap);
+    }
+
     async function showSource(source) {
         const projectId = (typeof currentProject !== 'undefined' && currentProject && currentProject.id) || 'default';
         try {
@@ -98,6 +157,10 @@
                 window.__createdMode = true;
                 window.__createdSource = source;
                 renderSoundList('', sounds);
+            }
+            if (source === 'voice_clone') {
+                const listBox = document.getElementById('soundList');
+                renderCloneCache(listBox).catch(() => {});
             }
             const label = (state.groups.find((g) => g.source === source) || {}).label || source;
             if (typeof showNotification === 'function') {

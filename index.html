@@ -2614,6 +2614,18 @@
                             <button id="dataResetBtn" class="px-2.5 py-1 rounded text-xs text-white" style="background-color: #dc2626;">清除全部数据…</button>
                         </div>
                         <p id="dataResetHint" class="text-[11px] opacity-50 mt-2">清除工程库时会连向量库一起清，否则索引会不一致。清除后需要重启。</p>
+
+                        <div class="mt-4 rounded-lg border p-3" style="border-color: var(--border-color);">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <span class="text-xs font-medium">克隆缓存</span>
+                                <span id="cloneCacheInfo" class="text-[11px] opacity-60">读取中…</span>
+                                <span class="flex-1"></span>
+                                <button id="cloneCacheOpenBtn" class="px-2.5 py-1 rounded text-xs border whitespace-nowrap" style="border-color: var(--border-color);">打开目录</button>
+                                <button id="cloneCacheMoveBtn" class="px-2.5 py-1 rounded text-xs border whitespace-nowrap" style="border-color: var(--border-color);">改目录…</button>
+                                <button id="cloneCacheCleanBtn" class="px-2.5 py-1 rounded text-xs border whitespace-nowrap" style="border-color: var(--border-color);">清理未入库</button>
+                            </div>
+                            <div class="text-[11px] opacity-50 mt-1">声音克隆生成的文件先放这里；入库或导出成功后会自动删掉缓存副本。清理只删没入库也没导出的。</div>
+                        </div>
                     </div>
                 </div>
             </div>

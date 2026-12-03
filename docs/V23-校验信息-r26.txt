@@ -1,0 +1,42 @@
+EchoMind 测试版 V23 · r26
+生成时间：2026-12-03 20:15（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r26.zip
+大小：70.5 MB（73894133 字节）
+sha256：1391c8474e358be20e09ca996e943fbc9d4cca3ce49f9a888309f193259ea562
+version / baseVersion：0.3.0-beta.23-r26 / 0.3.0-beta.23
+
+本轮做审计 20261203-01 的 G03「移动过的文件显示无法索引」：
+
+1 入库按 sha256 去重（db_files.upsert_file）
+   新文件算过哈希后入库时，先按 sha256 找同内容的老记录：
+   找到就把那条记录「搬」到新路径，不新增行（标签/描述/向量全部沿用）。
+   AudioFileRecord 新增 sha256 字段，INSERT ... ON CONFLICT 也带上 sha256。
+
+2 补算哈希时自动清幽灵（db_files.set_file_hash）
+   set_file_hash 之后，同 sha256 的老记录若路径已不存在（文件被挪走）：
+   标签并到当前记录，老记录整条删掉。不用等用户点「合并」。
+
+3 一键合并（体检 → 同内容重复记录）
+   GET  /api/v1/maintenance/duplicate-content        列出分组
+   POST /api/v1/maintenance/merge-duplicate-content?dry_run=1  先算能删几条
+   规则：优先保留「文件还在」的那条（都在保留最新的），标签并集、描述取非空、收藏取或，
+   其余行删掉；doctor 新增 duplicateContentGroups 计数；面板多一行「同内容重复记录」+「合并」。
+
+4 文案分流（sound-list.indexFailureBadge）
+   错误码含 not_found/missing/enoent → 标「文件缺失」，悬停提示「源文件不在了（可能被移动或删除）：
+   <路径尾>，用修复路径找回或移除记录」；只有 decode_* 这类才标「无法索引 / 文件本身坏了」。
+   文件列表接口新增 waveform_error_code / audio_index_error 两个字段供前端判断。
+
+顺带修掉两个真 bug：
+  · file_tags 主键是 (project_id, file_uuid, tag_id)，但合并代码用 file_id 写 SQL —— 一跑就抛
+    （修复路径里那处冲突合并也一样，异常被 per-row except 吃掉，表现是「合并了但标签没了」）；
+  · delete_files_by_uuids 只删 files/artifacts/fts，不删 file_tags → 标签越攒越多指向不存在的记录。
+
+实测（临时库，脚本化）：
+  · 合并：造 2 条同 sha（一条路径已失效）→ 分组 1 组、组内 2 条、存在性 [False, True]；
+    合并后剩 1 条（保留 new.wav）、标签搬到保留记录、描述保留、再合并一次 merged=0（幂等）；
+  · 入库去重：A.wav 入库 → 改名 B.wav 再入库 → 记录数 1、uuid 相同、路径变 B.wav；
+  · 幽灵清理：老记录 sha 相同且路径失效 → set_file_hash 后仅剩 1 条，标签已转移；
+  · r26 冒烟 7/8（投递检测失败仅因 Premiere 未启动）。

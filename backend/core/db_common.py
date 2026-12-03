@@ -362,6 +362,8 @@ class AudioFileRecord:
     source_fingerprint: Optional[str] = None
     waveform_fingerprint: Optional[str] = None
     waveform_version: int = 0
+    # 内容哈希：入库时带上就能做「同内容同一条记录」的去重（审计 G03）
+    sha256: Optional[str] = None
 
     def get_peaks(self) -> Optional[List[float]]:
         """获取波形峰值列表"""

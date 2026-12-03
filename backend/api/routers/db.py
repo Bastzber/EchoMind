@@ -1659,12 +1659,21 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
                     )
                     dangling = cursor.fetchone()
                     if dangling:
+                        # file_tags 主键是 (project_id, file_uuid, tag_id)，用 file_id 会直接抛
                         cursor.execute(
-                            "INSERT OR IGNORE INTO file_tags(file_id, tag_id) "
-                            "SELECT ?, tag_id FROM file_tags WHERE file_id=?",
-                            (target_id, dangling[0]),
+                            "INSERT OR IGNORE INTO file_tags(project_id, file_uuid, tag_id) "
+                            "SELECT project_id, ?, tag_id FROM file_tags "
+                            "WHERE project_id=? AND file_uuid=?",
+                            (item["file_uuid"], project_id, item["file_uuid"]),
                         )
-                        cursor.execute("DELETE FROM file_tags WHERE file_id=?", (dangling[0],))
+                        cursor.execute(
+                            "DELETE FROM file_tags WHERE project_id=? AND file_uuid=?",
+                            (project_id, item["file_uuid"]),
+                        )
+                        cursor.execute(
+                            "DELETE FROM file_artifacts WHERE project_id=? AND file_uuid=?",
+                            (project_id, item["file_uuid"]),
+                        )
                         cursor.execute("DELETE FROM files WHERE id=?", (dangling[0],))
                     merged += 1
                 else:

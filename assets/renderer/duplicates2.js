@@ -393,6 +393,9 @@ function mapDbFileToSound(file, index) {
         waveformState: file.waveform_state || '',
         audioIndexState: file.audio_index_state || '',
         textIndexState: file.text_index_state || '',
+        // 错误码用来区分「文件缺失」和「文件坏了」（审计 G03）
+        indexErrorCode: file.audio_index_error || file.waveform_error_code || '',
+        waveformErrorCode: file.waveform_error_code || '',
         folderPath: getParentPath(file.path)
     };
 }

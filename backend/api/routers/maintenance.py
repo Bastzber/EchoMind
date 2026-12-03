@@ -277,6 +277,12 @@ async def data_doctor(project_id: str = Depends(_d.project_dep), deep: bool = Qu
                     "AND NOT EXISTS (SELECT 1 FROM files f WHERE f.file_uuid=a.file_uuid)",
                     (project_id,),
                 ).fetchone()[0])
+                counts["duplicateContentGroups"] = int(cursor.execute(
+                    "SELECT COUNT(*) FROM (SELECT sha256, COUNT(*) c FROM files "
+                    "WHERE project_id=? AND sha256 IS NOT NULL AND TRIM(sha256)<>'' "
+                    "GROUP BY sha256 HAVING c>1)",
+                    (project_id,),
+                ).fetchone()[0])
         except Exception as exc:
             logger.warning("[体检] 工件状态统计失败: %s", exc)
         counts["success"] = True
@@ -284,6 +290,49 @@ async def data_doctor(project_id: str = Depends(_d.project_dep), deep: bool = Qu
     except Exception as exc:
         logger.error("[体检] 失败: %s", exc)
         raise HTTPException(status_code=500, detail=str(exc))
+
+
+@router.get("/api/v1/maintenance/duplicate-content")
+async def list_duplicate_content(project_id: str = Depends(_d.project_dep), limit: int = Query(default=200, le=2000)):
+    """按 sha256 列出「同一份内容多条记录」的分组（审计 G03）。"""
+    db_manager = get_db_manager()
+    groups = await asyncio.to_thread(db_manager.find_duplicate_content_groups, project_id, limit)
+    summary = [
+        {
+            "sha256": g["sha256"],
+            "count": g["count"],
+            "exists": sum(1 for i in g["items"] if i["exists"]),
+            "sample": [i["path"] for i in g["items"][:4]],
+        }
+        for g in groups
+    ]
+    return {"success": True, "groups": summary, "total": len(summary)}
+
+
+@router.post("/api/v1/maintenance/merge-duplicate-content")
+async def merge_duplicate_content(project_id: str = Depends(_d.project_dep), dry_run: bool = Query(default=False)):
+    """合并同内容重复记录：保留有文件的那条，标签并集，其余行删掉。"""
+    db_manager = get_db_manager()
+    groups = await asyncio.to_thread(db_manager.find_duplicate_content_groups, project_id)
+    if dry_run:
+        return {
+            "success": True,
+            "dry_run": True,
+            "groups": len(groups),
+            "removable": sum(max(0, g["count"] - 1) for g in groups),
+        }
+    merged_groups = 0
+    rows_removed = 0
+    samples = []
+    for group in groups:
+        result = await asyncio.to_thread(db_manager.merge_duplicate_content, project_id, group["sha256"])
+        if result.get("merged"):
+            merged_groups += 1
+            rows_removed += int(result.get("merged") or 0)
+            if len(samples) < 10 and result.get("kept"):
+                samples.append(result["kept"])
+    logger.info("[G03] 合并重复内容：%d 组 / 删掉 %d 行", merged_groups, rows_removed)
+    return {"success": True, "groups_merged": merged_groups, "rows_removed": rows_removed, "samples": samples}
 
 
 @router.post("/api/v1/maintenance/requeue-stale")

@@ -78,6 +78,9 @@ async function openDataDoctor() {
           '这些记录的向量和当前指纹对不上，而索引器只处理 pending，所以以前会一直挂在「待索引」里不动；点「重排」改回 pending 就会重新编码'
           + (Number(data.orphanArtifacts || 0) > 0 ? '（另有 ' + data.orphanArtifacts + ' 条孤儿工件会顺手清掉）' : ''),
           '重排')
+      + doctorRow('dupe', '同内容重复记录（sha256 相同）', data.duplicateContentGroups,
+          '文件从 A 挪到 B 之后，库里会留下 A 的旧记录（路径失效、标「文件缺失」），B 又建一条新的；点「合并」保留有文件的那条，标签/描述取并集，多余记录删掉（磁盘文件不动）',
+          '合并')
       + doctorRow('fts', '全文索引孤儿', data.ftsOrphans, '这些是删记录时没清掉的残留，会让搜索命中已经不存在的条目', '清理')
       + doctorRow('names', '同名文件（仅提示）', data.duplicateNames, '共 ' + (data.duplicateNameFiles || 0) + ' 个文件同名，属于正常现象（02.WAV × 18 这种）', '')
       + '<div class="mt-3 text-[11px] opacity-50">共 ' + (data.files || 0).toLocaleString() + ' 条记录 · 标签 ' + (data.tags || 0) + ' 个</div>';
@@ -117,6 +120,26 @@ async function openDataDoctor() {
         overlay.remove();
         await repairLibraryPaths();
         return;
+      } else if (kind === 'dupe') {
+        const dryUrl = '/api/v1/maintenance/merge-duplicate-content?dry_run=true' + (q ? '&' + q.slice(1) : '');
+        const dry = await rendererApi.post(dryUrl, {}).catch(() => null);
+        if (!dry?.success) { showNotification('读取重复分组失败', 'error'); return; }
+        if (!dry.groups) { showNotification('没有同内容的重复记录', 'success'); return; }
+        const pick2 = await appConfirm({
+          title: '合并 ' + dry.groups + ' 组重复记录？',
+          body: '会删掉 ' + dry.removable + ' 条多余记录（磁盘上的文件不动）。'
+            + '每组保留「文件还在」的那条，标签和描述取并集。',
+          buttons: [
+            { id: 'merge', label: '合并', kind: 'primary', default: true },
+            { id: 'cancel', label: '取消' },
+          ],
+        });
+        if (pick2 !== 'merge') return;
+        const res = await rendererApi.post('/api/v1/maintenance/merge-duplicate-content' + q, {}, { timeoutMs: 300000 }).catch(() => null);
+        if (res?.success) {
+          showNotification('合并了 ' + (res.groups_merged || 0) + ' 组，删掉 ' + (res.rows_removed || 0) + ' 条重复记录', 'success');
+          setTimeout(function () { try { loadFilesFromDatabase({ reset: true }); } catch (_e) {} }, 400);
+        } else showNotification('合并失败', 'error');
       } else if (kind === 'stale') {
         const res = await rendererApi.post('/api/v1/maintenance/requeue-stale' + q, {}).catch(() => null);
         if (res?.success) {

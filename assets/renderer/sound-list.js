@@ -11,8 +11,18 @@ function indexFailureBadge(sound) {
     if (sound.textIndexState === 'failed') failed.push('文本向量');
     if (sound.waveformState === 'failed') failed.push('波形');
     if (!failed.length) return '';
+    // 审计 G03：以前所有失败都写成「文件本身坏了」，但大部分是「文件被移动/删掉」。
+    // 按错误码分：缺失文件说缺失，解码失败才说坏了。
+    const code = String(sound.indexErrorCode || sound.waveformErrorCode || '').toLowerCase();
+    const missing = /not_found|notfound|missing|no_such_file|enoent/.test(code);
+    const where = String(sound.filePath || sound.path || '');
+    const shortPath = where.length > 70 ? '…' + where.slice(-68) : where;
+    const label = missing ? '文件缺失' : '无法索引';
+    const tip = missing
+        ? '源文件不在了（可能被移动或删除）：' + shortPath + '。用「修复路径」按同名同大小找回，或直接移除这条记录'
+        : '源文件解不开（' + failed.join(' / ') + '失败），没有波形/索引；这种才是文件本身坏了';
     return '<span class="px-1.5 py-0.5 rounded text-[10px] shrink-0" style="background: rgba(239,68,68,.16); color: #f87171;"'
-        + ' title="源文件解不开（' + failed.join(' / ') + '失败），所以没有波形/索引；播放不出来就是文件本身坏了">无法索引</span>';
+        + ' title="' + tip.replace(/"/g, '&quot;') + '">' + label + '</span>';
 }
 
 // 卡片视图渲染

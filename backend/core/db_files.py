@@ -158,6 +158,37 @@ class FilesMixin:
                 (sha256, state, file_uuid),
             )
             cursor.connection.commit()
+        # 补算完哈希后顺手清理幽灵（审计 G03）：同内容的老记录如果路径已经不存在，
+        # 说明文件被挪走了，把标签并过来、删掉那条 —— 不用等用户点「合并」。
+        if not sha256:
+            return
+        try:
+            with self.get_cursor() as cursor:
+                row = cursor.execute(
+                    "SELECT project_id, path FROM files WHERE file_uuid=?", (file_uuid,)
+                ).fetchone()
+                if not row or not os.path.isfile(str(row["path"] or "")):
+                    return
+                project_id = str(row["project_id"])
+                ghosts = cursor.execute(
+                    "SELECT file_uuid, path FROM files "
+                    "WHERE project_id=? AND sha256=? AND file_uuid<>?",
+                    (project_id, str(sha256).lower(), file_uuid),
+                ).fetchall()
+            ghost_uuids = [str(g["file_uuid"]) for g in ghosts
+                           if not os.path.isfile(str(g["path"] or ""))]
+            if ghost_uuids:
+                with self.get_cursor() as cursor:
+                    for ghost in ghost_uuids:
+                        cursor.execute(
+                            "INSERT OR IGNORE INTO file_tags(project_id, file_uuid, tag_id) "
+                            "SELECT project_id, ?, tag_id FROM file_tags "
+                            "WHERE project_id=? AND file_uuid=?",
+                            (file_uuid, project_id, ghost),
+                        )
+                self.delete_files_by_uuids(project_id, ghost_uuids)
+        except Exception:
+            pass
     def upsert_file(self, record: AudioFileRecord, project_id: str = "default") -> Optional[str]:
         """Insert/update metadata and return the stable project-scoped file UUID."""
         if not is_safe_project_id(project_id):
@@ -169,6 +200,26 @@ class FilesMixin:
         now = datetime.now().isoformat()
         try:
             with self.get_cursor() as cursor:
+                # 入库按内容去重（审计 G03）：用户把文件从 A 挪到 B 时，以前会在 B
+                # 新建一行、A 的旧行留着变成「无法索引」的幽灵记录。这里先按 sha256
+                # 找同内容的老记录，把那条「搬」到新路径，不新增行（标签/描述/向量沿用）。
+                if getattr(record, "sha256", None):
+                    dup = cursor.execute(
+                        "SELECT file_uuid FROM files "
+                        "WHERE project_id=? AND sha256=? AND canonical_path<>? LIMIT 1",
+                        (project_id, str(getattr(record, "sha256", "")).lower(), canonical_path),
+                    ).fetchone()
+                    occupied = cursor.execute(
+                        "SELECT 1 FROM files WHERE project_id=? AND canonical_path=? LIMIT 1",
+                        (project_id, canonical_path),
+                    ).fetchone()
+                    if dup and not occupied:
+                        cursor.execute(
+                            "UPDATE files SET path=?, canonical_path=?, filename=?, updated_at=? "
+                            "WHERE project_id=? AND file_uuid=?",
+                            (record.path, canonical_path, record.filename,
+                             datetime.now().isoformat(), project_id, dup["file_uuid"]),
+                        )
                 existing = cursor.execute("""
                     SELECT file_uuid, source_fingerprint, filename, tags, sha256
                     FROM files WHERE project_id=? AND canonical_path=?
@@ -183,7 +234,7 @@ class FilesMixin:
                 # 指纹是「大小 + 修改时间」，跨盘复制/恢复备份都会改 mtime，
                 # 内容其实一模一样。这时按 sha256 判：哈希没变就不算源变化，
                 # 只把新指纹采纳过去，不白白重编码一遍向量（1,187 条那批就是这么来的）。
-                if source_changed and existing and existing["sha256"]                         and str(existing["sha256"]).lower() == str(record.sha256 or "").lower()                         and str(record.sha256 or "").strip():
+                if source_changed and existing and existing["sha256"]                         and str(existing["sha256"]).lower() == str(getattr(record, "sha256", "") or "").lower()                         and str(getattr(record, "sha256", "") or "").strip():
                     source_changed = False
                     cursor.execute(
                         "UPDATE file_artifacts SET source_fingerprint=? "
@@ -201,9 +252,11 @@ class FilesMixin:
                     INSERT INTO files
                     (file_uuid, path, canonical_path, project_id, filename, duration,
                      sample_rate, channels, file_size, source_fingerprint, peaks_json,
-                     waveform_fingerprint, waveform_version, tags, ai_description, updated_at)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     waveform_fingerprint, waveform_version, tags, ai_description, updated_at,
+                     sha256)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     ON CONFLICT(project_id, canonical_path) DO UPDATE SET
+                        sha256 = COALESCE(excluded.sha256, files.sha256),
                         path = excluded.path,
                         filename = excluded.filename,
                         duration = excluded.duration,
@@ -251,6 +304,7 @@ class FilesMixin:
                     record.tags,
                     auto_desc,
                     now,
+                    (str(getattr(record, "sha256", "")).lower() or None),
                 ))
 
                 waveform_state = "ready" if record.get_peaks() else "pending"
@@ -474,7 +528,9 @@ class FilesMixin:
                        f.source_fingerprint, f.waveform_version,
                        MAX(CASE WHEN a.kind='waveform' THEN a.state END) AS waveform_state,
                        MAX(CASE WHEN a.kind='audio_vector' THEN a.state END) AS audio_index_state,
-                       MAX(CASE WHEN a.kind='text_vector' THEN a.state END) AS text_index_state
+                       MAX(CASE WHEN a.kind='text_vector' THEN a.state END) AS text_index_state,
+                       MAX(CASE WHEN a.kind='waveform' THEN a.error_code END) AS waveform_error_code,
+                       MAX(CASE WHEN a.kind='audio_vector' THEN a.error_code END) AS audio_index_error
                 FROM files f
                 LEFT JOIN file_artifacts a
                   ON a.project_id=f.project_id AND a.file_uuid=f.file_uuid
@@ -520,6 +576,9 @@ class FilesMixin:
                 "waveform_state": row["waveform_state"] or "pending",
                 "audio_index_state": row["audio_index_state"] or "pending",
                 "text_index_state": row["text_index_state"] or "pending",
+                # 错误码：前端据此区分「文件不在了」和「文件坏了」（审计 G03）
+                "waveform_error_code": row["waveform_error_code"] or "",
+                "audio_index_error": row["audio_index_error"] or "",
             })
         next_cursor = rows[-1]["id"] if has_more and rows else None
         return items, next_cursor
@@ -794,6 +853,15 @@ class FilesMixin:
                     f"DELETE FROM file_artifacts WHERE project_id=? AND file_uuid IN ({marks})",
                     (str(project_id), *batch),
                 )
+                # file_tags 也要一起清：以前只删 files/artifacts/fts，
+                # 标签对着一批不存在的 file_uuid 越攒越多（审计 G03 顺带发现）。
+                try:
+                    cursor.execute(
+                        f"DELETE FROM file_tags WHERE project_id=? AND file_uuid IN ({marks})",
+                        (str(project_id), *batch),
+                    )
+                except Exception:
+                    pass
                 try:
                     cursor.execute(
                         f"DELETE FROM files_fts WHERE file_uuid IN ({marks})", tuple(batch)
@@ -949,3 +1017,94 @@ class FilesMixin:
                 (str(project_id),),
             ).fetchall()
         return [(row[0], row[1], row[2]) for row in rows]
+
+    # ---------------------------------------------------------------- G03 同内容去重
+
+    def find_duplicate_content_groups(self, project_id: str, limit: int = 5000) -> List[Dict[str, Any]]:
+        """按 sha256 找出「同一份内容存在多条记录」的分组（审计 G03）。
+
+        用户把文件从 A 挪到 B：库里按路径入库，B 建了新行，A 的旧行没动 ——
+        旧行路径失效、waveform 被标 failed，列表里就出现「无法索引」的幽灵条目。
+        """
+        with self.get_cursor() as cursor:
+            rows = cursor.execute(
+                "SELECT sha256, COUNT(*) AS c FROM files "
+                "WHERE project_id=? AND sha256 IS NOT NULL AND TRIM(sha256)<>'' "
+                "GROUP BY sha256 HAVING c > 1 ORDER BY c DESC LIMIT ?",
+                (str(project_id), int(limit)),
+            ).fetchall()
+        groups: List[Dict[str, Any]] = []
+        with self.get_cursor() as cursor:
+            for row in rows:
+                sha = str(row["sha256"])
+                members = cursor.execute(
+                    "SELECT file_uuid, path, filename, ai_description, is_favorite, created_at "
+                    "FROM files WHERE project_id=? AND sha256=?",
+                    (str(project_id), sha),
+                ).fetchall()
+                items = []
+                for m in members:
+                    items.append({
+                        "file_uuid": str(m["file_uuid"]),
+                        "path": str(m["path"] or ""),
+                        "filename": str(m["filename"] or ""),
+                        "exists": os.path.isfile(str(m["path"] or "")),
+                        "ai_description": str(m["ai_description"] or ""),
+                        "is_favorite": int(m["is_favorite"] or 0),
+                        "created_at": str(m["created_at"] or ""),
+                    })
+                groups.append({"sha256": sha, "count": len(items), "items": items})
+        return groups
+
+    def merge_duplicate_content(self, project_id: str, sha256: str) -> Dict[str, Any]:
+        """把同一 sha256 的多条记录合并成一条：
+
+        - 优先保留路径仍然存在的那条（都在就保留最新的）；
+        - 标签并集、描述取非空、收藏取或；
+        - 其余行的 artifacts / FTS / files 一并删掉。
+        """
+        group = None
+        for item in self.find_duplicate_content_groups(project_id):
+            if item["sha256"] == str(sha256):
+                group = item
+                break
+        if not group or group["count"] < 2:
+            return {"merged": 0, "kept": None, "removed": []}
+
+        items = group["items"]
+        existing = [i for i in items if i["exists"]]
+        pool = existing or items
+        pool.sort(key=lambda i: (i["created_at"] or ""), reverse=True)
+        keep = pool[0]
+        drop = [i for i in items if i["file_uuid"] != keep["file_uuid"]]
+
+        description = next((i["ai_description"] for i in items if i["ai_description"].strip()), "")
+        favorite = 1 if any(i["is_favorite"] for i in items) else 0
+
+        drop_uuids = [i["file_uuid"] for i in drop]
+        moved_tags = 0
+        with self.get_cursor() as cursor:
+            # file_tags 的主键是 (project_id, file_uuid, tag_id)，没有 file_id 这列
+            for item in drop:
+                moved_tags += cursor.execute(
+                    "INSERT OR IGNORE INTO file_tags(project_id, file_uuid, tag_id) "
+                    "SELECT project_id, ?, tag_id FROM file_tags WHERE project_id=? AND file_uuid=?",
+                    (keep["file_uuid"], str(project_id), item["file_uuid"]),
+                ).rowcount
+                cursor.execute(
+                    "DELETE FROM file_tags WHERE project_id=? AND file_uuid=?",
+                    (str(project_id), item["file_uuid"]),
+                )
+            cursor.execute(
+                "UPDATE files SET ai_description=COALESCE(NULLIF(ai_description,''), ?), "
+                "is_favorite=MAX(COALESCE(is_favorite,0), ?), updated_at=? "
+                "WHERE project_id=? AND file_uuid=?",
+                (description, favorite, datetime.now().isoformat(), str(project_id), keep["file_uuid"]),
+            )
+        deleted = self.delete_files_by_uuids(project_id, drop_uuids) if drop_uuids else 0
+        return {
+            "merged": max(0, deleted),
+            "kept": keep["path"],
+            "removed": [i["path"] for i in drop],
+            "tags_moved": moved_tags,
+        }

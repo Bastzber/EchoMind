@@ -1,0 +1,35 @@
+EchoMind 测试版 V23 · r25
+生成时间：2026-12-03 19:50（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r25.zip
+大小：70.5 MB（73888295 字节）
+sha256：4ee4a95eb5b0ebecee89d39e9dc85a02b111e884f1119c1dc40395efefc2ad89
+version / baseVersion：0.3.0-beta.23/r25 / 0.3.0-beta.23
+
+本轮修 20261203-01 的 G01 / G02 / G04，并给崩溃报告补上调用栈：
+
+G01 投递落点（P0）
+  chooseAudioDir 重写为四条规则：
+   0 工程里已存在「音效 / SFX / Sound Effects」目录（深度≤3，优先与「音频」同级）→ 直接复用，绝不新建
+   1 工程目录内 → 用它
+   2 工程根下：公共父目录若本身是素材叶子（样音/配音/音乐/实录…）→ 上浮到「音频」再拼「音效」，
+     且目标相对工程根 ≤4 层、父目录名必须是 音频/Audio 或工程根，否则不建
+   3 兜底 <工程目录>\音效
+  返回里带 rule 字段（existing-sfx-dir / project-dir / project-root-audio / fallback-project-dir），
+  设置页文案可据此区分「复用已有」与「新建」。
+  实测：造 音频\音效 已存在 + 素材在 音频\配音\样音 → 选中 音频\音效（rule=existing-sfx-dir, reused）；
+        删掉 音频\音效 后再算 → 仍是 音频\音效（不再落到 样音\音效）。
+
+G02 修复路径扫描范围（P1）
+  _filter_scan_dirs：跳过 $RECYCLE.BIN / System Volume Information / Recycler / node_modules /
+  .git / __pycache__ / Windows / Program Files / ProgramData，以及带 HIDDEN/SYSTEM 属性的目录。
+
+G04 勾选后删除没反应（P1）
+  targetsForAction 改成在「当前渲染列表 lastRenderedSounds」里找勾选项，找不到再退回分页的 soundData，
+  最后回落到右键那条；batchDeleteSounds 收到空数组时给提示而不是静默 return。
+
+崩溃报告补调用栈（对应 Gitee 三份报告）
+  后端启动时 faulthandler.enable(all_threads=True)，原生崩溃（0xC0000005）会打印 C 层栈；
+  主进程保留后端最近 60 行输出，后端异常退出时把最后 25 行写进崩溃报告。
+  实测：启动日志出现「[SoundBot] faulthandler 已启用」。

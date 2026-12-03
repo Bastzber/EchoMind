@@ -1247,6 +1247,30 @@ def _repair_plan_get(token: str, project_id: str) -> Optional[Dict[str, Any]]:
     return entry
 
 
+_SCAN_SKIP_NAMES = {
+    "$recycle.bin", "system volume information", "recycler",
+    "node_modules", ".git", ".svn", "__pycache__", "windows", "$windows.~bt",
+    "program files", "program files (x86)", "programdata",
+}
+
+
+def _filter_scan_dirs(dirpath: str, dirnames):
+    """扫描时跳过系统目录 / 回收站 / 隐藏目录（审计 G02）。"""
+    kept = []
+    for name in dirnames:
+        if str(name).lower() in _SCAN_SKIP_NAMES:
+            continue
+        full = os.path.join(dirpath, name)
+        try:
+            attrs = os.stat(full).st_file_attributes
+            if attrs & 0x2 or attrs & 0x4:  # HIDDEN / SYSTEM
+                continue
+        except (OSError, AttributeError):
+            pass
+        kept.append(name)
+    return kept
+
+
 def _scan_disk_by_name_size(search_roots, progress=None):
     """扫磁盘建 (文件名, 大小) -> [路径] 的索引。给修复路径用，跑在线程池里。
 
@@ -1261,8 +1285,11 @@ def _scan_disk_by_name_size(search_roots, progress=None):
         except OSError:
             continue
         try:
+            # 排除系统目录与回收站（审计 G02：库根是整块 D 盘时会把 $RECYCLE.BIN 里
+            # 19 万条音频全枚举一遍，还让回收站里的同名文件混进候选）。
             walker = os.walk(search_root, onerror=lambda _e: None)
-            for dirpath, _dirnames, filenames in walker:
+            for dirpath, dirnames, filenames in walker:
+                dirnames[:] = _filter_scan_dirs(dirpath, dirnames)
                 for name in filenames:
                     if os.path.splitext(name)[1].lower() not in _AUDIO_SUFFIXES:
                         continue

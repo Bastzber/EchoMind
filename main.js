@@ -28,6 +28,16 @@ function currentBuildStamp() {
 }
 // 最近一次后端 IPC 动作，崩溃时带上，能知道「崩在干什么的时候」
 let lastBackendAction = '';
+// 后端输出环形缓冲（只留最近 60 行），崩溃时附到报告里
+const backendOutputTail = [];
+function rememberBackendOutput(text) {
+  for (const line of String(text || '').split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    backendOutputTail.push(line.slice(0, 400));
+  }
+  while (backendOutputTail.length > 60) backendOutputTail.shift();
+}
+
 function recordCrash(kind, error, context) {
   const err = error instanceof Error ? error : new Error(String(error || kind));
   const entry = {
@@ -1331,11 +1341,15 @@ async function startBackend() {
     backendProcess.stderr.on('data', (data) => {
       const text = data.toString().trim();
       if (!text) return;
+      // 留最近 60 行：后端如果是原生崩溃（0xC0000005 这种），Python 层没有异常，
+      // 只有 stderr 尾巴能说明它死在哪个模块（审计：三份崩溃报告都只有退出码，判断不了原因）。
+      try { rememberBackendOutput(text); } catch (_e) {}
       // Python 的进度条、jieba 加载提示都走 stderr；一律记成 ERROR 会让
       // soundbot-main.log 全是假错误。只有真像异常的才升到 ERROR。
       if (/(Traceback|\bERROR\b|Exception|Error:|CRITICAL)/.test(text)) {
         console.error(`[Backend] ${text}`);
       } else {
+        try { rememberBackendOutput(text); } catch (_e) {}
         console.log(`[Backend:stderr] ${text}`);
       }
     });
@@ -1350,8 +1364,18 @@ async function startBackend() {
 
     backendProcess.on('exit', (code, signal) => {
     if (code !== 0 && code !== null) {
-      // 后端自己挂掉（不是我们 stopBackend 杀的）算一条崩溃，带退出码
-      try { recordCrash('backend-exit', new Error('后端退出 code=' + code + ' signal=' + (signal || '')), { action: lastBackendAction }); } catch (_e) {}
+      // 后端自己挂掉（不是我们 stopBackend 杀的）算一条崩溃，带退出码 + 最后输出
+      const tail = backendOutputTail.slice(-25).join('\n');
+      try {
+        crashStore.record(app.getPath('userData'), {
+          kind: 'backend-exit',
+          message: '后端退出 code=' + code + ' signal=' + (signal || ''),
+          stack: '退出码: ' + code + '\n后端最后输出:\n' + (tail || '(无输出)'),
+          stamp: currentBuildStamp(),
+          context: { action: lastBackendAction || 'unknown' },
+        });
+        console.warn('[Crash] 已记录后端退出（code=' + code + '）');
+      } catch (_e) {}
     }
       console.log(`[Backend] Process exited, code: ${code}, signal: ${signal}`);
       backendProcess = null;

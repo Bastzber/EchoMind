@@ -4865,12 +4865,32 @@ def _text_embedding_config_signature(provider: str, provider_config: Dict[str, A
 
 # ==================== 主入口 ====================
 
+
+def _enable_faulthandler() -> None:
+    """把原生崩溃（0xC0000005 这种）的调用栈打到 stderr。
+
+    审计 20261203 的三份崩溃报告只有「后端退出 code=3221225477」，没有一行调用栈 ——
+    那是访问违例，Python 层没有异常对象，不加 faulthandler 根本看不到死在哪个模块。
+    打开后同一类崩溃会在 stderr 打出 C 层栈，主进程会把它附进崩溃报告。
+    """
+    try:
+        import faulthandler
+        import sys as _sys
+
+        faulthandler.enable(file=_sys.stderr, all_threads=True)
+        print("[SoundBot] faulthandler 已启用（原生崩溃会打印调用栈）", flush=True)
+    except Exception as exc:  # noqa: BLE001
+        print("[SoundBot] faulthandler 启用失败: %s" % exc, flush=True)
+
 if __name__ == "__main__":
     # PyInstaller 打包后的 Windows 多进程支持
     import sys
     import socket
     import multiprocessing
     multiprocessing.freeze_support()
+
+    # 原生崩溃（0xC0000005）时把 C 层调用栈打到 stderr，主进程会附进崩溃报告
+    _enable_faulthandler()
 
     # 冻结环境里 melworker.py 不再是磁盘上的独立脚本，
     # 由本 exe 用 --mel-worker 参数复用自身充当 worker 子进程。

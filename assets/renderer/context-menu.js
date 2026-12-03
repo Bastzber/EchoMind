@@ -35,7 +35,14 @@ function makeMenuItem(label, icon, action, { danger = false, disabled = false, h
 
 async function batchDeleteSounds(targets, deleteSource) {
     const list = (targets || []).filter(Boolean);
-    if (!list.length) return;
+    if (!list.length) {
+        // 以前这里直接 return：勾了行、点了菜单、什么都没发生（审计 G04）
+        console.warn('[Delete] 目标为空，已中止');
+        if (typeof showNotification === 'function') {
+            showNotification('没有可删除的条目，请重新选一下（列表可能刚刷新过）', 'warning', 6000);
+        }
+        return;
+    }
     const names = list.map(item => item.name).filter(Boolean);
     // 审计 F13：点「删除源文件并移除」什么都不发生、也没有提示。
     // 全程留痕，哪一步断了一眼能看出来（控制台 + 主进程日志都有）。
@@ -145,9 +152,19 @@ function showSoundContextMenu(event, sound) {
     menu.style.visibility = 'hidden';
 
     const multi = selectedSounds.size > 0 && selectedSounds.has(sound.id);
-    const targetsForAction = () => (selectedSounds.size > 0 && selectedSounds.has(sound.id))
-        ? soundData.filter(item => selectedSounds.has(item.id))
-        : [sound];
+    // 勾选的条目要在「当前渲染的列表」里找，而不是只在分页的 soundData 里找。
+    // 审计 G04：搜索结果 / 标签筛选 / 声音克隆分类里的行被勾选时，它不在 soundData 里，
+    // 过滤结果空集 → batchDeleteSounds 第一行就 return，右键「删除源文件并移除」毫无反应。
+    const targetsForAction = () => {
+        if (!(selectedSounds.size > 0 && selectedSounds.has(sound.id))) return [sound];
+        const pools = [lastRenderedSounds, soundData].filter((arr) => Array.isArray(arr) && arr.length);
+        for (const pool of pools) {
+            const picked = pool.filter((item) => selectedSounds.has(item.id));
+            if (picked.length) return picked;
+        }
+        // 全都没有（列表刚刷新/被过滤掉）：回落到右键的那一条，别静默什么都不做
+        return [sound];
+    };
 
     // ---- 查找 ----
     menu.appendChild(makeMenuGroupTitle('查找'));

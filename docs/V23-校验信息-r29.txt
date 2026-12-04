@@ -1,0 +1,30 @@
+EchoMind 测试版 V23 · r29
+生成时间：2026-12-04 11:30（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r29.zip
+大小：70.5 MB（73904750 字节）
+sha256：25b82c3c7acccf568bc6dbec2a431b5d939ad5d1abb501f44441b63fbdf56990
+version / baseVersion：0.3.0-beta.23-r29 / 0.3.0-beta.23
+
+本轮针对 I01（更新再次失败，替换脚本没执行）：
+
+1 替换改用 PowerShell -EncodedCommand（不再依赖任何文本文件的编码）
+   buildSwapPowerShell() 生成一段纯 ASCII 的 PowerShell：
+   等待 2.5 秒 → Move-Item 逐个替换 .updating → 删 marker / .update-attempts → Start-Process 重启。
+   整段字符串 base64(UTF-16LE) 后用 -EncodedCommand 传给 powershell.exe，
+   中文路径、空格、括号都不经过代码页，最稳。
+   顺序：PowerShell → wscript(vbs, UTF-16LE) → cmd（逐级兜底），每一步失败都写 updater.log。
+   实测（真实文件、中文+空格+括号路径）：app.asar 被换成新内容、.updating 与 marker 都被清掉。
+
+2 连续 3 次没换成 → 弹系统对话框明确告知
+   「上次更新没有完成 / 当前仍在使用旧版本 / 请完全退出（含托盘）后重装」
+   不再静默，避免用户以为已经是新版。
+
+【重要：这次必须手动换一次】
+写替换脚本的是「正在运行的版本」。用户机上跑的是 r26，它的脚本生成逻辑还是坏的，
+所以 r26 → r28 那次仍然失败（I01）。r28/r29 里已经修好，但救不了正在运行的 r26。
+随包附带：E:\AI音效管理器\手动完成更新.ps1 —— 退出软件后右键「使用 PowerShell 运行」，
+它会备份旧 asar、换上新 asar、清残留、重启并打印新 asar 的 SHA256。
+
+装上 r29 之后，再往后的更新才由新代码写脚本，走 PowerShell 通道，不会再出现这次的问题。

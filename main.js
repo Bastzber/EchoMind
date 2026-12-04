@@ -51,6 +51,22 @@ function spawnSwapHelper(installRoot, reason) {
     return false;
   }
   const tries = [];
+  // 首选 PowerShell -EncodedCommand：base64 传参，不经过代码页，中文路径零风险。
+  // .cmd/.vbs 是文本文件 + 代码页的组合，写读编码不一致就整条链路静默失败
+  // （审计 H02/I01 连犯两次，用户两次「更新成功」其实都没换上去）。
+  try {
+    const psScript = require(path.join(__dirname, 'lib', 'updater-apply.js'))
+      .buildSwapPowerShell(installRoot, process.execPath);
+    if (psScript) {
+      const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
+      tries.push({
+        file: 'powershell.exe',
+        args: ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+      });
+    }
+  } catch (_psError) {
+    updateLog(installRoot, '构造 PowerShell 替换命令失败: ' + (_psError?.message || _psError));
+  }
   if (fsSync.existsSync(vbs)) tries.push({ file: 'wscript.exe', args: [vbs] });
   tries.push({ file: 'cmd.exe', args: ['/c', bat] });
   for (const attempt of tries) {
@@ -84,6 +100,18 @@ function resumePendingUpdateOnStartup() {
     if (attempts >= 3) {
       updateLog(installRoot, '待完成更新已重试 ' + attempts + ' 次仍未成功，停止自动重试，请重新安装更新包');
       try { fsSync.renameSync(marker, marker + '.failed'); } catch (_e) {}
+      // 明确告诉用户「没更新成功」，别让人以为已经是新版（审计 I01 的教训）
+      try {
+        const { dialog } = require('electron');
+        dialog.showMessageBox({
+          type: 'warning',
+          title: '上次更新没有完成',
+          message: '程序文件被占用，更新连续 ' + attempts + ' 次都没替换成功。',
+          detail: '当前仍在使用旧版本。请完全退出软件（含托盘），再重新安装一次更新包。\n'
+            + '日志：' + path.join(installRoot, 'updater.log'),
+          buttons: ['知道了'],
+        });
+      } catch (_e) {}
       return false;
     }
     fsSync.writeFileSync(attemptFile, String(attempts + 1), 'utf8');

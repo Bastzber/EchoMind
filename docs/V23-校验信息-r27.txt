@@ -1,0 +1,31 @@
+EchoMind 测试版 V23 · r27
+生成时间：2026-12-04 11:00（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r27.zip
+大小：70.5 MB（73894889 字节）
+sha256：335f88c3f70a7c2a8053f8525cb946d2a84f5f7b33e7e925638a9ffc491739fa
+version / baseVersion：0.3.0-beta.23-r27 / 0.3.0-beta.23
+
+本轮针对 Gitee #IL0848（r26 报告，2 类 / 3 次）去误报：
+
+1 [backend-exit code=1] 是我们自己停的后端
+   退出应用/安装更新时主进程 kill 后端，Windows 上 TerminateProcess 的退出码就是 1，
+   以前一律记成「后端崩溃」。新增 backendStopping 标志：主动停止期间不记崩溃，
+   启动新后端前复位。→ 这一类彻底消失。
+
+2 [child-process-gone type=Utility reason=crashed] 是 Electron 辅助进程
+   Utility/网络服务崩了 Electron 会自己重启，用户无感。现在只记 GPU / OOM，
+   Utility+crashed 只写日志不写报告。→ 报告里只剩真正影响使用的问题。
+
+3 同指纹崩溃只累加次数、不更新现场（以前的锅）
+   现在聚类保留「最近一次」的 message / stack / 版本，报告里写
+   「版本：r26（历史：r19）」—— 一眼能看出是新版本还在犯，还是老记录没清。
+   后端退出时附上的「后端最后输出 25 行」（r25 起）现在真的会出现在报告里。
+
+附带结论（分析 Gitee 三份 0xC0000005）：
+   同一个 sha256 的崩溃码 3221225477 = 0xC0000005 访问违例，属原生层崩溃（torch/CUDA 或 chromadb 的 C 扩展）。
+   本机复现过 3 次（12-02 20:05 / 20:30 / 20:55），都发生在后台重建索引最忙的时候；
+   用户机两次（02:35 / 02:53）同样是夜里跑索引。上下文 disk-space 只是「最后一次后端调用」，
+   它是 30 秒一次的轮询，不是触发者。
+   r25 起已开 faulthandler(all_threads=True)，下次再崩，报告里会有 C 层调用栈（哪个 .pyd）。

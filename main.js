@@ -28,6 +28,9 @@ function currentBuildStamp() {
 }
 // 最近一次后端 IPC 动作，崩溃时带上，能知道「崩在干什么的时候」
 let lastBackendAction = '';
+// 主动停止后端时置 true：kill 出来的退出码 1 不算崩溃
+let backendStopping = false;
+
 // 后端输出环形缓冲（只留最近 60 行），崩溃时附到报告里
 const backendOutputTail = [];
 function rememberBackendOutput(text) {
@@ -1229,6 +1232,8 @@ async function startBackend() {
     return { success: true };
   }
 
+  backendStopping = false;
+
   // 先尝试收回自己的端口；收不回来（被别人占着）才换端口
   reclaimBackendPort(backendPort);
 
@@ -1363,6 +1368,16 @@ async function startBackend() {
     });
 
     backendProcess.on('exit', (code, signal) => {
+    // 我们自己 stopBackend()/退出应用时 kill 掉的，Windows 上退出码就是 1 ——
+    // 以前全部记成「后端崩溃」，Gitee 上那两条 code=1 就是正常关机（审计跟进）。
+    if (backendStopping) {
+      console.log('[Backend] Process exited (stopped by app), code: ' + code);
+      backendProcess = null;
+      backendStartupPromise = null;
+      backendSecretsHydrated = false;
+      resolvePortHandshake(null);
+      return;
+    }
     if (code !== 0 && code !== null) {
       // 后端自己挂掉（不是我们 stopBackend 杀的）算一条崩溃，带退出码 + 最后输出
       const tail = backendOutputTail.slice(-25).join('\n');
@@ -1996,6 +2011,8 @@ function createBackendRequest(action, data = {}) {
 async function stopBackend() {
   for (const controller of activeBackendRequests.values()) controller.abort();
   activeBackendRequests.clear();
+  // 主动停止期间不记崩溃；启动新后端前复位
+  backendStopping = true;
   if (!backendProcess) {
     return { success: true };
   }
@@ -3295,9 +3312,21 @@ ipcMain.handle('dialog-save', async (event, options) => {
     recordCrash('render-process-gone', new Error('渲染进程退出 reason=' + (details && details.reason) + ' code=' + (details && details.exitCode)));
   });
   app.on('child-process-gone', (_event, details) => {
-    if (details && (details.reason === 'crashed' || details.reason === 'oom')) {
-      recordCrash('child-process-gone', new Error('子进程退出 type=' + details.type + ' reason=' + details.reason));
+    if (!details) return;
+    const type = String(details.type || '');
+    const reason = String(details.reason || '');
+    // Electron 自己的 Utility/网络/GPU 辅助进程崩了会自己重启，用户完全无感，
+    // 记进「崩溃报告」只会淹没真正的问题（Gitee 上那条 Utility/crashed 就是）。
+    // 只保留渲染进程（白屏）和 OOM 两类真正影响使用的。
+    const matters = type === 'GPU' || reason === 'oom'
+      || (type === 'Utility' && reason === 'oom');
+    if (!matters && reason !== 'crashed') return;
+    if (type === 'Utility' && reason === 'crashed') {
+      console.warn('[Crash] Utility 子进程崩溃（Electron 会自行重启，不计入报告）: ' + reason);
+      return;
     }
+    recordCrash('child-process-gone', new Error('子进程退出 type=' + type + ' reason=' + reason
+      + ' code=' + (details.exitCode == null ? '' : details.exitCode)));
   });
 
   const crashMeta = () => ({

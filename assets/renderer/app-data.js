@@ -298,6 +298,15 @@ const repairLibraryPaths = async (button) => {
 
         const picks = new Map();
         const ambiguousItems = Array.isArray(preview.ambiguous_items) ? preview.ambiguous_items : [];
+        // 审计 K03：歧义项以前默认被强制带上（「确认修正 54 条」= 50 自动 + 4 歧义）。
+        // 同大小 ≠ 同内容，可能完全是另一个文件，用户必须能表达「这条先不修」。
+        const ambState = new Map();   // old_path -> { selected: path, enabled: bool }
+        const ambPatchCount = () => Array.from(ambState.values())
+            .filter((st) => st.enabled && st.selected).length;
+        const refreshConfirmLabel = () => {
+            const btn = $('rpConfirm');
+            if (btn) btn.textContent = '确认修正 ' + (preview.fixable + ambPatchCount()) + ' 条';
+        };
         if (ambiguousItems.length) {
             const wrap = $('rpAmbigWrap');
             const box = $('rpAmbig');
@@ -324,24 +333,65 @@ const repairLibraryPaths = async (button) => {
                             + tail + (cand.score === 1 ? ' ✓哈希' : '') + '　' + String(cand.sha256 || '').slice(0, 8) + '</option>';
                     }).join('')
                     : '<option value="">（没有可用候选，只能跳过这条）</option>';
-                return '<div class="mb-2" data-old="' + String(group.old_path).replace(/"/g, '&quot;') + '">'
-                    + '<div style="color: var(--text-primary);">' + String(group.filename || group.old_path).split(/[\\/]/).pop()
-                    + '　<span style="opacity:.6">' + (group.size ? (group.size / 1024).toFixed(0) + ' KB' : '') + '</span></div>'
-                    + '<select class="rp-pick mt-1 w-full rounded px-2 py-1 text-[11px]" style="background:#0d0e12;border:1px solid var(--border-color);color:var(--text-primary)">'
-                    + options + '</select></div>';
-            }).join('');
-            box.querySelectorAll('select.rp-pick').forEach((sel) => {
-                sel.addEventListener('change', () => {
-                    const row = sel.closest('[data-old]');
-                    if (row) picks.set(row.getAttribute('data-old'), sel.value);
+                const reasonText = String(group.reason || '');
+                const hint = /同大小/.test(reasonText) ? '　<span style="color:#e2b354">可能重新编码，试听后再决定</span>' : '';
+                const canFix = cands.length > 0;
+                ambState.set(group.old_path, {
+                    selected: canFix ? suggested : '',
+                    enabled: false,          // 默认不修，用户主动勾选才提交
                 });
+                return '<div class="mb-2" data-old="' + String(group.old_path).replace(/"/g, '&quot;') + '">'
+                    + '<label class="flex items-center gap-1.5 cursor-pointer">'
+                    + '<input type="checkbox" class="rp-amb-on"' + (canFix ? '' : ' disabled') + '>'
+                    + '<span style="color: var(--text-primary);">'
+                    + String(group.filename || group.old_path).split(/[\\/]/).pop() + '</span>'
+                    + '<span style="opacity:.6">' + (group.size ? (group.size / 1024).toFixed(0) + ' KB' : '') + '</span>'
+                    + '</label>'
+                    + (reasonText ? '<div class="text-[10.5px] opacity-50 mt-0.5">' + reasonText + hint + '</div>' : '')
+                    + '<select class="rp-pick mt-1 w-full rounded px-2 py-1 text-[11px]" style="background:#0d0e12;border:1px solid var(--border-color);color:var(--text-primary)">'
+                    + '<option value="">（跳过，不修这条）</option>' + options + '</select></div>';
+            }).join('');
+            box.querySelectorAll('[data-old]').forEach((row) => {
+                const oldPath = row.getAttribute('data-old');
+                const chk = row.querySelector('.rp-amb-on');
+                const sel = row.querySelector('select.rp-pick');
+                const sync = () => {
+                    const st = ambState.get(oldPath) || { selected: '', enabled: false };
+                    st.selected = sel ? sel.value : '';
+                    st.enabled = !!(chk && chk.checked && st.selected);
+                    ambState.set(oldPath, st);
+                    if (st.enabled) picks.set(oldPath, st.selected);
+                    else picks.delete(oldPath);
+                    refreshConfirmLabel();
+                };
+                // 用户没勾复选框却在下拉里选了目标 → 视为要修，自动勾上（少点一次）
+                if (sel) sel.addEventListener('change', () => {
+                    const st = ambState.get(oldPath);
+                    if (sel.value && chk && !chk.checked) chk.checked = true;
+                    if (!sel.value && chk) {
+                        chk.checked = false;
+                        // 选回「跳过」时，下拉复位到第一条可用候选，方便再来一次
+                        const first = Array.from(sel.options).find((o) => o.value);
+                        if (first) sel.value = first.value;
+                    }
+                    sync();
+                });
+                if (chk) chk.addEventListener('change', () => {
+                    if (chk.checked && sel && !sel.value) {
+                        const first = Array.from(sel.options).find((o) => o.value);
+                        if (first) sel.value = first.value;
+                    }
+                    sync();
+                });
+                sync();
             });
             wrap.classList.remove('hidden');
         }
 
         const confirmBtn = $('rpConfirm');
-        confirmBtn.textContent = '确认修正 ' + (preview.fixable + ambiguousItems.length) + ' 条';
+        confirmBtn.textContent = '确认修正 ' + (preview.fixable + ambPatchCount()) + ' 条';
         confirmBtn.classList.remove('hidden');
+        refreshConfirmLabel();
 
         const result = await new Promise((resolve) => {
             onConfirm = async () => {
@@ -374,6 +424,15 @@ const repairLibraryPaths = async (button) => {
             '已修正 ' + result.updated + ' 条' + (result.merged ? '，合并 ' + result.merged + ' 条' : '')
             + (result.conflicts ? '，冲突 ' + result.conflicts + ' 条' : ''));
         pushLog('完成：修正 ' + result.updated + ' 条，合并 ' + result.merged + ' 条，冲突 ' + result.conflicts + ' 条');
+        // K03：被校验挡下来的手工选择要说清楚为什么，别静默
+        const rejected = Array.isArray(result.rejected_decisions) ? result.rejected_decisions : [];
+        if (rejected.length) {
+            pushLog('有 ' + rejected.length + ' 条手工选择没通过校验（未改动）：');
+            rejected.slice(0, 4).forEach((item) => {
+                const name = String(item.new || '').split(/[\\/]/).pop();
+                pushLog('　' + name + '：' + (item.reason || '无法确认'));
+            });
+        }
         $('rpBar').style.width = '100%';
         $('rpCancel').textContent = '完成';
         await loadFilesFromDatabase({ reset: true });

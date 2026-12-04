@@ -1780,13 +1780,35 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
     decisions = payload.get("decisions") or []
     if decisions:
         known = {str(item[1]): item for item in missing}
+        rejected_decisions: List[Dict[str, Any]] = []
         for pick in decisions:
             old_path = str((pick or {}).get("old_path") or "")
             new_path = str((pick or {}).get("new_path") or "")
             record = known.get(old_path)
             if not record or not new_path:
                 continue
+            if not new_path.startswith(("\\\\", "/")) and not (
+                len(new_path) > 2 and new_path[1] == ":"
+            ):
+                rejected_decisions.append({"old": old_path, "new": new_path,
+                                           "reason": "不是绝对路径"})
+                continue
             if not os.path.isfile(new_path):
+                rejected_decisions.append({"old": old_path, "new": new_path,
+                                           "reason": "候选文件不存在"})
+                continue
+            # K03：候选必须与记录同大小，否则可能指向「另一个文件」
+            try:
+                expected_size = int(record[3] or 0)
+                if expected_size > 0 and os.path.getsize(new_path) != expected_size:
+                    rejected_decisions.append({
+                        "old": old_path, "new": new_path,
+                        "reason": "大小不一致（%d ≠ %d）" % (os.path.getsize(new_path), expected_size),
+                    })
+                    continue
+            except OSError:
+                rejected_decisions.append({"old": old_path, "new": new_path,
+                                           "reason": "读取大小失败"})
                 continue
             plan.append({
                 "file_uuid": record[0],
@@ -1940,6 +1962,7 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         "merged": merged,
         "conflicts": conflicts,
         "skipped": skipped_conflict[:50],
+        "rejected_decisions": rejected_decisions[:50] if decisions else [],
         "skipped_count": len(skipped_conflict),
         "failed": failed_items,
         "ambiguous": ambiguous,

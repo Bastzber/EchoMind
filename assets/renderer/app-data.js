@@ -302,14 +302,28 @@ const repairLibraryPaths = async (button) => {
             const wrap = $('rpAmbigWrap');
             const box = $('rpAmbig');
             box.innerHTML = ambiguousItems.map((group, gi) => {
-                const suggested = group.suggest || (group.candidates[0] && group.candidates[0].path) || '';
-                picks.set(group.old_path, suggested);
-                const options = (group.candidates || []).map((cand) => {
-                    const tail = String(cand.path).replace(/\\/g, '/').split('/').slice(-3).join('/');
-                    return '<option value="' + String(cand.path).replace(/"/g, '&quot;')
-                        + '"' + (cand.path === suggested ? ' selected' : '') + '>'
-                        + tail + (cand.score === 1 ? ' ✓哈希' : '') + '　' + String(cand.sha256 || '').slice(0, 8) + '</option>';
-                }).join('');
+                // 候选字段归一化（审计 K02）：后端曾经把候选项当字符串塞，前端读 cand.path
+                // 得到 undefined → 下拉框只显示"undefined"，确认时把字面量 "undefined" 写进库。
+                const candPathOf = (cand) => {
+                    if (!cand) return '';
+                    if (typeof cand === 'string') return cand;
+                    return String(cand.path || cand.file || cand.full_path || cand.fullPath || '');
+                };
+                const cands = (group.candidates || []).map((cand) => ({
+                    path: candPathOf(cand),
+                    score: (cand && cand.score) || 0,
+                    sha256: (cand && cand.sha256) || '',
+                })).filter((cand) => cand.path && cand.path !== 'undefined');
+                const suggested = String(group.suggest || (cands[0] && cands[0].path) || '');
+                picks.set(group.old_path, cands.length ? suggested : '');
+                const options = cands.length
+                    ? cands.map((cand) => {
+                        const tail = String(cand.path).replace(/\\/g, '/').split('/').slice(-3).join('/');
+                        return '<option value="' + String(cand.path).replace(/"/g, '&quot;')
+                            + '"' + (cand.path === suggested ? ' selected' : '') + '>'
+                            + tail + (cand.score === 1 ? ' ✓哈希' : '') + '　' + String(cand.sha256 || '').slice(0, 8) + '</option>';
+                    }).join('')
+                    : '<option value="">（没有可用候选，只能跳过这条）</option>';
                 return '<div class="mb-2" data-old="' + String(group.old_path).replace(/"/g, '&quot;') + '">'
                     + '<div style="color: var(--text-primary);">' + String(group.filename || group.old_path).split(/[\\/]/).pop()
                     + '　<span style="opacity:.6">' + (group.size ? (group.size / 1024).toFixed(0) + ' KB' : '') + '</span></div>'
@@ -334,9 +348,18 @@ const repairLibraryPaths = async (button) => {
                 setPhase('apply', '正在写入数据库', '逐条改路径，单条冲突不影响其余');
                 pushLog('开始写入…');
                 try {
+                    // 只提交「绝对路径」的决策（审计 K02：以前会把字符串 "undefined" 提交上去）
+                    const badDecisions = [];
                     const decisions = Array.from(picks.entries())
-                        .filter(([, newPath]) => !!newPath)
-                        .map(([oldPath, newPath]) => ({ old_path: oldPath, new_path: newPath }));
+                        .map(([oldPath, newPath]) => ({ old_path: oldPath, new_path: String(newPath || '') }))
+                        .filter((item) => {
+                            const ok = /^[A-Za-z]:[\\/]/.test(item.new_path) || /^\\\\/.test(item.new_path);
+                            if (!ok) badDecisions.push(item);
+                            return ok;
+                        });
+                    if (badDecisions.length) {
+                        pushLog('跳过 ' + badDecisions.length + ' 条没有有效候选的记录');
+                    }
                     const res = await rendererApi.post(api, { dry_run: false, plan_token: planToken, decisions, ...scopeBody() }, { timeoutMs: 900000 });
                     resolve(res);
                 } catch (error) {

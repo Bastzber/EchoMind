@@ -1382,6 +1382,15 @@ def _tail_segments(path: str, n: int) -> str:
     return "/".join(parts[-n:]).lower() if parts else ""
 
 
+def _cand(path: str) -> Dict[str, Any]:
+    """把候选统一成 {path, name, sha256, score} —— 前端只认这几个字段。
+
+    r36 曾经直接塞字符串，前端读 cand.path 得到 undefined，下拉框显示 undefined、
+    确认时会把 new_path 提交成字面量 "undefined"（审计 K02）。
+    """
+    p = str(path or "")
+    return {"path": p, "name": os.path.basename(p), "sha256": "", "score": 0}
+
 def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=None, disk_size_index=None):
     """分层匹配：库根重映射 → 相对尾部 → sha256 → 父目录名 → 唯一候选 → 歧义明细。
 
@@ -1421,9 +1430,13 @@ def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=No
         size = int(size or 0)
         expected = str(expected_sha or "").strip().lower()
 
-        # L0 内容匹配（审计 J02）：用户分类时会把 01.WAV 改成有意义的名字，
-        # 文件名这一层必然失配，但库里已经记着 sha256 —— 直接按内容找回来。
-        # 这里不读磁盘：索引来自「库里已存在且路径有效的记录」，成本接近 0。
+        # L0 内容匹配（审计 J02/K01）：用户分类时会把 01.WAV 改成有意义的名字，
+        # 文件名这一层必然失配。两条路子：
+        #   A 库里已有同内容记录（改名文件被重新收录过）→ 直接用它，不读磁盘；
+        #   B 库里没有（改名文件从未入库，最常见）→ 从磁盘扫描结果里取「同大小」候选逐个算哈希。
+        # 注意：这一步必须在文件名匹配之前无条件执行。r36 把它放在「没有同名候选」分支里，
+        # 所以凡是「有同名文件但大小不同」的记录都直接判成 gone，61 条只认出 11 条。
+        disk_same_size: List[str] = []
         if expected:
             content_hits = [p for p in (sha_index.get(expected) or [])
                             if os.path.normcase(str(p)) != os.path.normcase(str(old_path))]
@@ -1436,22 +1449,20 @@ def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=No
                 continue
             if len(content_hits) > 1:
                 ambiguous_items.append({
-                    "file_uuid": file_uuid, "old": old_path, "filename": filename,
-                    "reason": "同内容有多处（内容相同）",
-                    "candidates": content_hits[:8],
+                    "file_uuid": file_uuid, "old_path": old_path, "filename": filename,
+                    "size": size, "sha256": expected[:16] if expected else "",
+                    "reason": "库里有多份内容相同的记录",
+                    "candidates": [_cand(p) for p in content_hits[:8]],
+                    "suggest": content_hits[0],
                 })
                 continue
 
-        candidates = by_name.get(str(filename), [])
-        if not candidates:
-            # 名字对不上：再按「大小相同」在扫描结果里找一遍，逐个算哈希比对内容。
-            # 这就是 r35 复测里 61 条的情形：改名的文件没进库（库里没有记录），
-            # 只在磁盘上，必须从磁盘侧认人（审计 J02 的复核结论）。
-            disk_same_size = [
-                p for p in (disk_size_index.get(size) or [])
-                if os.path.normcase(str(p)) != os.path.normcase(str(old_path))
-            ][:20] if size > 0 else []
-            if expected and disk_same_size and hash_budget > 0:
+            if size > 0:
+                disk_same_size = [
+                    p for p in (disk_size_index.get(size) or [])
+                    if os.path.normcase(str(p)) != os.path.normcase(str(old_path))
+                ][:24]
+            if disk_same_size and hash_budget > 0:
                 disk_hits = []
                 for cand in disk_same_size:
                     if hash_budget <= 0:
@@ -1469,27 +1480,29 @@ def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=No
                     continue
                 if len(disk_hits) > 1:
                     ambiguous_items.append({
-                        "file_uuid": file_uuid, "old": old_path, "filename": filename,
+                        "file_uuid": file_uuid, "old_path": old_path, "filename": filename,
+                        "size": size, "sha256": expected[:16] if expected else "",
                         "reason": "磁盘上有多份内容相同的文件",
-                        "candidates": disk_hits[:8],
+                        "candidates": [_cand(p) for p in disk_hits[:8]],
+                        "suggest": disk_hits[0],
                     })
                     continue
-                if disk_same_size:
-                    by_layer["size_mismatch"] += 1
-                    ambiguous_items.append({
-                        "file_uuid": file_uuid, "old": old_path, "filename": filename,
-                        "reason": "有同大小文件但内容不同（可能重新编码/剪辑过）",
-                        "candidates": disk_same_size[:8],
-                    })
-                    continue
-            same_size_paths = [p for p in (size_index.get(size) or [])
-                               if os.path.normcase(str(p)) != os.path.normcase(str(old_path))]
-            if same_size_paths:
+
+        candidates = by_name.get(str(filename), [])
+        if not candidates:
+            # 名字对不上、内容也没命中：分「同大小但内容不同」和「确实不在」
+            mismatch_pool = disk_same_size or [
+                p for p in (size_index.get(size) or [])
+                if os.path.normcase(str(p)) != os.path.normcase(str(old_path))
+            ]
+            if mismatch_pool:
                 by_layer["size_mismatch"] += 1
                 ambiguous_items.append({
-                    "file_uuid": file_uuid, "old": old_path, "filename": filename,
+                    "file_uuid": file_uuid, "old_path": old_path, "filename": filename,
+                    "size": size, "sha256": expected[:16] if expected else "",
                     "reason": "有同大小文件但内容不同（可能重新编码/剪辑过）",
-                    "candidates": same_size_paths[:8],
+                    "candidates": [_cand(p) for p in mismatch_pool[:8]],
+                    "suggest": "",
                 })
             else:
                 by_layer["gone"] += 1
@@ -1497,8 +1510,20 @@ def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=No
             continue
         same_size = [c for c in candidates if c[1] == size]
         if not same_size:
-            by_layer["gone"] += 1
-            not_found += 1
+            # 有同名文件但大小都不同：同大小文件里也可能就是我们要的那份（内容相同）
+            mismatch_pool = disk_same_size or []
+            if mismatch_pool:
+                by_layer["size_mismatch"] += 1
+                ambiguous_items.append({
+                    "file_uuid": file_uuid, "old_path": old_path, "filename": filename,
+                    "size": size, "sha256": expected[:16] if expected else "",
+                    "reason": "有同大小文件但内容不同（可能重新编码/剪辑过）",
+                    "candidates": [_cand(p) for p in mismatch_pool[:8]],
+                    "suggest": "",
+                })
+            else:
+                by_layer["gone"] += 1
+                not_found += 1
             continue
 
         # 同盘优先：跨盘同名同大小基本是另一份素材

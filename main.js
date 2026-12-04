@@ -3410,11 +3410,17 @@ ipcMain.handle('dialog-save', async (event, options) => {
     // 先干掉后端进程。soundbot-backend.exe 常驻，是最常见的占用源；
     // 不杀就会走「留 .updating 等下次启动」那条路，用户看到「更新成功」
     // 却还是旧版本（M14：公司电脑连装三次都没落地）。
+    // 这里不是 stopBackend()，而是直接 taskkill —— 必须同样置「主动停止」标志，
+    // 否则退出码 1 会被记成「后端崩溃」。Gitee #IL0ADQ / #IL0AG2 那几条就是这么来的：
+    // 后端正在加载 BertModel（启动预热），更新把它 kill 了，报告里就成了崩溃。
+    backendStopping = true;
     try {
       const { execSync } = require('child_process');
       execSync('taskkill /F /IM soundbot-backend.exe /T', { stdio: 'ignore', windowsHide: true });
       await new Promise((resolve) => setTimeout(resolve, 1200));
     } catch (_) { /* 本来就没在跑 */ }
+    // 更新流程跑完后如果有需要，新的启动会再把它置 false（startBackend 里复位）
+    setTimeout(() => { backendStopping = false; }, 5000);
     try {
       const result = await updaterApply.apply(zipPath, installRoot, backupRoot);
       if (result && result.needsRestart) {

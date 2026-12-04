@@ -1,0 +1,29 @@
+EchoMind 测试版 V23 · r33
+生成时间：2026-12-04 12:40（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r33.zip
+大小：70.5 MB（73908731 字节）
+sha256：ba669e158cd75f19a95896c51f9b368f640474bd9f1092ba2826cc8dc4030b66
+version / baseVersion：0.3.0-beta.23-r33 / 0.3.0-beta.23
+
+本轮处理 Gitee #IL0ADQ（r31 报告）与 #IL0AG2（r32 报告），3 条全是误报：
+
+现象（新报告首次带出后端 stderr 尾巴，一眼就能看出来）：
+  版本：r31 / r30    上下文：get-temp-dir / disk-space    退出码 1
+  后端最后输出：
+    Loading weights: 100%|██████████| 555/555
+    Loading weights: 100%|██████████| 71/71
+    BertModel LOAD REPORT from: <path>
+  也就是说：后端正在加载中文嵌入模型（启动预热），被更新流程 kill 掉了。
+
+根因：
+  updater-apply 里为了释放 app.asar 占用，直接 taskkill /F /IM soundbot-backend.exe。
+  这条路径没有置 backendStopping 标志（只有 stopBackend() 置了），
+  于是退出码 1 被当成「后端崩溃」记进报告。
+
+修法：
+  更新前 taskkill 之前也置 backendStopping = true，结束后 5 秒复位；
+  （startBackend 本来就会复位一次，双保险。）
+
+结论：0xC0000005 那类真崩溃自 r25 起没有再出现；现在这三条是更新流程自己的动作。

@@ -1207,11 +1207,14 @@ async def retry_folder_index(payload: RetryFolderRequest, background_tasks: Back
 
 
 @router.get("/api/v1/library/roots")
-async def library_roots(project_id: str = Depends(_d.project_dep)):
+async def library_roots(project_id: str = Depends(_d.project_dep), all: bool = Query(default=False)):
     """返回素材库的真实根目录。
 
     主进程要用它做文件操作边界（写文件、重命名、送回收站只放行这些目录以内）。
     边界必须来自后端索引，渲染层传什么都不能当边界用。
+
+    all=true 时返回「所有工程登记过的库根」（审计 J01：修复路径要让用户看到别的库、
+    默认不勾选，效果是能选中它们却不默认扫）。
     """
     db_manager = get_db_manager()
     try:
@@ -1219,7 +1222,20 @@ async def library_roots(project_id: str = Depends(_d.project_dep)):
     except Exception as exc:
         logger.warning("[库根] 读取失败: %s", exc)
         roots = []
-    return {"success": True, "roots": [str(r) for r in (roots or []) if str(r).strip()]}
+    current = [str(r) for r in (roots or []) if str(r).strip()]
+    if not all:
+        return {"success": True, "roots": current}
+    others = []
+    try:
+        with db_manager.get_cursor() as cursor:
+            rows = cursor.execute("SELECT DISTINCT root_path FROM library_roots").fetchall()
+        for row in rows:
+            value = str((row[0] if not isinstance(row, dict) else row.get("root_path")) or "").strip()
+            if value and value not in current:
+                others.append(value)
+    except Exception as exc:
+        logger.debug("[库根] 读取全部库根失败: %s", exc)
+    return {"success": True, "roots": current, "other_roots": others}
 
 
 # 只认这些后缀：整盘里 99% 的文件是无关的，扫它们纯属浪费（实测整盘扫要几分钟）
@@ -1308,7 +1324,8 @@ def _scan_disk_by_name_size(search_roots, progress=None):
     """
     disk_index = {}
     scanned = 0
-    for search_root in search_roots:
+    total_roots = len(search_roots)
+    for root_index, search_root in enumerate(search_roots, start=1):
         try:
             if not os.path.isdir(search_root):
                 continue
@@ -1332,7 +1349,8 @@ def _scan_disk_by_name_size(search_roots, progress=None):
                     if scanned % 2000 == 0:
                         if progress:
                             try:
-                                progress(scanned, dirpath)
+                                # 带上「第几个根目录」：用户要能看到正在扫哪儿（审计 H06/J01）
+                                progress(scanned, "[%d/%d] %s" % (root_index, total_roots, dirpath))
                             except Exception:
                                 pass
                     if scanned % 20000 == 0:
@@ -1527,8 +1545,21 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
             # sha256 一起带上：分层匹配的 L3 靠它区分重名文件
             missing.append((file_uuid, path, filename, size, file_sha))
 
-    # 磁盘扫描：在指定根目录（或旧路径的盘符根）下找同名同大小的文件
+    # 磁盘扫描范围（审计 J01）：
+    #   1) 前端传了 roots 就用它（用户在「扫描范围」里勾的目录）；
+    #   2) 没传就用当前库根 —— 以前这里直接退到「盘符根」，库根是 D: 时就把
+    #      整块盘（含别的音效库、回收站）扫一遍，16 万个文件、几分钟、候选全是噪声；
+    #   3) 连库根都没有（新装/未设库）时，才退回盘符根。
     search_roots = [str(item) for item in roots if item]
+    scope_source = "payload"
+    if not search_roots:
+        try:
+            lib_roots = [str(item) for item in db_manager.list_library_roots(project_id) if str(item).strip()]
+        except Exception:
+            lib_roots = []
+        if lib_roots:
+            search_roots = lib_roots
+            scope_source = "library-roots"
     if not search_roots:
         seen = set()
         # missing 里现在是 5 元组（多了 sha256），这里少解一个就是
@@ -1538,6 +1569,8 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
             if drive and drive not in seen:
                 seen.add(drive)
                 search_roots.append(drive + os.sep)
+        scope_source = "drive-roots"
+    logger.info("[修复路径] 扫描范围（%s）：%s", scope_source, search_roots)
 
     # 整盘 os.walk 很重（几万文件要几十秒到几分钟），原来直接在事件循环里跑，
     # 期间所有请求都卡住（日志里能看到「事件循环卡顿 3.0s」）。
@@ -1552,11 +1585,16 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         total=0,
         started_at=time.time(),
         error="",
+        roots=search_roots,
+        scope_source=scope_source,
+        current_dir="",
     )
     disk_index, scanned = await run_in_threadpool(
         _scan_disk_by_name_size,
         search_roots,
-        lambda count, _dirpath: _repair_progress(project_id, phase="scan", scanned=count),
+        lambda count, dirpath: _repair_progress(
+            project_id, phase="scan", scanned=count, current_dir=str(dirpath or "")
+        ),
     )
 
     plan, ambiguous_items, not_found, by_layer = _plan_repair(missing, disk_index)

@@ -46,7 +46,8 @@ const repairLibraryPaths = async (button) => {
         '    <div class="rounded-lg p-2.5" style="background: var(--bg-tertiary); border: 1px solid var(--border-color);"><div class="text-[10.5px]" style="color: var(--text-secondary);">已修正</div><div id="rpApplied" class="text-[17px] font-semibold" style="font-variant-numeric: tabular-nums;">0</div></div>',
         '    <div class="rounded-lg p-2.5" style="background: var(--bg-tertiary); border: 1px solid var(--border-color);"><div class="text-[10.5px]" style="color: var(--text-secondary);">剩余时间</div><div id="rpEta" class="text-[17px] font-semibold" style="font-variant-numeric: tabular-nums;">—</div></div>',
         '  </div>',
-        '  <div id="rpScope" class="mb-3 text-[11px] leading-relaxed" style="color: var(--text-secondary);">扫描范围：读取库根…</div>',
+        '  <div id="rpScope" class="mb-2 text-[11px] leading-relaxed" style="color: var(--text-secondary);">扫描范围：读取库根…</div>',
+        '  <div id="rpCurrent" class="mb-2 text-[10.5px] font-mono truncate" style="color: var(--text-secondary); opacity:.7;"></div>',
         '  <div class="h-1.5 rounded-full overflow-hidden" style="background: var(--bg-tertiary);">',
         '    <div id="rpBar" class="h-full" style="width: 8%; background: linear-gradient(90deg,#4b6bd6,#6b8afd); transition: width .3s;"></div>',
         '  </div>',
@@ -66,21 +67,50 @@ const repairLibraryPaths = async (button) => {
     lucide?.createIcons?.();
 
     const $ = (id) => overlay.querySelector('#' + id);
-    // 审计 H06：扫描范围必须写在面板上。库根如果是整块盘，会扫到别的音效库，
-    // 用户看到 16 万条扫描数会以为软件在扫整个硬盘。
+    // 审计 H06/J01：扫描范围不仅要显示，还要真的按这个范围扫。
+    // 以前只加了一行文字，后端仍从盘符根开始 —— 库根是 D: 时整块盘都扫，
+    // 16 万个文件、候选里混进别的音效库。现在把勾选结果作为 roots 下发给后端。
+    let scanRoots = [];
+    const renderScope = (libRoots, otherRoots) => {
+        const scope = $('rpScope');
+        if (!scope) return;
+        const row = (p, checked, note) => ''
+            + '<label class="flex items-center gap-1.5 py-0.5 cursor-pointer">'
+            + '<input type="checkbox" class="rp-scope" data-path="' + String(p).replace(/"/g, '&quot;') + '"'
+            + (checked ? ' checked' : '') + '>'
+            + '<code class="font-mono text-[10.5px] truncate" title="' + String(p).replace(/"/g, '&quot;') + '">' + String(p).replace(/</g, '&lt;') + '</code>'
+            + (note ? '<span class="text-[10px] opacity-50 shrink-0">' + note + '</span>' : '')
+            + '</label>';
+        scope.innerHTML = '<div class="mb-1">扫描范围（只在这些目录里找，别的音效库不会被扫进来）：</div>'
+            + libRoots.map((p) => row(p, true, '当前库')).join('')
+            + otherRoots.map((p) => row(p, false, '其它库')).join('')
+            + '<div class="mt-1 opacity-70">只读扫描，找同名同大小的文件；<b>只改数据库里的路径，不动磁盘文件</b></div>';
+        const sync = () => {
+            scanRoots = Array.from(scope.querySelectorAll('.rp-scope'))
+                .filter((el) => el.checked)
+                .map((el) => el.getAttribute('data-path'))
+                .filter(Boolean);
+        };
+        scope.querySelectorAll('.rp-scope').forEach((el) => el.addEventListener('change', sync));
+        sync();
+    };
     (async () => {
         try {
-            const roots = await rendererApi.get('/api/v1/library/roots').catch(() => null);
-            const list = (roots?.roots || roots?.data || []).map((r) => (typeof r === 'string' ? r : (r.path || r.root || ''))).filter(Boolean);
-            const scope = $('rpScope');
-            if (scope) {
-                scope.innerHTML = (list.length
-                    ? '扫描范围：' + list.map((p) => '<code class="font-mono">' + String(p).replace(/</g, '&lt;') + '</code>').join('、')
-                    : '扫描范围：库根（未读取到库列表）')
-                    + '<br>只读扫描，找同名同大小的文件；<b>只改数据库里的路径，不动磁盘文件</b>'
-                    + '（别的音效库若有同名文件，会出现在「分不清」里，默认不采纳）';
+            const rootsRes = await rendererApi.get('/api/v1/library/roots').catch(() => null);
+            const libRoots = (rootsRes?.roots || rootsRes?.data || [])
+                .map((r) => (typeof r === 'string' ? r : (r.path || r.root || ''))).filter(Boolean);
+            // 其它库：从「目录和磁盘对不上」的检测里拿不到，这里用后端已知的库根列表补齐
+            let otherRoots = [];
+            try {
+                const all = await rendererApi.get('/api/v1/library/roots?all=1').catch(() => null);
+                otherRoots = (all?.other_roots || []).filter((p) => p && !libRoots.includes(p));
+            } catch (_e) { /* 没有就没有 */ }
+            renderScope(libRoots, otherRoots);
+            if (!libRoots.length) {
+                const scope = $('rpScope');
+                if (scope) scope.innerHTML = '扫描范围：没读到库根，将按缺失记录所在的盘符扫描（范围较大）';
             }
-        } catch (_e) { /* 读不到就不显示 */ }
+        } catch (_e) { /* 读不到就让后端用默认值（库根） */ }
     })();
     const startedAt = Date.now();
     const logs = [];
@@ -120,6 +150,12 @@ const repairLibraryPaths = async (button) => {
             : (total > 0 ? Math.round((applied / total) * 100) : 100);
         $('rpBar').style.width = Math.max(6, pct) + '%';
         $('rpElapsed').textContent = '已用 ' + Math.round((Date.now() - startedAt) / 1000) + ' 秒';
+        // 正在扫哪个目录（后端每 2000 个文件回报一次，带「第 N/M 个根」前缀）
+        const cur = $('rpCurrent');
+        if (cur) {
+            cur.textContent = snap.current_dir ? '正在扫描：' + String(snap.current_dir) : '';
+            cur.title = snap.current_dir ? String(snap.current_dir) : '';
+        }
     };
 
     const elapsedTimer = setInterval(paint, 1000);
@@ -131,6 +167,9 @@ const repairLibraryPaths = async (button) => {
             snap = next;
             if (next.phase === 'scan' && (prev.scanned !== next.scanned)) {
                 pushLog('扫描中… 已找到 ' + Number(next.scanned || 0).toLocaleString() + ' 个音频文件');
+            }
+            if (next.phase === 'scan' && next.current_dir && next.current_dir !== prev.current_dir) {
+                pushLog('正在扫描 ' + String(next.current_dir));
             }
             if (next.phase === 'apply' && prev.applied !== next.applied) {
                 pushLog('写入 ' + Number(next.applied || 0) + ' / ' + Number(next.total || 0) + ' 条');
@@ -160,7 +199,8 @@ const repairLibraryPaths = async (button) => {
     paint();
 
     try {
-        const preview = await rendererApi.post(api, { dry_run: true }, { timeoutMs: 600000 });
+        const scopeBody = () => (scanRoots.length ? { roots: scanRoots } : {});
+    const preview = await rendererApi.post(api, { dry_run: true, ...scopeBody() }, { timeoutMs: 600000 });
         snap = { ...snap, ...preview, phase: 'planned' };
         paint();
         if (!preview.fixable) {
@@ -220,7 +260,7 @@ const repairLibraryPaths = async (button) => {
                     const decisions = Array.from(picks.entries())
                         .filter(([, newPath]) => !!newPath)
                         .map(([oldPath, newPath]) => ({ old_path: oldPath, new_path: newPath }));
-                    const res = await rendererApi.post(api, { dry_run: false, plan_token: planToken, decisions }, { timeoutMs: 900000 });
+                    const res = await rendererApi.post(api, { dry_run: false, plan_token: planToken, decisions, ...scopeBody() }, { timeoutMs: 900000 });
                     resolve(res);
                 } catch (error) {
                     resolve({ __error: error });

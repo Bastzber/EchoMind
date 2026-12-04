@@ -1382,7 +1382,7 @@ def _tail_segments(path: str, n: int) -> str:
     return "/".join(parts[-n:]).lower() if parts else ""
 
 
-def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=None):
+def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=None, disk_size_index=None):
     """分层匹配：库根重映射 → 相对尾部 → sha256 → 父目录名 → 唯一候选 → 歧义明细。
 
     为什么不能只靠「文件名 + 大小」：本机 999 组重名（02.WAV 有 18 个），
@@ -1406,6 +1406,10 @@ def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=No
     }
     sha_index = sha_index or {}
     size_index = size_index or {}
+    # 「磁盘上按大小分组的文件」——改名后没被重新收录的文件只能靠这个找到：
+    # 库里没有它们的记录（db_rows_at_new = 0），但它们就在扫描结果里。
+    disk_size_index = disk_size_index or {}
+    hash_budget = 3000   # 最多额外算 3000 个文件的哈希，防止极端库拖慢扫描
 
     def sha_of(p: str) -> str:
         if p not in hash_cache:
@@ -1440,8 +1444,44 @@ def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=No
 
         candidates = by_name.get(str(filename), [])
         if not candidates:
-            # 名字对不上、内容也对不上：区分「有同大小但内容不同」和「真没了」，
-            # 界面据此给出不同建议（重新编码过 vs 确实不在了）
+            # 名字对不上：再按「大小相同」在扫描结果里找一遍，逐个算哈希比对内容。
+            # 这就是 r35 复测里 61 条的情形：改名的文件没进库（库里没有记录），
+            # 只在磁盘上，必须从磁盘侧认人（审计 J02 的复核结论）。
+            disk_same_size = [
+                p for p in (disk_size_index.get(size) or [])
+                if os.path.normcase(str(p)) != os.path.normcase(str(old_path))
+            ][:20] if size > 0 else []
+            if expected and disk_same_size and hash_budget > 0:
+                disk_hits = []
+                for cand in disk_same_size:
+                    if hash_budget <= 0:
+                        break
+                    if cand not in hash_cache:
+                        hash_budget -= 1
+                    if sha_of(cand) == expected:
+                        disk_hits.append(cand)
+                if len(disk_hits) == 1:
+                    plan.append({
+                        "file_uuid": file_uuid, "old": old_path, "new": disk_hits[0],
+                        "layer": "content",
+                    })
+                    by_layer["content"] += 1
+                    continue
+                if len(disk_hits) > 1:
+                    ambiguous_items.append({
+                        "file_uuid": file_uuid, "old": old_path, "filename": filename,
+                        "reason": "磁盘上有多份内容相同的文件",
+                        "candidates": disk_hits[:8],
+                    })
+                    continue
+                if disk_same_size:
+                    by_layer["size_mismatch"] += 1
+                    ambiguous_items.append({
+                        "file_uuid": file_uuid, "old": old_path, "filename": filename,
+                        "reason": "有同大小文件但内容不同（可能重新编码/剪辑过）",
+                        "candidates": disk_same_size[:8],
+                    })
+                    continue
             same_size_paths = [p for p in (size_index.get(size) or [])
                                if os.path.normcase(str(p)) != os.path.normcase(str(old_path))]
             if same_size_paths:
@@ -1649,8 +1689,15 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         ),
     )
 
+    # 磁盘侧按大小分组：改名的文件库里没记录，只能从这里认（J02 复测结论）
+    disk_size_index: Dict[int, List[str]] = {}
+    for (_name, _size), _paths in disk_index.items():
+        if not _size:
+            continue
+        bucket = disk_size_index.setdefault(int(_size), [])
+        bucket.extend(_paths)
     plan, ambiguous_items, not_found, by_layer = _plan_repair(
-        missing, disk_index, None, sha_index, size_index
+        missing, disk_index, None, sha_index, size_index, disk_size_index
     )
     ambiguous = len(ambiguous_items)
 

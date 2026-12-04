@@ -1,0 +1,29 @@
+回声 EchoMind 测试版 V24
+版本：0.4.0-beta.24　构建号：V24
+生成时间：2026-12-04 20:50（Asia/Shanghai）
+
+【整包】
+文件：EchoMind测试版V24.zip
+大小：9.57 GB（10273899002 字节）
+sha256：b2086f5ce7efa57733970b4dcd7ae9ade6072c1c28d9bc1cbd76179e760d7b8d
+条目核对（与构建目录一致）：
+  EchoMind.exe                                            249,468,272 · Authenticode Valid
+  resources/app.asar                                       13,580,199 · version 0.4.0-beta.24 / buildStamp V24
+  resources/backend/soundbot-backend/soundbot-backend.exe   63,190,000 · Authenticode Valid
+  更新说明.txt                                                  3,333
+  version                                                       6（Electron 版本文件）
+
+【增量包（V23 → V24）】
+文件：EchoMind-update-V24.zip
+大小：70.5 MB（73921054 字节）
+sha256：23dbe7059d0a420cbcdc73491a3142d171f2060012467d7afb393e789885992e
+
+【全新环境首装实测】
+空 SOUNDBOT_USER_DATA_DIR 启动本包：
+  buildStamp=V24　health=healthy　version=0.4.0-beta.24
+  新库创建成功，schema_migrations = [1,2,3,4]
+  files=0　ftsOrphans=0
+  内置隐私政策/用户协议可用；库目录监视接口已挂上
+
+【冒烟】
+7/8（投递检测失败仅因 Premiere 未启动，环境原因；其余全过）

@@ -3,6 +3,21 @@
 > 说明：本项目沿用 SoundBot 的变更记录格式（[Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)），
 > 版本号遵循[语义化版本](https://semver.org/lang/zh-CN/)。测试版编号 V<n> 对应 `0.3.0-beta.<n>`。
 
+## [0.4.0-beta.24] - 2026-12-04 (Prerelease / 预发布)
+
+### Changed / 变更
+
+- **整包升级到 V24**：版本号 `0.3.0-beta.23` → `0.4.0-beta.24`，构建号改为 `V24`；数据目录、库结构、更新链路都不变，V23 的更新包仍可原地升级 / Whole package bumped to V24 (`0.3.0-beta.23` → `0.4.0-beta.24`, build stamp `V24`) with the same data directory, schema and update chain
+- **更新器内置到程序本体**：替换动作改由「自身 exe + `ELECTRON_RUN_AS_NODE`」的第二个进程执行，代码经命令行内联传入，不再生成 `.cmd`/`.vbs`、不经过代码页，中文安装路径下也不会静默失败；更新完成后弹出「立即重启 / 稍后重启」，不再自行退出 / The updater now runs inside the app binary itself (a second instance in Node mode with inline code), so no `.cmd`/`.vbs` round trips through a code page; it asks before restarting
+- **修复路径统一为一个入口**：数据体检、工具栏同步、重复文件面板、命令面板打开的是同一个流程（扫描范围选择 → 扫描进度 → 确认修正），并支持按 sha256 的内容匹配，改名后的文件能自动接回 / All four repair entries now open one flow: pick scan scope, watch progress, confirm — with sha256 content matching so renamed files reconnect automatically
+
+### Fixed / 修复
+
+- **损坏文件「清完又出现」**：清理前重探时，文件能读、只有波形生成失败的条目被退回队列，索引再失败又回到列表。现在按原因分流：文件缺失与解码失败删记录，仅波形失败标记 `waveform_gave_up` 并移出损坏列表 / Broken-file cleanup no longer loops: missing or undecodable files have their records removed, while files that merely fail waveform generation are marked `waveform_gave_up` and leave the list
+- **源文件改动后列表自动更新**：主进程监视库目录并上报变化，缺失的路径标为「文件缺失」，同批次内「消失 + 同大小新出现」判定为改名/移动并直接改记录路径 / The library folders are watched, so deleting or renaming files outside the app updates the list within seconds; a delete plus an equally sized new file in the same batch is treated as a rename
+- **更新时误报后端崩溃**：释放 `app.asar` 占用时的 taskkill 没有标记「主动停止」，退出码 1 被记成崩溃；现在两条路径都会抑制 / Killing the backend while replacing `app.asar` no longer records a false crash report
+- **修复扫描的范围真实生效**：默认只扫当前库根，其它库默认不勾选；扫描时显示「正在扫描第 N 个目录」；拉取范围不再从盘符根开始 / The repair scan now honours the chosen scope (library root by default), shows which directory it is scanning, and no longer starts from a drive root
+
 ## [Unreleased]
 
 ### Fixed / 修复

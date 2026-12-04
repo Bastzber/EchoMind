@@ -3,7 +3,7 @@
 > Release publishing starts only when an existing annotated `v*` tag is pushed, and its notes are generated automatically from the matching section of `CHANGELOG.md`. This file is a bilingual human-verification and incident-recovery reference, not an alternate manual publishing path; do not mark a gate as passed without its CI evidence. / 只有推送既有的 annotated `v*` tag 才会启动发布，发布说明会从 `CHANGELOG.md` 对应版本自动生成。本文件仅是双语人工核验与故障恢复参考，不是备用的手动发布入口；没有 CI 证据时不要把门禁标为已通过。
 
 **Status / 状态:** Prerelease / 预发布<br>
-**Version / 版本:** 0.3.0-beta.23<br>
+**Version / 版本:** 0.4.0-beta.24<br>
 **License / 许可:** GNU GPL v3 or later / GNU GPL v3 或更高版本
 
 ## Downloads / 下载

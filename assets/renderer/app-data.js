@@ -71,27 +71,82 @@ const repairLibraryPaths = async (button) => {
     // 以前只加了一行文字，后端仍从盘符根开始 —— 库根是 D: 时整块盘都扫，
     // 16 万个文件、候选里混进别的音效库。现在把勾选结果作为 roots 下发给后端。
     let scanRoots = [];
+    let scopeSelected = new Set();   // 当前勾选的扫描目录
+    let scopeLibRoots = [];          // 当前库根（「恢复默认」用）
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+
     const renderScope = (libRoots, otherRoots) => {
         const scope = $('rpScope');
         if (!scope) return;
-        const row = (p, checked, note) => ''
-            + '<label class="flex items-center gap-1.5 py-0.5 cursor-pointer">'
-            + '<input type="checkbox" class="rp-scope" data-path="' + String(p).replace(/"/g, '&quot;') + '"'
-            + (checked ? ' checked' : '') + '>'
-            + '<code class="font-mono text-[10.5px] truncate" title="' + String(p).replace(/"/g, '&quot;') + '">' + String(p).replace(/</g, '&lt;') + '</code>'
-            + (note ? '<span class="text-[10px] opacity-50 shrink-0">' + note + '</span>' : '')
-            + '</label>';
+        scopeLibRoots = libRoots.slice();
+        // 默认只勾当前库；用户手动加的目录保持勾选状态
+        // 记住上次的范围（用户选过自己的库文件夹后，下次打开直接用）
+        if (!scopeSelected.size) {
+            try {
+                const saved = JSON.parse(localStorage.getItem('rpScopeRoots') || '[]');
+                if (Array.isArray(saved)) saved.filter(Boolean).forEach((p) => scopeSelected.add(p));
+            } catch (_e) { /* 坏数据就当没存过 */ }
+        }
+        // 勾选集合为空时补回当前库根（否则一点就扫整盘）
+        if (!scopeSelected.size) libRoots.forEach((p) => scopeSelected.add(p));
+
+        const rowFor = (p, note) => {
+            const checked = scopeSelected.has(p);
+            return '<label class="flex items-center gap-1.5 py-0.5 cursor-pointer">'
+                + '<input type="checkbox" class="rp-scope" data-path="' + esc(p) + '"' + (checked ? ' checked' : '') + '>'
+                + '<code class="font-mono text-[10.5px] truncate" title="' + esc(p) + '">' + esc(p) + '</code>'
+                + (note ? '<span class="text-[10px] opacity-50 shrink-0">' + note + '</span>' : '')
+                + '</label>';
+        };
+        const extras = [...scopeSelected].filter((p) => !libRoots.includes(p) && !otherRoots.includes(p));
         scope.innerHTML = '<div class="mb-1">扫描范围（只在这些目录里找，别的音效库不会被扫进来）：</div>'
-            + libRoots.map((p) => row(p, true, '当前库')).join('')
-            + otherRoots.map((p) => row(p, false, '其它库')).join('')
+            + libRoots.map((p) => rowFor(p, '当前库')).join('')
+            + otherRoots.map((p) => rowFor(p, '其它库')).join('')
+            + extras.map((p) => rowFor(p, '手动添加')).join('')
+            + '<div class="flex items-center gap-2 mt-1.5">'
+            + '<button type="button" id="rpPickDir" class="px-2.5 py-1 rounded text-[11px] border whitespace-nowrap"'
+            + ' style="border-color: var(--border-color);">选择文件夹…</button>'
+            + '<button type="button" id="rpResetScope" class="px-2.5 py-1 rounded text-[11px] border whitespace-nowrap"'
+            + ' style="border-color: var(--border-color);">恢复默认（当前库）</button>'
+            + '<span class="text-[10.5px] opacity-50">选自己库的文件夹，扫描就只看这里</span>'
+            + '</div>'
             + '<div class="mt-1 opacity-70">只读扫描，找同名同大小的文件；<b>只改数据库里的路径，不动磁盘文件</b></div>';
+
         const sync = () => {
             scanRoots = Array.from(scope.querySelectorAll('.rp-scope'))
                 .filter((el) => el.checked)
                 .map((el) => el.getAttribute('data-path'))
                 .filter(Boolean);
+            // 落盘记住（下次打开沿用上次的范围）
+            try { localStorage.setItem('rpScopeRoots', JSON.stringify(scanRoots)); } catch (_e) {}
         };
-        scope.querySelectorAll('.rp-scope').forEach((el) => el.addEventListener('change', sync));
+        scope.querySelectorAll('.rp-scope').forEach((el) => {
+            el.addEventListener('change', () => {
+                const p = el.getAttribute('data-path');
+                if (el.checked) scopeSelected.add(p); else scopeSelected.delete(p);
+                sync();
+            });
+        });
+        // 审计（2026-12-04 用户反馈）：只给勾选框不够，要能直接选自己的音效库文件夹
+        scope.querySelector('#rpPickDir')?.addEventListener('click', async () => {
+            try {
+                const picked = await window.electronAPI?.fileImport?.selectFolder?.({
+                    title: '选择要扫描的音效库文件夹',
+                });
+                const list = (picked?.filePaths || (picked?.folder ? [picked.folder] : []))
+                    .filter(Boolean).map((p) => String(p).replace(/[\\/]+$/, ''));
+                if (!list.length) return;
+                list.forEach((p) => scopeSelected.add(p));
+                renderScope(libRoots, otherRoots);
+                pushLog('已加入扫描范围：' + list.join('、'));
+            } catch (error) {
+                pushLog('选择文件夹失败：' + (error?.message || error));
+            }
+        });
+        scope.querySelector('#rpResetScope')?.addEventListener('click', () => {
+            scopeSelected = new Set(libRoots);
+            renderScope(libRoots, otherRoots);
+        });
         sync();
     };
     (async () => {

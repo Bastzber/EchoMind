@@ -149,9 +149,9 @@
     ],
     "publish": null,
     "extraMetadata": {
-      "buildStamp": "r34"
+      "buildStamp": "r35"
     },
     "electronDist": "node_modules/electron/dist"
   },
-  "buildStamp": "r34"
+  "buildStamp": "r35"
 }

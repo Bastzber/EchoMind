@@ -280,11 +280,20 @@ const repairLibraryPaths = async (button) => {
         }
         planToken = preview.plan_token || '';
         const layers = preview.by_layer || {};
+        const contentN = Number(preview.content_matched || layers.content || 0);
+        const sizeMismatchN = Number(preview.size_mismatch || layers.size_mismatch || 0);
+        const goneN = Number(preview.gone || layers.gone || 0);
         setPhase('planned', '找到 ' + preview.fixable + ' 条可自动修',
-            '需你确认 ' + (preview.ambiguous || 0) + ' 条 · 找不到 ' + (preview.not_found || 0) + ' 条'
+            (contentN ? '改名重连 ' + contentN + ' 条 · ' : '')
+            + '需你确认 ' + (preview.ambiguous || 0) + ' 条 · 找不到 ' + (preview.not_found || 0) + ' 条'
             + '　（库根重映射 ' + (layers.root_remap || 0) + ' / 相对路径 ' + (layers.tail || 0)
-            + ' / 哈希 ' + (layers.hash || 0) + ' / 父目录 ' + (layers.parent || 0) + ' / 唯一 ' + (layers.unique || 0) + '）');
-        pushLog('扫描完成：缺失 ' + preview.missing + ' 条，自动可修 ' + preview.fixable + ' 条');
+            + ' / 哈希 ' + (layers.hash || 0) + ' / 父目录 ' + (layers.parent || 0)
+            + ' / 内容相同 ' + contentN + ' / 唯一 ' + (layers.unique || 0) + '）');
+        pushLog('扫描完成：缺失 ' + preview.missing + ' 条，自动可修 ' + preview.fixable + ' 条'
+            + (contentN ? '（其中 ' + contentN + ' 条是名字改了、内容一样）' : ''));
+        // 审计 J02：三类分开说清楚，别把「文件还在、只是改了名」也报成找不到
+        if (goneN) pushLog('确实不在磁盘上：' + goneN + ' 条（只能清理或重新找文件）');
+        if (sizeMismatchN) pushLog('有同大小但内容不同：' + sizeMismatchN + ' 条（可能重新编码/剪辑过，需人工确认）');
         if (preview.ambiguous) pushLog('同名歧义 ' + preview.ambiguous + ' 条，列在下面等你挑');
 
         const picks = new Map();

@@ -1382,7 +1382,7 @@ def _tail_segments(path: str, n: int) -> str:
     return "/".join(parts[-n:]).lower() if parts else ""
 
 
-def _plan_repair(missing, disk_index, hashes=None):
+def _plan_repair(missing, disk_index, hashes=None, sha_index=None, size_index=None):
     """分层匹配：库根重映射 → 相对尾部 → sha256 → 父目录名 → 唯一候选 → 歧义明细。
 
     为什么不能只靠「文件名 + 大小」：本机 999 组重名（02.WAV 有 18 个），
@@ -1399,7 +1399,13 @@ def _plan_repair(missing, disk_index, hashes=None):
     plan: List[Dict[str, Any]] = []
     ambiguous_items: List[Dict[str, Any]] = []
     not_found = 0
-    by_layer: Dict[str, int] = {"root_remap": 0, "tail": 0, "hash": 0, "parent": 0, "unique": 0}
+    by_layer: Dict[str, int] = {
+        "root_remap": 0, "tail": 0, "hash": 0, "parent": 0, "unique": 0,
+        # J02：名字被改过的记录靠内容哈希重连，单独计数，界面要分开显示
+        "content": 0, "size_mismatch": 0, "gone": 0,
+    }
+    sha_index = sha_index or {}
+    size_index = size_index or {}
 
     def sha_of(p: str) -> str:
         if p not in hash_cache:
@@ -1409,12 +1415,49 @@ def _plan_repair(missing, disk_index, hashes=None):
     for record in missing:
         file_uuid, old_path, filename, size, expected_sha = record
         size = int(size or 0)
+        expected = str(expected_sha or "").strip().lower()
+
+        # L0 内容匹配（审计 J02）：用户分类时会把 01.WAV 改成有意义的名字，
+        # 文件名这一层必然失配，但库里已经记着 sha256 —— 直接按内容找回来。
+        # 这里不读磁盘：索引来自「库里已存在且路径有效的记录」，成本接近 0。
+        if expected:
+            content_hits = [p for p in (sha_index.get(expected) or [])
+                            if os.path.normcase(str(p)) != os.path.normcase(str(old_path))]
+            if len(content_hits) == 1:
+                plan.append({
+                    "file_uuid": file_uuid, "old": old_path, "new": content_hits[0],
+                    "layer": "content",
+                })
+                by_layer["content"] += 1
+                continue
+            if len(content_hits) > 1:
+                ambiguous_items.append({
+                    "file_uuid": file_uuid, "old": old_path, "filename": filename,
+                    "reason": "同内容有多处（内容相同）",
+                    "candidates": content_hits[:8],
+                })
+                continue
+
         candidates = by_name.get(str(filename), [])
         if not candidates:
-            not_found += 1
+            # 名字对不上、内容也对不上：区分「有同大小但内容不同」和「真没了」，
+            # 界面据此给出不同建议（重新编码过 vs 确实不在了）
+            same_size_paths = [p for p in (size_index.get(size) or [])
+                               if os.path.normcase(str(p)) != os.path.normcase(str(old_path))]
+            if same_size_paths:
+                by_layer["size_mismatch"] += 1
+                ambiguous_items.append({
+                    "file_uuid": file_uuid, "old": old_path, "filename": filename,
+                    "reason": "有同大小文件但内容不同（可能重新编码/剪辑过）",
+                    "candidates": same_size_paths[:8],
+                })
+            else:
+                by_layer["gone"] += 1
+                not_found += 1
             continue
         same_size = [c for c in candidates if c[1] == size]
         if not same_size:
+            by_layer["gone"] += 1
             not_found += 1
             continue
 
@@ -1534,9 +1577,18 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
 
     missing = []
     by_name_size = {}
+    # J02：用库里已有的 sha256 建内容索引（只收录「路径仍在」的记录，不读磁盘）
+    sha_index: Dict[str, List[str]] = {}
+    size_index: Dict[int, List[str]] = {}
     for file_uuid, path, filename, size, file_sha in rows:
         if os.path.exists(path):
             by_name_size.setdefault((str(filename), int(size or 0)), []).append(path)
+            size_key = int(size or 0)
+            if size_key > 0:
+                size_index.setdefault(size_key, []).append(path)
+            sha_key = str(file_sha or "").strip().lower()
+            if sha_key:
+                sha_index.setdefault(sha_key, []).append(path)
         else:
             if only_prefixes:
                 path_str = str(path or '')
@@ -1597,7 +1649,9 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
         ),
     )
 
-    plan, ambiguous_items, not_found, by_layer = _plan_repair(missing, disk_index)
+    plan, ambiguous_items, not_found, by_layer = _plan_repair(
+        missing, disk_index, None, sha_index, size_index
+    )
     ambiguous = len(ambiguous_items)
 
     if dry_run:
@@ -1611,6 +1665,10 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
             not_found=not_found,
             applied=0,
             total=len(plan),
+            by_layer=by_layer,
+            content_matched=by_layer.get("content", 0),
+            size_mismatch=by_layer.get("size_mismatch", 0),
+            gone=by_layer.get("gone", 0),
         )
         # 计划存起来：用户点「确认修正」时直接用它，不再重扫一遍磁盘
         token = _repair_plan_put(project_id, plan, {
@@ -1629,6 +1687,9 @@ async def repair_library_paths(payload: Dict[str, Any] = Body(default={}), proje
             "ambiguous_items": ambiguous_items[:200],
             "not_found": not_found,
             "by_layer": by_layer,
+            "content_matched": by_layer.get("content", 0),
+            "size_mismatch": by_layer.get("size_mismatch", 0),
+            "gone": by_layer.get("gone", 0),
             "samples": plan[:20],
             "plan_token": token,
         }

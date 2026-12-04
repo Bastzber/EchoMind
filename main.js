@@ -43,38 +43,93 @@ function updateLog(installRoot, message) {
  * 起替换脚本。优先 wscript（隐藏窗口），失败退回 cmd。
  * 返回 true 表示至少有一个启动方式成功。
  */
+// 用「自己的可执行文件 + ELECTRON_RUN_AS_NODE」跑的替换脚本：
+// 同一份签名二进制，第二个进程，代码用 -e 内联传参 —— 不落任何文本文件，
+// 也就不存在 .cmd/.vbs 的代码页问题（H02/I01 连犯两次的根因）。
+const SELF_UPDATER_CODE = [
+  "const fs=require('fs'),path=require('path'),cp=require('child_process');",
+  "const marker=process.argv[1],installRoot=process.argv[2],exe=process.argv[3];",
+  "const log=(m)=>{try{fs.appendFileSync(path.join(installRoot,'updater.log'),new Date().toISOString()+' | [self-updater] '+m+String.fromCharCode(13,10))}catch(e){}};",
+  "const wait=(ms)=>new Promise(r=>setTimeout(r,ms));",
+  "(async()=>{",
+  "  try{",
+  "    const payload=JSON.parse(fs.readFileSync(marker,'utf8'));",
+  "    const entries=payload.entries||[];",
+  "    log('start entries='+entries.length);",
+  "    await wait(2500);",
+  "    for(const e of entries){",
+  "      let done=false;",
+  "      for(let i=0;i<80;i++){",
+  "        try{",
+  "          if(!fs.existsSync(e.temp)){ log('temp gone '+e.temp); done=true; break; }",
+  "          try{ fs.renameSync(e.temp,e.target); }catch(err){ fs.copyFileSync(e.temp,e.target); fs.unlinkSync(e.temp); }",
+  "          log('replaced '+path.basename(e.target)); done=true; break;",
+  "        }catch(err){ log('retry '+i+' '+(err&&err.code)); await wait(500); }",
+  "      }",
+  "      if(!done) log('FAILED '+e.target);",
+  "    }",
+  "    try{fs.unlinkSync(marker);}catch(e){}",
+  "    try{fs.unlinkSync(path.join(installRoot,'.update-attempts'));}catch(e){}",
+  "    for(const f of ['.finish-update.cmd','.finish-update.vbs']) { try{fs.unlinkSync(path.join(installRoot,f));}catch(e){} }",
+  "    try{ cp.spawn(exe,[],{detached:true,stdio:'ignore',windowsHide:true}).unref(); log('restarted'); }",
+  "    catch(err){ log('restart failed '+(err&&err.message)); }",
+  "    process.exit(0);",
+  "  }catch(err){ log('fatal '+(err&&err.message)); process.exit(1); }",
+  "})();",
+].join("\n");
+
 function spawnSwapHelper(installRoot, reason) {
-  const bat = path.join(installRoot, '.finish-update.cmd');
-  const vbs = path.join(installRoot, '.finish-update.vbs');
-  if (!fsSync.existsSync(bat)) {
-    updateLog(installRoot, '替换脚本不存在，放弃（' + reason + '）');
+  const marker = path.join(installRoot, '.update-pending.json');
+  if (!fsSync.existsSync(marker)) {
+    updateLog(installRoot, '没有待替换标记，跳过（' + reason + '）');
     return false;
   }
-  const tries = [];
-  // 首选 PowerShell -EncodedCommand：base64 传参，不经过代码页，中文路径零风险。
-  // .cmd/.vbs 是文本文件 + 代码页的组合，写读编码不一致就整条链路静默失败
-  // （审计 H02/I01 连犯两次，用户两次「更新成功」其实都没换上去）。
+  // 首选：自己的 exe 以 Node 模式跑内联脚本（同签名二进制，不依赖任何外部程序）
+  try {
+    const child = spawn(process.execPath, [
+      '-e', SELF_UPDATER_CODE,
+      marker, installRoot, process.execPath,
+    ], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' },
+      detached: true,
+      stdio: 'ignore',
+      windowsHide: true,
+    });
+    child.unref();
+    updateLog(installRoot, '已启动内置替换进程（自身 exe + node 模式，' + reason + '）');
+    return true;
+  } catch (error) {
+    updateLog(installRoot, '内置替换进程启动失败: ' + (error?.message || error));
+  }
+
+  // 兜底 1：PowerShell -EncodedCommand（不经过代码页）
   try {
     const psScript = require(path.join(__dirname, 'lib', 'updater-apply.js'))
       .buildSwapPowerShell(installRoot, process.execPath);
     if (psScript) {
       const encoded = Buffer.from(psScript, 'utf16le').toString('base64');
-      tries.push({
-        file: 'powershell.exe',
-        args: ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
-      });
+      spawn('powershell.exe',
+        ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
+        { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+      updateLog(installRoot, '已用 PowerShell 兜底启动替换（' + reason + '）');
+      return true;
     }
   } catch (_psError) {
-    updateLog(installRoot, '构造 PowerShell 替换命令失败: ' + (_psError?.message || _psError));
+    updateLog(installRoot, 'PowerShell 兜底失败: ' + (_psError?.message || _psError));
   }
+
+  // 兜底 2：wscript(.vbs, UTF-16LE) / cmd
+  const bat = path.join(installRoot, '.finish-update.cmd');
+  const vbs = path.join(installRoot, '.finish-update.vbs');
+  const tries = [];
   if (fsSync.existsSync(vbs)) tries.push({ file: 'wscript.exe', args: [vbs] });
-  tries.push({ file: 'cmd.exe', args: ['/c', bat] });
+  if (fsSync.existsSync(bat)) tries.push({ file: 'cmd.exe', args: ['/c', bat] });
   for (const attempt of tries) {
     try {
       spawn(attempt.file, attempt.args, {
         detached: true, stdio: 'ignore', windowsHide: true,
       }).unref();
-      updateLog(installRoot, '已启动替换脚本（' + attempt.file + '，' + reason + '）');
+      updateLog(installRoot, '已启动兜底脚本（' + attempt.file + '，' + reason + '）');
       return true;
     } catch (error) {
       updateLog(installRoot, '启动 ' + attempt.file + ' 失败: ' + (error?.message || error));

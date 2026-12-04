@@ -1,0 +1,34 @@
+EchoMind 测试版 V23 · r30
+生成时间：2026-12-04 11:35（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r30.zip
+大小：70.5 MB（73905563 字节）
+sha256：6097b5cfecd37a95434ac3d05fd213dfb851f5ada6b82ce36dacfdd4760d3076
+version / baseVersion：0.3.0-beta.23-r30 / 0.3.0-beta.23
+
+本轮把「更新器」真正装进软件本体，不再依赖任何外部脚本：
+
+原理
+  EchoMind.exe 本身就是 Electron，带一个隐藏能力：环境变量 ELECTRON_RUN_AS_NODE=1 时，
+  它会退化成纯 Node 运行时。于是「替换文件」这件事可以再起一个自己（同一份签名二进制），
+  用 -e 把替换逻辑当命令行参数传进去 —— 不落 .cmd、不落 .vbs、不读任何文本文件，
+  中文路径/空格/括号全部由 Windows 的 UTF-16 参数传递，不会经过代码页。
+  主进程退出时 app.asar 已无人映射，子进程 renameSync 就是普通文件操作。
+
+流程
+  1 主进程 spawn(自身 exe, ['-e', 内联脚本, marker, installRoot, exe], {ELECTRON_RUN_AS_NODE:1, detached})
+  2 内联脚本等 2.5 秒 → 逐个 rename(.updating → 正式文件)，失败重试 80×0.5 秒
+  3 删 marker / .update-attempts / .finish-update.*
+  4 重新启动 EchoMind.exe，日志写 installRoot\updater.log
+  兜底顺序：自身 exe(node 模式) → PowerShell -EncodedCommand → wscript(vbs) → cmd
+
+实测（真实文件、中文+空格+括号路径，用打包后的 exe 当 node 跑）：
+  开始 OLD-r26 → 最终 NEW-r30 ✓ 替换成功
+  .updating 残留 false，marker 残留 false
+  updater.log：
+    [self-updater] start entries=1
+    [self-updater] replaced app.asar
+    [self-updater] restarted
+
+打包校验（解 asar 确认）：selfUpdater=true, nodeMode=true, noAutoExit=true, resume=true, buildStamp=r30

@@ -1,0 +1,50 @@
+EchoMind 测试版 V23 · r28
+生成时间：2026-12-04 11:10（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r28.zip
+大小：70.5 MB（73903578 字节）
+sha256：c6ad4d6ed5408295bdcaa66ce5d6ed71827824402e7c90bbe429708c77c9f383
+version / baseVersion：0.3.0-beta.23-r28 / 0.3.0-beta.23
+
+本轮修 20261204-01 的 H01–H08（8 条全做）：
+
+H01 更新后不再自动关窗（P0）
+  updater-apply 里原本 spawn 替换脚本后 1.5 秒 app.exit(0)。现在只把脚本准备好，
+  由界面弹「更新已下载，重启后生效」→ 立即重启 / 稍后重启。
+  点「立即重启」时才 spawn 替换脚本并退出（updater-restart 里判断 .update-pending.json）。
+
+H02 替换脚本编码（P0）
+  .cmd 改成纯 ASCII + 相对路径（cd /d "%~dp0"），脚本里不再出现任何中文；
+  .vbs 改成 UTF-16LE + BOM（ff fe），wscript 才能正确读出中文安装路径。
+  实测：生成的 cmd 非 ASCII 字节数 = 0，含 %~dp0；vbs 头部 ff fe。
+
+H03 失败补偿（P1）
+  启动时检查 .update-pending.json：存在就自动接管（拉起替换脚本并退出，脚本换完会重启），
+  连续 3 次失败就停止重试并写 updater.log；每次更新过程写 installRoot\updater.log。
+
+H04 合并重复记录改成后台作业 + 进度（P1）
+  POST /maintenance/merge-duplicate-content?background=true → { job_id, total_groups }
+  GET  /maintenance/merge-duplicate-content/progress?job_id=
+  前端显示进度条「已处理 x / N 组，已删 M 条」+ 百分比 + 取消按钮（DELETE /jobs/{id}），
+  运行中不允许重复提交，完成给汇总，可重入（已合并的组再跑自动跳过）。
+
+H05 同步按钮提示（P1）
+  hover 改成「N 条记录的路径与磁盘对不上」+「只更新数据库里的路径，不移动、不重命名、
+  不删除磁盘上的任何文件」；飘条也写明「不会撤销你做过的分类」。
+
+H06 扫描范围可见（P1）
+  修复路径进度面板固定一行「扫描范围：<库根>」，并写清只读、只改数据库路径。
+
+H07 批量清理拆两个按钮（P1）
+  弹窗先给分类计数（文件仍在磁盘 X 条 / 已不存在 Y 条），两个按钮：
+  「仅清理 N 条记录」（中性）与「删除源文件并清理」（红色，磁盘上没文件时禁用）。
+  后端 /db/broken/cleanup?delete_source=true 先送回收站再删记录，送不进去的记录保留。
+  新增 /db/broken/disk-check 供弹窗算数字。
+
+H08 损坏文件面板刷新（P2）
+  标题栏加「刷新」按钮 + 「最后刷新 HH:mm:ss」，面板打开期间每 10 秒自动刷新
+  （批量清理时不打断），条数变化时提示「损坏文件 6 → 2」。
+
+实测（r28）：merge 后台任务返回 job_id 且进度接口可读（0 组时 done=true）；
+  disk-check 正常；冒烟 7/8（投递检测失败仅因 Premiere 未启动）；buildStamp r28。

@@ -34,7 +34,10 @@
     function buttonHtml(btn, isDefault) {
         var kind = btn.kind ? ' is-' + btn.kind : '';
         var hint = btn.id === 'cancel' ? CANCEL_HINT : (isDefault ? '↵' : '');
-        return '<button type="button" class="ac-btn' + kind + '" data-ac-id="' + btn.id + '">'
+        // disabled：按钮存在但不可点（例如「没有可删除的源文件」），要能看出来不能点
+        var disabled = btn.disabled ? ' disabled' : '';
+        var style = btn.disabled ? ' style="opacity:.45;cursor:not-allowed"' : '';
+        return '<button type="button" class="ac-btn' + kind + '"' + disabled + style + ' data-ac-id="' + btn.id + '">'
             + '<span>' + (btn.label || btn.id) + '</span>'
             + (hint ? '<span class="ac-kbd">' + hint + '</span>' : '')
             + '</button>';

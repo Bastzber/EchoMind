@@ -31,6 +31,72 @@ let lastBackendAction = '';
 // 主动停止后端时置 true：kill 出来的退出码 1 不算崩溃
 let backendStopping = false;
 
+/* ---------- 更新过程日志与替换脚本（审计 H01/H02/H03） ---------- */
+function updateLog(installRoot, message) {
+  try {
+    const line = new Date().toISOString() + ' | ' + message + '\r\n';
+    fsSync.appendFileSync(path.join(installRoot, 'updater.log'), line, 'utf8');
+  } catch (_e) { /* 安装目录只读就算了，别影响更新 */ }
+}
+
+/**
+ * 起替换脚本。优先 wscript（隐藏窗口），失败退回 cmd。
+ * 返回 true 表示至少有一个启动方式成功。
+ */
+function spawnSwapHelper(installRoot, reason) {
+  const bat = path.join(installRoot, '.finish-update.cmd');
+  const vbs = path.join(installRoot, '.finish-update.vbs');
+  if (!fsSync.existsSync(bat)) {
+    updateLog(installRoot, '替换脚本不存在，放弃（' + reason + '）');
+    return false;
+  }
+  const tries = [];
+  if (fsSync.existsSync(vbs)) tries.push({ file: 'wscript.exe', args: [vbs] });
+  tries.push({ file: 'cmd.exe', args: ['/c', bat] });
+  for (const attempt of tries) {
+    try {
+      spawn(attempt.file, attempt.args, {
+        detached: true, stdio: 'ignore', windowsHide: true,
+      }).unref();
+      updateLog(installRoot, '已启动替换脚本（' + attempt.file + '，' + reason + '）');
+      return true;
+    } catch (error) {
+      updateLog(installRoot, '启动 ' + attempt.file + ' 失败: ' + (error?.message || error));
+    }
+  }
+  return false;
+}
+
+/**
+ * 启动时检查上一次没做完的更新（审计 H03）。
+ * 有 .update-pending.json + .updating 文件 → 说明上次没替换成功，这次启动直接接管：
+ * 先把替换脚本拉起来，然后本进程退出，脚本换完文件会重新启动软件。
+ * 连续 3 次都没换成就不再自动重试，避免每次开机都闪退。
+ */
+function resumePendingUpdateOnStartup() {
+  try {
+    const installRoot = path.dirname(app.getPath('exe'));
+    const marker = path.join(installRoot, '.update-pending.json');
+    const attemptFile = path.join(installRoot, '.update-attempts');
+    if (!fsSync.existsSync(marker)) return false;
+    let attempts = 0;
+    try { attempts = Number(fsSync.readFileSync(attemptFile, 'utf8').trim() || '0') || 0; } catch (_e) {}
+    if (attempts >= 3) {
+      updateLog(installRoot, '待完成更新已重试 ' + attempts + ' 次仍未成功，停止自动重试，请重新安装更新包');
+      try { fsSync.renameSync(marker, marker + '.failed'); } catch (_e) {}
+      return false;
+    }
+    fsSync.writeFileSync(attemptFile, String(attempts + 1), 'utf8');
+    updateLog(installRoot, '启动时发现未完成的更新（第 ' + (attempts + 1) + ' 次尝试），交给替换脚本');
+    if (!spawnSwapHelper(installRoot, 'startup-resume')) return false;
+    setTimeout(() => { try { app.exit(0); } catch (_e) {} }, 800);
+    return true;
+  } catch (error) {
+    console.warn('[Updater] 启动时续做更新失败:', error?.message || error);
+    return false;
+  }
+}
+
 // 后端输出环形缓冲（只留最近 60 行），崩溃时附到报告里
 const backendOutputTail = [];
 function rememberBackendOutput(text) {
@@ -3270,33 +3336,20 @@ ipcMain.handle('dialog-save', async (event, options) => {
       const result = await updaterApply.apply(zipPath, installRoot, backupRoot);
       if (result && result.needsRestart) {
         // app.asar / soundbot-backend.exe 正在被占用：留 .updating，等退出后换。
-        // 关键：cmd 生成后必须真的执行 —— 11-01 那版只写了 .finish-update.cmd 从没启动过，
-        // 结果公司电脑连装 r26/r27/r28 三次，backend 一直停在 r25，界面还报「更新成功」。
+        // 审计 H01：以前这里 spawn 完就在 1.5 秒后 app.exit(0)，用户什么都看不到 ——
+        // 现在只把脚本准备好，退不退出交给渲染层的「立即重启 / 稍后重启」。
         updaterApply.schedulePendingSwap(installRoot, process.execPath);
         const pendingBat = path.join(installRoot, '.finish-update.cmd');
-        const pendingVbs = path.join(installRoot, '.finish-update.vbs');
-        if (fsSync.existsSync(pendingBat)) {
-          try {
-            // 优先用 wscript 的隐藏模式起脚本：cmd 直接 spawn 在某些环境会闪黑框，
-            // 而替换脚本要跑几十秒，用户看到的就是一个关不掉的控制台窗口。
-            const launcher = fsSync.existsSync(pendingVbs)
-              ? { file: 'wscript.exe', args: [pendingVbs] }
-              : { file: 'cmd.exe', args: ['/c', pendingBat] };
-            spawn(launcher.file, launcher.args, {
-              detached: true, stdio: 'ignore', windowsHide: true,
-            }).unref();
-            // cmd 里的 timeout 等本进程退出，这里主动退出让它接管替换与重启
-            setTimeout(() => { try { app.exit(0); } catch (_) { } }, 1500);
-          } catch (spawnError) {
-            return { ...result, ok: false, error: '需要重启才能完成替换，但替换脚本启动失败: ' + (spawnError?.message || spawnError) };
-          }
-        } else {
+        if (!fsSync.existsSync(pendingBat)) {
           return {
             ...result, ok: false,
             error: '有 ' + result.pendingCount + ' 个文件被占用，替换脚本没有生成，请完全退出程序后重装更新包',
           };
         }
+        updateLog(installRoot, '待替换文件 ' + result.pendingCount + ' 个，替换脚本已生成，等待用户选择重启时机');
+        return { ...result, pendingSwapReady: true };
       }
+      updateLog(installRoot, '更新已全部落地（替换 ' + (result.replaced || 0) + ' 个，删除 ' + (result.removed || 0) + ' 个）');
       return result;
     } catch (error) {
       return { ok: false, error: error?.message || String(error) };
@@ -3524,6 +3577,18 @@ ipcMain.handle('dialog-save', async (event, options) => {
   });
 
   ipcMain.handle('updater-restart', async () => {
+    const installRoot = path.dirname(app.getPath('exe'));
+    // 有待替换文件时，必须先起替换脚本再退出：脚本负责换文件 + 重新启动。
+    // 直接 app.relaunch() 只会重新跑旧版本（审计 H01/H03）。
+    const marker = path.join(installRoot, '.update-pending.json');
+    if (fsSync.existsSync(marker)) {
+      const launched = spawnSwapHelper(installRoot, 'user-restart');
+      if (!launched) {
+        return { ok: false, error: '替换脚本启动失败，请完全退出程序后手动安装更新包' };
+      }
+      setTimeout(() => { try { app.exit(0); } catch (_) { } }, 300);
+      return { ok: true, pendingSwap: true };
+    }
     app.relaunch();
     app.exit(0);
     return { ok: true };
@@ -3639,6 +3704,14 @@ ipcMain.handle('dialog-save', async (event, options) => {
 
   app.whenReady().then(() => {
     setTimeout(telemetryTick, 8000);
+  });
+
+  // 上一次更新没替换成功（app.asar 被占用 / 脚本没跑起来）：这次启动先把它做完。
+  // 放在窗口出来之前 —— 反正马上要退出，别让用户看到一个半截的界面（审计 H03）。
+  app.whenReady().then(() => {
+    if (resumePendingUpdateOnStartup()) {
+      console.log('[Updater] 接管未完成的更新，正在退出以便替换文件…');
+    }
   });
 
   ipcMain.handle('telemetry-get', () => {

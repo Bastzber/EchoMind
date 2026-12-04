@@ -666,16 +666,24 @@ async function checkFolderDrift({ notify = false } = {}) {
             if (!drifted) {
                 btn.title = '目录与磁盘一致';
             } else {
+                // 审计 H05：原来的「N 个文件不在原位，点这里修复」会让人以为要把文件搬回去，
+                // 用户不敢点（怕手动做的分类被撤销）。先把「不动磁盘文件」写在第一行。
                 const bits = [];
-                if (missingDirs) bits.push(missingDirs + ' 个目录不存在');
-                if (missingFiles) bits.push(missingFiles + ' 个文件不在原位');
-                btn.title = bits.join('，') + '，点这里修复';
+                if (missingDirs) bits.push(missingDirs + ' 个目录在磁盘上不存在');
+                if (missingFiles) bits.push(missingFiles + ' 条记录的路径与磁盘对不上');
+                btn.title = bits.join('\n')
+                    + '\n只更新数据库里的路径，不移动、不重命名、不删除磁盘上的任何文件';
+                btn.dataset.driftTip = '1';
             }
             btn.classList.toggle('text-amber-400', drifted);
         }
         if (drifted && notify && !folderDriftNotified) {
             folderDriftNotified = true;
-            showNotification(`有 ${health.missing_count} 个目录与磁盘不一致，点「同步」按钮可修复`, 'warning');
+            showNotification(
+                '有 ' + health.missing_count + ' 条记录的路径与磁盘对不上。点「同步」只更新数据库路径，'
+                + '不会动磁盘上的文件，也不会撤销你做过的分类',
+                'warning'
+            );
         }
         return health;
     } catch (error) {

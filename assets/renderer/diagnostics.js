@@ -135,11 +135,59 @@ async function openDataDoctor() {
           ],
         });
         if (pick2 !== 'merge') return;
-        const res = await rendererApi.post('/api/v1/maintenance/merge-duplicate-content' + q, {}, { timeoutMs: 300000 }).catch(() => null);
-        if (res?.success) {
-          showNotification('合并了 ' + (res.groups_merged || 0) + ' 组，删掉 ' + (res.rows_removed || 0) + ' 条重复记录', 'success');
-          setTimeout(function () { try { loadFilesFromDatabase({ reset: true }); } catch (_e) {} }, 400);
-        } else showNotification('合并失败', 'error');
+        // 后台作业 + 进度条（审计 H04）：279 组同步跑完前端只能干等，看着像卡死。
+        const start = await rendererApi.post('/api/v1/maintenance/merge-duplicate-content' + q + '&background=true', {}, { timeoutMs: 60000 }).catch(() => null);
+        if (!start?.success || !start.job_id) { showNotification('合并任务启动失败', 'error'); return; }
+        const overlay2 = document.createElement('div');
+        overlay2.className = 'fixed inset-0 z-[300] flex items-center justify-center';
+        overlay2.style.background = 'rgba(0,0,0,.55)';
+        overlay2.innerHTML = '<div class="rounded-xl p-5" style="width:420px;background:var(--bg-secondary);border:1px solid var(--border-color)">'
+          + '<div class="text-sm font-medium mb-1">正在合并重复记录</div>'
+          + '<div class="text-[12px] opacity-70 mb-2" id="dupeStage">准备中…</div>'
+          + '<div class="rounded" style="height:8px;background:var(--bg-tertiary);overflow:hidden">'
+          + '<i id="dupeBar" style="display:block;height:100%;width:0%;background:#22c55e;transition:width .3s"></i></div>'
+          + '<div class="flex items-center gap-2 mt-3">'
+          + '<span class="text-[11px] opacity-60" id="dupeCount"></span><span class="flex-1"></span>'
+          + '<button id="dupeCancel" class="px-2.5 py-1 rounded text-xs border" style="border-color:var(--border-color)">取消</button>'
+          + '</div></div>';
+        document.body.appendChild(overlay2);
+        let cancelAsked = false;
+        overlay2.querySelector('#dupeCancel').addEventListener('click', async () => {
+          cancelAsked = true;
+          overlay2.querySelector('#dupeCancel').textContent = '正在停止…';
+          await rendererApi.delete('/api/v1/jobs/' + encodeURIComponent(start.job_id)).catch(() => null);
+        });
+        const jobId = start.job_id;
+        const total = Number(start.total_groups || 0);
+        const poll = async () => {
+          const p = await rendererApi.get('/api/v1/maintenance/merge-duplicate-content/progress?job_id=' + encodeURIComponent(jobId), { timeoutMs: 15000 }).catch(() => null);
+          if (!p?.found) return null;
+          const pct = p.total ? Math.round((p.processed / p.total) * 100) : 0;
+          const bar = overlay2.querySelector('#dupeBar');
+          if (bar) bar.style.width = pct + '%';
+          const stage = overlay2.querySelector('#dupeStage');
+          if (stage) stage.textContent = '已处理 ' + p.processed + ' / ' + (p.total || total) + ' 组，已删 ' + p.rows_removed + ' 条记录'
+            + (cancelAsked ? '（取消中…）' : '');
+          const cnt = overlay2.querySelector('#dupeCount');
+          if (cnt) cnt.textContent = pct + '%';
+          return p;
+        };
+        let final = null;
+        for (let i = 0; i < 900; i += 1) {
+          const p = await poll();
+          if (p && (p.done || p.error || p.cancelled)) { final = p; break; }
+          await new Promise((r2) => setTimeout(r2, 700));
+        }
+        overlay2.remove();
+        if (!final) { showNotification('合并任务超时，进度请在体检里再看一次', 'warning'); }
+        else if (final.error) { showNotification('合并失败：' + final.error, 'error'); }
+        else {
+          const skipped = (final.skipped || []).length;
+          showNotification('合并 ' + (final.groups_merged || 0) + ' 组，删掉 ' + (final.rows_removed || 0) + ' 条重复记录'
+            + (skipped ? '，跳过 ' + skipped + ' 组' : '') + (final.cancelled ? '（已取消）' : ''), final.cancelled ? 'info' : 'success');
+        }
+        setTimeout(function () { try { loadFilesFromDatabase({ reset: true }); } catch (_e) {} }, 400);
+        try { await load(); } catch (_e) {}
       } else if (kind === 'stale') {
         const res = await rendererApi.post('/api/v1/maintenance/requeue-stale' + q, {}).catch(() => null);
         if (res?.success) {

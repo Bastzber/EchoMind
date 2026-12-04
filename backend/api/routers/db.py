@@ -210,7 +210,12 @@ async def _run_library_rescan(project_id: str, roots: List[str]) -> None:
         _rescan_state["running"] = False
 
 
-async def _broken_cleanup_task(job_id: str, project_id: str, entries: List[Dict[str, Any]]) -> None:
+async def _broken_cleanup_task(
+    job_id: str,
+    project_id: str,
+    entries: List[Dict[str, Any]],
+    delete_source: bool = False,
+) -> None:
     """批量清理损坏文件（仅移除软件库记录，磁盘原文件不动）。
 
     两条关键改动：
@@ -247,10 +252,35 @@ async def _broken_cleanup_task(job_id: str, project_id: str, entries: List[Dict[
         if (job and job["cancel_requested"]) or ws_manager.is_task_cancelled(job_id):
             db_manager.update_job(job_id, state="cancelled", stage="cancelled", processed=0)
             return
+
+        # 审计 H07：「仅删记录」和「删源文件」是两个动作。
+        # delete_source=True 时先送回收站（必须在删记录之前，否则文件还在记录没了），
+        # 送不进去的那条记录保留。
+        trashed = 0
+        if delete_source:
+            import os as _os
+
+            blocked = set()
+            for entry in entries:
+                path_str = str(entry.get("path") or "")
+                if not path_str or not _os.path.isfile(path_str):
+                    continue
+                try:
+                    _move_to_recycle_bin(path_str)
+                    trashed += 1
+                except Exception as exc:
+                    logger.warning("[Broken] 送回收站失败 %s: %s", path_str, exc)
+                    blocked.add(str(entry.get("file_uuid") or ""))
+            if blocked:
+                uuids = [u for u in uuids if u not in blocked]
+            db_manager.update_job(job_id, stage="trashed=" + str(trashed))
+            logger.info("[Broken] 已送回收站 %d 个源文件（%d 条记录保留）", trashed, len(blocked))
+
         for offset in range(0, len(uuids), 400):
             chunk = uuids[offset:offset + 400]
             removed += db_manager.delete_files_by_uuids(project_id, chunk)
             db_manager.update_job(job_id, processed=min(offset + len(chunk), len(uuids)))
+
         failed = max(0, len(uuids) - removed)
         logger.info("[Broken] 清理完成：删除记录 %d 条，未匹配 %d 条", removed, failed)
         db_manager.update_job(
@@ -2140,28 +2170,61 @@ async def recheck_broken_file(path: str = Query(..., description="文件完整�
     return {"success": bool(result.get("ok")), **result}
 
 
-@router.post("/api/v1/db/broken/cleanup")
-async def cleanup_broken_files(background_tasks: BackgroundTasks):
-    """一键清理全部损坏文件：仅从软件库移除记录，保留磁盘原文件。
+@router.post("/api/v1/db/broken/disk-check")
+async def broken_disk_check(payload: Dict[str, Any]):
+    """给「批量清理」弹窗算一下：这些损坏记录里还有几个源文件在磁盘上（审计 H07）。"""
+    import os as _os
 
-    后台任务执行（几万文件时也能稳定跑），返回 job_id 供轮询进度。
+    paths = payload.get("paths") if isinstance(payload, dict) else None
+    if not isinstance(paths, list):
+        paths = []
+    exists = 0
+    for item in paths[:20000]:
+        try:
+            if item and _os.path.isfile(str(item)):
+                exists += 1
+        except OSError:
+            continue
+    return {"success": True, "checked": len(paths), "exists_on_disk": exists}
+
+
+@router.post("/api/v1/db/broken/cleanup")
+async def cleanup_broken_files(background_tasks: BackgroundTasks, delete_source: bool = Query(default=False)):
+    """批量清理损坏文件（审计 H07 拆成两个动作）。
+
+    delete_source=False → 只删库记录，磁盘文件原样保留；
+    delete_source=True  → 先把源文件送回收站，再删记录（送不进去的记录保留）。
     """
+    import os as _os
+
     db_manager = get_db_manager()
     current_project_id = getattr(config, "CURRENT_PROJECT_ID", "default")
     broken = db_manager.get_broken_files(current_project_id)
     if not broken:
-        return {"success": True, "job_id": None, "count": 0, "message": "没有损坏文件"}
-    job_id = db_manager.create_job(current_project_id, "broken_cleanup", len(broken))
+        return {"success": True, "job_id": None, "count": 0,
+                "exists_on_disk": 0, "message": "没有损坏文件"}
     entries = [
         {"path": b.get("path") or "", "file_uuid": b.get("file_uuid") or ""}
         for b in broken
     ]
-    background_tasks.add_task(_broken_cleanup_task, job_id, current_project_id, entries)
+    on_disk = sum(1 for e in entries if e["path"] and _os.path.isfile(e["path"]))
+    if delete_source and on_disk == 0:
+        return {
+            "success": False,
+            "count": len(entries),
+            "exists_on_disk": 0,
+            "message": "这 %d 条的文件都不在磁盘上了，没有可删除的源文件；用「仅清理记录」" % len(entries),
+        }
+    job_id = db_manager.create_job(current_project_id, "broken_cleanup", len(entries))
+    background_tasks.add_task(_broken_cleanup_task, job_id, current_project_id, entries, delete_source)
     return {
         "success": True,
         "job_id": job_id,
-        "count": len(broken),
-        "message": f"已提交清理 {len(broken)} 个损坏文件",
+        "count": len(entries),
+        "exists_on_disk": on_disk,
+        "delete_source": delete_source,
+        "message": ("已提交：删除 %d 个源文件并移除 %d 条记录" % (on_disk, len(entries)))
+        if delete_source else ("已提交：移除 %d 条记录（磁盘文件不动）" % len(entries)),
     }
 
 

@@ -309,9 +309,99 @@ async def list_duplicate_content(project_id: str = Depends(_d.project_dep), limi
     return {"success": True, "groups": summary, "total": len(summary)}
 
 
+# 合并任务的内存态：一次只允许跑一个（审计 H04：279 组同步跑完，前端只能干等）
+_MERGE_TASKS: Dict[str, Dict[str, Any]] = {}
+
+
+async def _run_merge_duplicate_job(project_id: str, job_id: str) -> None:
+    db_manager = get_db_manager()
+    state = _MERGE_TASKS.get(job_id)
+    if state is None:
+        return
+    merged_groups = 0
+    rows_removed = 0
+    skipped: List[Dict[str, Any]] = []
+    try:
+        groups = state["groups"]
+        total = len(groups)
+        db_manager.update_job(job_id, state="running", total=total, processed=0, stage="merge")
+        for index, group in enumerate(groups, start=1):
+            try:
+                job = db_manager.get_job(job_id) or {}
+                if int(job.get("cancel_requested") or 0):
+                    state["cancelled"] = True
+                    db_manager.update_job(job_id, state="cancelled", stage="cancelled")
+                    break
+                result = await asyncio.to_thread(
+                    db_manager.merge_duplicate_content, project_id, group["sha256"]
+                )
+                if result.get("merged"):
+                    merged_groups += 1
+                    rows_removed += int(result.get("merged") or 0)
+                    if len(state["samples"]) < 10 and result.get("kept"):
+                        state["samples"].append(result["kept"])
+            except Exception as exc:
+                if len(skipped) < 50:
+                    skipped.append({"sha256": str(group.get("sha256") or "")[:12], "reason": str(exc)[:160]})
+            state["processed"] = index
+            db_manager.update_job(
+                job_id,
+                processed=index,
+                stage="merge %d/%d，已删 %d 条" % (index, total, rows_removed),
+            )
+            if index % 5 == 0:
+                await asyncio.sleep(0)
+        state["done"] = True
+        state["groups_merged"] = merged_groups
+        state["rows_removed"] = rows_removed
+        state["skipped"] = skipped
+        if not state.get("cancelled"):
+            db_manager.update_job(
+                job_id, state="completed", processed=state["processed"],
+                stage="done %d 组 / 删 %d 条" % (merged_groups, rows_removed),
+            )
+        logger.info("[G03] 合并重复内容：%d 组 / 删掉 %d 行 / 跳过 %d 组",
+                    merged_groups, rows_removed, len(skipped))
+    except Exception as exc:
+        state["error"] = str(exc)[:300]
+        logger.error("[G03] 合并任务失败: %s", exc)
+        try:
+            db_manager.update_job(job_id, state="failed", stage="failed: " + str(exc)[:120])
+        except Exception:
+            pass
+
+
+@router.get("/api/v1/maintenance/merge-duplicate-content/progress")
+async def merge_duplicate_content_progress(job_id: str = Query(...)):
+    """合并任务进度（审计 H04）：已处理 x / 总数、删了多少条、跳过明细。"""
+    state = _MERGE_TASKS.get(job_id)
+    if not state:
+        return {"success": True, "found": False}
+    return {
+        "success": True,
+        "found": True,
+        "job_id": job_id,
+        "processed": int(state.get("processed") or 0),
+        "total": len(state.get("groups") or []),
+        "groups_merged": int(state.get("groups_merged") or 0),
+        "rows_removed": int(state.get("rows_removed") or 0),
+        "skipped": (state.get("skipped") or [])[:20],
+        "cancelled": bool(state.get("cancelled")),
+        "done": bool(state.get("done")),
+        "error": state.get("error") or "",
+        "samples": (state.get("samples") or [])[:10],
+    }
+
 @router.post("/api/v1/maintenance/merge-duplicate-content")
-async def merge_duplicate_content(project_id: str = Depends(_d.project_dep), dry_run: bool = Query(default=False)):
-    """合并同内容重复记录：保留有文件的那条，标签并集，其余行删掉。"""
+async def merge_duplicate_content(
+    project_id: str = Depends(_d.project_dep),
+    dry_run: bool = Query(default=False),
+    background: bool = Query(default=False),
+):
+    """合并同内容重复记录：保留有文件的那条，标签并集，其余行删掉。
+
+    background=true 立即返回 job_id，后台逐组处理，前端轮询 progress 看进度（审计 H04）。
+    """
     db_manager = get_db_manager()
     groups = await asyncio.to_thread(db_manager.find_duplicate_content_groups, project_id)
     if dry_run:
@@ -321,6 +411,29 @@ async def merge_duplicate_content(project_id: str = Depends(_d.project_dep), dry
             "groups": len(groups),
             "removable": sum(max(0, g["count"] - 1) for g in groups),
         }
+    if background:
+        running = next(
+            (jid for jid, st in _MERGE_TASKS.items() if not st.get("done") and not st.get("error")),
+            None,
+        )
+        if running:
+            return {
+                "success": True,
+                "job_id": running,
+                "already_running": True,
+                "total_groups": len(_MERGE_TASKS[running].get("groups") or []),
+            }
+        job_id = db_manager.create_job(project_id, "merge_duplicate_content", len(groups))
+        _MERGE_TASKS[job_id] = {
+            "groups": groups,
+            "processed": 0,
+            "done": False,
+            "samples": [],
+            "skipped": [],
+            "project_id": project_id,
+        }
+        asyncio.create_task(_run_merge_duplicate_job(project_id, job_id))
+        return {"success": True, "job_id": job_id, "total_groups": len(groups)}
     merged_groups = 0
     rows_removed = 0
     samples = []

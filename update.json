@@ -22,10 +22,10 @@
     "sha256": "90630f8919c4a50ff6b24725e97fd5c32b2443713d019042b752eca74c52e52c"
   },
   "incremental": {
-    "name": "EchoMind-update-r27.zip",
-    "size_bytes": 73894889,
+    "name": "EchoMind-update-r28.zip",
+    "size_bytes": 73903578,
     "size_text": "70.5 MB",
-    "sha256": "335f88c3f70a7c2a8053f8525cb946d2a84f5f7b33e7e925638a9ffc491739fa",
+    "sha256": "c6ad4d6ed5408295bdcaa66ce5d6ed71827824402e7c90bbe429708c77c9f383",
     "install": "设置 → 关于与更新 → 安装本地更新包"
   }
 }

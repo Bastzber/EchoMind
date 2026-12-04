@@ -2822,9 +2822,12 @@
                     </span>
                 </div>
                 <div class="flex items-center gap-2">
+                    <span id="brokenFilesLastRefresh" class="text-[11px] opacity-45 whitespace-nowrap">还没刷新</span>
+                    <button id="refreshBrokenFilesBtn" class="px-3 py-1.5 rounded-md text-sm border whitespace-nowrap"
+                            style="border-color: var(--border-color);">刷新</button>
                     <button id="cleanupAllBrokenBtn"
-                            class="px-4 py-1.5 rounded-md text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
-                            style="background: #ef4444;">一键清理全部</button>
+                            class="px-4 py-1.5 rounded-md text-sm font-semibold text-white transition-colors hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap"
+                            style="background: #ef4444;">批量清理…</button>
                     <button id="closeBrokenFilesModal" class="p-1 rounded-md hover:bg-black/5 dark:hover:bg-white/5 transition-colors"
                             style="pointer-events:auto; -webkit-app-region:no-drag;" aria-label="关闭">
                         <i data-lucide="x" class="w-5 h-5"></i>
@@ -2832,7 +2835,8 @@
                 </div>
             </div>
             <div class="px-6 py-2 text-xs border-b" style="border-color: var(--border-color); color: var(--text-secondary); opacity: .75;">
-                ⚠️ 清理仅从软件库移除记录（列表和 AI 搜索中将不再出现），<b>不会删除磁盘上的原始文件</b>。单个可移除，也可一键清理全部。
+                ⚠️ 清理会把这些记录从库里移除；<b>「仅清理记录」不会动磁盘文件</b>，「删除源文件并清理」才会把源文件送进回收站。
+                文件被移动过的，先用「修复路径」把记录指到新位置，再回来点「刷新」。
             </div>
             <!-- 列表 -->
             <div class="flex-1 overflow-y-auto p-4" id="brokenFilesList"></div>

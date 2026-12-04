@@ -46,6 +46,7 @@ const repairLibraryPaths = async (button) => {
         '    <div class="rounded-lg p-2.5" style="background: var(--bg-tertiary); border: 1px solid var(--border-color);"><div class="text-[10.5px]" style="color: var(--text-secondary);">已修正</div><div id="rpApplied" class="text-[17px] font-semibold" style="font-variant-numeric: tabular-nums;">0</div></div>',
         '    <div class="rounded-lg p-2.5" style="background: var(--bg-tertiary); border: 1px solid var(--border-color);"><div class="text-[10.5px]" style="color: var(--text-secondary);">剩余时间</div><div id="rpEta" class="text-[17px] font-semibold" style="font-variant-numeric: tabular-nums;">—</div></div>',
         '  </div>',
+        '  <div id="rpScope" class="mb-3 text-[11px] leading-relaxed" style="color: var(--text-secondary);">扫描范围：读取库根…</div>',
         '  <div class="h-1.5 rounded-full overflow-hidden" style="background: var(--bg-tertiary);">',
         '    <div id="rpBar" class="h-full" style="width: 8%; background: linear-gradient(90deg,#4b6bd6,#6b8afd); transition: width .3s;"></div>',
         '  </div>',
@@ -65,6 +66,22 @@ const repairLibraryPaths = async (button) => {
     lucide?.createIcons?.();
 
     const $ = (id) => overlay.querySelector('#' + id);
+    // 审计 H06：扫描范围必须写在面板上。库根如果是整块盘，会扫到别的音效库，
+    // 用户看到 16 万条扫描数会以为软件在扫整个硬盘。
+    (async () => {
+        try {
+            const roots = await rendererApi.get('/api/v1/library/roots').catch(() => null);
+            const list = (roots?.roots || roots?.data || []).map((r) => (typeof r === 'string' ? r : (r.path || r.root || ''))).filter(Boolean);
+            const scope = $('rpScope');
+            if (scope) {
+                scope.innerHTML = (list.length
+                    ? '扫描范围：' + list.map((p) => '<code class="font-mono">' + String(p).replace(/</g, '&lt;') + '</code>').join('、')
+                    : '扫描范围：库根（未读取到库列表）')
+                    + '<br>只读扫描，找同名同大小的文件；<b>只改数据库里的路径，不动磁盘文件</b>'
+                    + '（别的音效库若有同名文件，会出现在「分不清」里，默认不采纳）';
+            }
+        } catch (_e) { /* 读不到就不显示 */ }
+    })();
     const startedAt = Date.now();
     const logs = [];
     let phase = 'scan';

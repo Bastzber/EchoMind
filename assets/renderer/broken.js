@@ -221,21 +221,39 @@
             const shortWhy = String(errorText(f.failed_artifacts) || '').split(/—|｜/)[0].trim() || '读不出来';
             return { label: name + ' · ' + shortWhy };
         });
+        // 先估一下磁盘上还剩哪些（审计 H07：要能分清「文件还在」和「文件已经没了」）
+        const paths = currentList.map((f) => f.path || '').filter(Boolean);
+        let onDisk = 0;
+        try {
+            const probe = await apiFetch('/api/v1/db/broken/disk-check', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ paths }),
+            });
+            if (probe.ok) onDisk = Number((await probe.json()).exists_on_disk || 0);
+        } catch (_e) { onDisk = -1; }
+        const onDiskText = onDisk < 0 ? '（磁盘数量没查到）' : String(onDisk);
         const pick = await appConfirm({
-            title: '清理全部 ' + currentList.length + ' 个损坏文件',
+            title: '清理 ' + currentList.length + ' 个损坏文件',
             icon: 'trash-2',
-            danger: true,
             list: rows,
-            warn: '会先重新检测一遍：读得出来的文件不会清，退回索引队列重建；其余只删库记录，磁盘文件不动。',
+            warn: '会先重新检测一遍：读得出来的文件不会清，退回索引队列重建，只处理剩下真正读不出来的。'
+                + '\n共 ' + currentList.length + ' 条：文件仍在磁盘 ' + onDiskText + ' 条，文件已不存在 '
+                + (onDisk < 0 ? '若干' : String(Math.max(0, currentList.length - onDisk))) + ' 条。',
             note: '清理过的会被记住，以后「重读目录」不会再补录回来。',
-            buttons: [{ id: 'clear', label: '清理 ' + currentList.length + ' 个', kind: 'danger' }],
+            buttons: [
+                { id: 'records', label: '仅清理 ' + currentList.length + ' 条记录', kind: 'primary', default: true },
+                { id: 'source', label: '删除源文件并清理', kind: 'danger', disabled: onDisk === 0 },
+                { id: 'cancel', label: '取消' },
+            ],
         });
-        if (pick === 'cancel') return;
+        if (pick !== 'records' && pick !== 'source') return;
+        const deleteSource = pick === 'source';
         cleaningAll = true;
         const status = document.getElementById('brokenFilesStatus');
         renderList();
         try {
-            const resp = await apiFetch('/api/v1/db/broken/cleanup', { method: 'POST' });
+            const resp = await apiFetch('/api/v1/db/broken/cleanup?delete_source=' + (deleteSource ? 'true' : 'false'), { method: 'POST' });
             const data = await resp.json();
             if (!resp.ok || !data.success) throw new Error(data.detail || '提交失败');
             if (status) status.textContent = `已提交清理 ${data.count || 0} 个文件，正在后台执行…`;
@@ -269,6 +287,8 @@
         document.getElementById('brokenFilesModal').classList.remove('hidden');
         document.getElementById('brokenFilesModal').classList.add('flex');
         refresh();
+        stampRefresh();
+        startAutoRefresh();
     }
     // 别的模块（目录同步修复之类的死胡同提示）可以直接打开它
     window.openBrokenFilesModal = openModal;
@@ -276,10 +296,48 @@
     function closeModal() {
         document.getElementById('brokenFilesModal').classList.add('hidden');
         document.getElementById('brokenFilesModal').classList.remove('flex');
+        stopAutoRefresh();
+    }
+
+    // 审计 H08：面板开着就一直显示打开那一刻的数据。加手动刷新 + 10 秒自动刷新。
+    let autoTimer = null;
+    function stampRefresh() {
+        const el = document.getElementById('brokenFilesLastRefresh');
+        if (!el) return;
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, '0');
+        el.textContent = '最后刷新 ' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+    }
+    async function manualRefresh() {
+        const btn = document.getElementById('refreshBrokenFilesBtn');
+        if (btn) { btn.disabled = true; btn.textContent = '刷新中…'; }
+        const before = currentList.length;
+        try { await refresh(); } catch (_e) {}
+        const after = currentList.length;
+        stampRefresh();
+        if (before !== after) {
+            const status = document.getElementById('brokenFilesStatus');
+            if (status) status.textContent = '损坏文件 ' + before + ' → ' + after;
+        }
+        if (btn) { btn.disabled = false; btn.textContent = '刷新'; }
+    }
+    function startAutoRefresh() {
+        stopAutoRefresh();
+        autoTimer = setInterval(() => {
+            // 批量清理 / 单条操作进行中就别插队
+            if (cleaningAll) return;
+            const modal = document.getElementById('brokenFilesModal');
+            if (!modal || modal.classList.contains('hidden')) return;
+            manualRefresh();
+        }, 10000);
+    }
+    function stopAutoRefresh() {
+        if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
     }
 
     function init() {
         document.getElementById('brokenFilesBtn')?.addEventListener('click', openModal);
+        document.getElementById('refreshBrokenFilesBtn')?.addEventListener('click', manualRefresh);
         document.getElementById('closeBrokenFilesModal')?.addEventListener('click', closeModal);
         // 兜底：用捕获阶段的事件委托关窗。
         // 之前 ✕ 点不动，怀疑是某个 z-index 更高的层/拖拽区把点击吃掉了；

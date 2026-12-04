@@ -71,7 +71,7 @@ const SELF_UPDATER_CODE = [
   "    try{fs.unlinkSync(marker);}catch(e){}",
   "    try{fs.unlinkSync(path.join(installRoot,'.update-attempts'));}catch(e){}",
   "    for(const f of ['.finish-update.cmd','.finish-update.vbs']) { try{fs.unlinkSync(path.join(installRoot,f));}catch(e){} }",
-  "    try{ cp.spawn(exe,[],{detached:true,stdio:'ignore',windowsHide:true}).unref(); log('restarted'); }",
+  "    try{ const env=Object.assign({},process.env); delete env.ELECTRON_RUN_AS_NODE; cp.spawn(exe,[],{detached:true,stdio:'ignore',windowsHide:true,env:env}).unref(); log('restarted'); }",
   "    catch(err){ log('restart failed '+(err&&err.message)); }",
   "    process.exit(0);",
   "  }catch(err){ log('fatal '+(err&&err.message)); process.exit(1); }",

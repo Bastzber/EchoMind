@@ -22,10 +22,10 @@
     "sha256": "90630f8919c4a50ff6b24725e97fd5c32b2443713d019042b752eca74c52e52c"
   },
   "incremental": {
-    "name": "EchoMind-update-r33.zip",
-    "size_bytes": 73908731,
+    "name": "EchoMind-update-r34.zip",
+    "size_bytes": 73908906,
     "size_text": "70.5 MB",
-    "sha256": "ba669e158cd75f19a95896c51f9b368f640474bd9f1092ba2826cc8dc4030b66",
+    "sha256": "f22f9f73ea5efc36c97f99767493e75ba0f85bcd97494653b8bb7936ffa5b448",
     "install": "设置 → 关于与更新 → 安装本地更新包"
   }
 }

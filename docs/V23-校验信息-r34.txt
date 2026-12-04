@@ -1,0 +1,33 @@
+EchoMind 测试版 V23 · r34
+生成时间：2026-12-04 13:05（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r34.zip
+大小：70.5 MB（73908906 字节）
+sha256：f22f9f73ea5efc36c97f99767493e75ba0f85bcd97494653b8bb7936ffa5b448
+version / baseVersion：0.3.0-beta.23-r34 / 0.3.0-beta.23
+
+一、更新后点了「立即重启」不会自动回来（用户反馈）
+
+根因：替换脚本是「自身 exe + ELECTRON_RUN_AS_NODE=1」跑的 Node 进程，
+它最后 spawn 新进程重启时把这个环境变量一起传下去了 —— 新进程于是又进了 Node 模式、
+没有脚本可跑，立刻退出。表现就是「点了重启，软件没了，得自己点图标」。
+
+修法（三处兜底都清掉该变量）：
+  1 内联替换脚本：spawn 前 const env = {...process.env}; delete env.ELECTRON_RUN_AS_NODE;
+  2 PowerShell 兜底：Start-Process 前 $env:ELECTRON_RUN_AS_NODE = $null
+  3 cmd 兜底：start 前 set "ELECTRON_RUN_AS_NODE="
+
+二、修复路径交互改成三步（用户反馈）
+
+以前：点「修复路径」→ 立刻开始扫描，范围勾选和「确认修正」挤在同一个窗口。
+现在：
+  第 1 步「修复路径 · 选择扫描范围」
+      目录清单（当前库默认勾选 / 其它库不勾 / 手动添加）
+      [选择文件夹…] [恢复默认（当前库）] [取消] [开始扫描]
+      —— 用户不点「开始扫描」，一个文件都不扫。
+  第 2 步 扫描进度（范围只读展示 + 正在扫描第 N/M 个目录 + 四个数字 + 日志）
+  第 3 步 确认修正（扫描完才出现「确认修正 N 条」）
+
+实测（r34）：点修复路径 → 只弹选择范围（进度面板没出现），1 个目录已勾选；
+点取消 → 窗口消失、没有启动扫描（progressOverlay=false）。

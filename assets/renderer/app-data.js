@@ -24,8 +24,112 @@ async function showFavorites() {
 // 修复路径：带真实进度的强制弹窗（原型 B）
 // 后端 repair-paths 是长请求（扫全盘 + 逐条写），以前只在开始丢一条 toast，
 // 用户完全不知道后台在不在干活。现在一边跑一边问进度接口。
+// 修复路径第一步：选扫描范围（用户反馈：以前一点就开始扫，来不及选文件夹）
+// 返回 string[] = 用户确认的扫描目录；null = 取消。
+async function pickRepairScope() {
+    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+    let libRoots = [];
+    let otherRoots = [];
+    try {
+        const rootsRes = await rendererApi.get('/api/v1/library/roots').catch(() => null);
+        libRoots = (rootsRes?.roots || rootsRes?.data || [])
+            .map((r) => (typeof r === 'string' ? r : (r.path || r.root || ''))).filter(Boolean);
+        const all = await rendererApi.get('/api/v1/library/roots?all=1').catch(() => null);
+        otherRoots = (all?.other_roots || []).filter((p) => p && !libRoots.includes(p));
+    } catch (_e) { /* 读不到就让后端用库根 */ }
+
+    // 默认勾选：上次用过的范围 → 否则当前库根
+    const selected = new Set();
+    try {
+        const saved = JSON.parse(localStorage.getItem('rpScopeRoots') || '[]');
+        if (Array.isArray(saved)) saved.filter(Boolean).forEach((p) => selected.add(p));
+    } catch (_e) { /* 忽略坏数据 */ }
+    selected.forEach((p) => { if (!libRoots.includes(p) && !otherRoots.includes(p)) otherRoots.push(p); });
+    if (!selected.size) libRoots.forEach((p) => selected.add(p));
+
+    return await new Promise((resolve) => {
+        const overlay = document.createElement('div');
+        overlay.className = 'fixed inset-0 z-[265] flex items-center justify-center';
+        overlay.style.backgroundColor = 'rgba(0,0,0,0.55)';
+        overlay.innerHTML = '<div class="rounded-xl p-5 w-[520px] max-w-[94vw]"'
+            + ' style="background: var(--bg-secondary); border: 1px solid var(--border-color); box-shadow: 0 24px 64px rgba(0,0,0,.6);">'
+            + '<div class="text-[15px] font-semibold mb-1">修复路径 · 选择扫描范围</div>'
+            + '<div class="text-[11.5px] mb-3" style="color: var(--text-secondary);">'
+            + '只在勾选的目录里找同名同大小的文件。别的音效库（比如 D:\\CJ音效库）不勾就不会被扫描，'
+            + '不会浪费时间，也不会把它们的同名文件混进候选。</div>'
+            + '<div id="rpsList" class="rounded-lg p-2.5 mb-2" style="max-height: 210px; overflow-y: auto; background: var(--bg-tertiary); border: 1px solid var(--border-color);"></div>'
+            + '<div class="flex items-center gap-2 mb-3 flex-wrap">'
+            + '<button type="button" id="rpsPick" class="px-2.5 py-1 rounded text-[11.5px] border whitespace-nowrap" style="border-color: var(--border-color);">选择文件夹…</button>'
+            + '<button type="button" id="rpsDefault" class="px-2.5 py-1 rounded text-[11.5px] border whitespace-nowrap" style="border-color: var(--border-color);">恢复默认（当前库）</button>'
+            + '<span class="text-[10.5px] opacity-50">可以有多个，扫多个就都勾上</span>'
+            + '</div>'
+            + '<div class="text-[11px] mb-3" style="color: var(--text-secondary); opacity:.75;">只读扫描：只改数据库里的路径，不移动、不重命名、不删除磁盘上的任何文件。</div>'
+            + '<div class="flex items-center gap-2 justify-end">'
+            + '<button type="button" id="rpsCancel" class="px-3 py-1.5 rounded-lg border text-xs" style="border-color: var(--border-color);">取消</button>'
+            + '<button type="button" id="rpsStart" class="px-3.5 py-1.5 rounded-lg text-white text-xs font-semibold" style="background:#6b8afd;">开始扫描</button>'
+            + '</div></div>';
+        document.body.appendChild(overlay);
+        try { lucide?.createIcons?.(); } catch (_e) {}
+
+        const list = overlay.querySelector('#rpsList');
+        const paint = () => {
+            const row = (p, note) => '<label class="flex items-center gap-1.5 py-0.5 cursor-pointer">'
+                + '<input type="checkbox" class="rps" data-path="' + esc(p) + '"' + (selected.has(p) ? ' checked' : '') + '>'
+                + '<code class="font-mono text-[10.5px] truncate" title="' + esc(p) + '">' + esc(p) + '</code>'
+                + (note ? '<span class="text-[10px] opacity-50 shrink-0">' + note + '</span>' : '') + '</label>';
+            const extras = [...selected].filter((p) => !libRoots.includes(p) && !otherRoots.includes(p));
+            list.innerHTML = (libRoots.length || otherRoots.length || extras.length)
+                ? libRoots.map((p) => row(p, '当前库')).join('')
+                  + otherRoots.map((p) => row(p, '其它库')).join('')
+                  + extras.map((p) => row(p, '手动添加')).join('')
+                : '<div class="text-[11px] opacity-60">没读到库根。可以点「选择文件夹…」指定一个，否则会按缺失记录所在的盘符扫描（范围很大）。</div>';
+            list.querySelectorAll('.rps').forEach((el) => {
+                el.addEventListener('change', () => {
+                    const p = el.getAttribute('data-path');
+                    if (el.checked) selected.add(p); else selected.delete(p);
+                });
+            });
+        };
+        paint();
+
+        const close = (value) => { overlay.remove(); resolve(value); };
+        overlay.querySelector('#rpsCancel').addEventListener('click', () => close(null));
+        overlay.querySelector('#rpsPick').addEventListener('click', async () => {
+            try {
+                const picked = await window.electronAPI?.fileImport?.selectFolder?.({ title: '选择要扫描的音效库文件夹' });
+                const dirs = (picked?.filePaths || (picked?.folder ? [picked.folder] : []))
+                    .filter(Boolean).map((p) => String(p).replace(/[\\/]+$/, ''));
+                if (!dirs.length) return;
+                dirs.forEach((p) => selected.add(p));
+                paint();
+            } catch (_e) { /* 取消就算了 */ }
+        });
+        overlay.querySelector('#rpsDefault').addEventListener('click', () => {
+            selected.clear();
+            libRoots.forEach((p) => selected.add(p));
+            paint();
+        });
+        overlay.querySelector('#rpsStart').addEventListener('click', () => {
+            const chosen = [...selected];
+            if (!chosen.length) {
+                // 一个都没勾 = 让后端用库根（比扫整盘好），但提醒一下
+                try { showNotification('没勾目录，将只扫当前库根', 'info'); } catch (_e) {}
+            }
+            try { localStorage.setItem('rpScopeRoots', JSON.stringify(chosen)); } catch (_e) {}
+            close(chosen);
+        });
+    });
+}
+
 const repairLibraryPaths = async (button) => {
     if (button) button.disabled = true;
+    // 第一步：先选扫描范围。用户没确认之前一步都不扫（以前是一点就开始扫，来不及选）。
+    const chosenRoots = await pickRepairScope();
+    if (!chosenRoots) {
+        if (button) button.disabled = false;
+        return;
+    }
+    const scanRoots = chosenRoots.slice();
 
     const pid = typeof currentProjectId === 'function' ? currentProjectId() : (currentProject?.id || '');
     const api = '/api/v1/db/library/repair-paths' + (pid ? '?project_id=' + encodeURIComponent(pid) : '');
@@ -67,105 +171,14 @@ const repairLibraryPaths = async (button) => {
     lucide?.createIcons?.();
 
     const $ = (id) => overlay.querySelector('#' + id);
-    // 审计 H06/J01：扫描范围不仅要显示，还要真的按这个范围扫。
-    // 以前只加了一行文字，后端仍从盘符根开始 —— 库根是 D: 时整块盘都扫，
-    // 16 万个文件、候选里混进别的音效库。现在把勾选结果作为 roots 下发给后端。
-    let scanRoots = [];
-    let scopeSelected = new Set();   // 当前勾选的扫描目录
-    let scopeLibRoots = [];          // 当前库根（「恢复默认」用）
-    const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
-
-    const renderScope = (libRoots, otherRoots) => {
+    // 扫描范围在这一步已经确定（第一步选的），这里只做只读展示。
+    (() => {
         const scope = $('rpScope');
         if (!scope) return;
-        scopeLibRoots = libRoots.slice();
-        // 默认只勾当前库；用户手动加的目录保持勾选状态
-        // 记住上次的范围（用户选过自己的库文件夹后，下次打开直接用）
-        if (!scopeSelected.size) {
-            try {
-                const saved = JSON.parse(localStorage.getItem('rpScopeRoots') || '[]');
-                if (Array.isArray(saved)) saved.filter(Boolean).forEach((p) => scopeSelected.add(p));
-            } catch (_e) { /* 坏数据就当没存过 */ }
-        }
-        // 勾选集合为空时补回当前库根（否则一点就扫整盘）
-        if (!scopeSelected.size) libRoots.forEach((p) => scopeSelected.add(p));
-
-        const rowFor = (p, note) => {
-            const checked = scopeSelected.has(p);
-            return '<label class="flex items-center gap-1.5 py-0.5 cursor-pointer">'
-                + '<input type="checkbox" class="rp-scope" data-path="' + esc(p) + '"' + (checked ? ' checked' : '') + '>'
-                + '<code class="font-mono text-[10.5px] truncate" title="' + esc(p) + '">' + esc(p) + '</code>'
-                + (note ? '<span class="text-[10px] opacity-50 shrink-0">' + note + '</span>' : '')
-                + '</label>';
-        };
-        const extras = [...scopeSelected].filter((p) => !libRoots.includes(p) && !otherRoots.includes(p));
-        scope.innerHTML = '<div class="mb-1">扫描范围（只在这些目录里找，别的音效库不会被扫进来）：</div>'
-            + libRoots.map((p) => rowFor(p, '当前库')).join('')
-            + otherRoots.map((p) => rowFor(p, '其它库')).join('')
-            + extras.map((p) => rowFor(p, '手动添加')).join('')
-            + '<div class="flex items-center gap-2 mt-1.5">'
-            + '<button type="button" id="rpPickDir" class="px-2.5 py-1 rounded text-[11px] border whitespace-nowrap"'
-            + ' style="border-color: var(--border-color);">选择文件夹…</button>'
-            + '<button type="button" id="rpResetScope" class="px-2.5 py-1 rounded text-[11px] border whitespace-nowrap"'
-            + ' style="border-color: var(--border-color);">恢复默认（当前库）</button>'
-            + '<span class="text-[10.5px] opacity-50">选自己库的文件夹，扫描就只看这里</span>'
-            + '</div>'
-            + '<div class="mt-1 opacity-70">只读扫描，找同名同大小的文件；<b>只改数据库里的路径，不动磁盘文件</b></div>';
-
-        const sync = () => {
-            scanRoots = Array.from(scope.querySelectorAll('.rp-scope'))
-                .filter((el) => el.checked)
-                .map((el) => el.getAttribute('data-path'))
-                .filter(Boolean);
-            // 落盘记住（下次打开沿用上次的范围）
-            try { localStorage.setItem('rpScopeRoots', JSON.stringify(scanRoots)); } catch (_e) {}
-        };
-        scope.querySelectorAll('.rp-scope').forEach((el) => {
-            el.addEventListener('change', () => {
-                const p = el.getAttribute('data-path');
-                if (el.checked) scopeSelected.add(p); else scopeSelected.delete(p);
-                sync();
-            });
-        });
-        // 审计（2026-12-04 用户反馈）：只给勾选框不够，要能直接选自己的音效库文件夹
-        scope.querySelector('#rpPickDir')?.addEventListener('click', async () => {
-            try {
-                const picked = await window.electronAPI?.fileImport?.selectFolder?.({
-                    title: '选择要扫描的音效库文件夹',
-                });
-                const list = (picked?.filePaths || (picked?.folder ? [picked.folder] : []))
-                    .filter(Boolean).map((p) => String(p).replace(/[\\/]+$/, ''));
-                if (!list.length) return;
-                list.forEach((p) => scopeSelected.add(p));
-                renderScope(libRoots, otherRoots);
-                pushLog('已加入扫描范围：' + list.join('、'));
-            } catch (error) {
-                pushLog('选择文件夹失败：' + (error?.message || error));
-            }
-        });
-        scope.querySelector('#rpResetScope')?.addEventListener('click', () => {
-            scopeSelected = new Set(libRoots);
-            renderScope(libRoots, otherRoots);
-        });
-        sync();
-    };
-    (async () => {
-        try {
-            const rootsRes = await rendererApi.get('/api/v1/library/roots').catch(() => null);
-            const libRoots = (rootsRes?.roots || rootsRes?.data || [])
-                .map((r) => (typeof r === 'string' ? r : (r.path || r.root || ''))).filter(Boolean);
-            // 其它库：从「目录和磁盘对不上」的检测里拿不到，这里用后端已知的库根列表补齐
-            let otherRoots = [];
-            try {
-                const all = await rendererApi.get('/api/v1/library/roots?all=1').catch(() => null);
-                otherRoots = (all?.other_roots || []).filter((p) => p && !libRoots.includes(p));
-            } catch (_e) { /* 没有就没有 */ }
-            renderScope(libRoots, otherRoots);
-            if (!libRoots.length) {
-                const scope = $('rpScope');
-                if (scope) scope.innerHTML = '扫描范围：没读到库根，将按缺失记录所在的盘符扫描（范围较大）';
-            }
-        } catch (_e) { /* 读不到就让后端用默认值（库根） */ }
+        const list = scanRoots.length ? scanRoots : ['（未指定，按当前库根扫描）'];
+        scope.innerHTML = '扫描范围：'
+            + list.map((p) => '<code class="font-mono">' + String(p).replace(/&/g, '&amp;').replace(/</g, '&lt;') + '</code>').join('、')
+            + '<br>只读扫描，找同名同大小的文件；<b>只改数据库里的路径，不动磁盘文件</b>';
     })();
     const startedAt = Date.now();
     const logs = [];

@@ -889,6 +889,9 @@ class FilesMixin:
                 FROM file_artifacts a
                 JOIN files f ON f.file_uuid = a.file_uuid AND f.project_id = a.project_id
                 WHERE a.project_id = ? AND a.state = 'failed'
+                  -- waveform_gave_up：文件能读、只是波形生成反复失败，已经放弃重试，
+                  -- 不再算作「损坏文件」，否则清理→重置→再失败，永远清不掉（审计 L01）
+                  AND (a.error_code IS NULL OR a.error_code <> 'waveform_gave_up')
                 ORDER BY f.path
                 """,
                 (project_id,),

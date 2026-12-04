@@ -57,8 +57,23 @@ def probe_ok(path: str) -> Dict[str, Any]:
 
 
 def heal(db_manager: Any, project_id: str, path: str) -> Dict[str, Any]:
-    """重新探测；读得出来就把失败的工件退回 pending（不删文件、不删记录）。"""
+    """重新探测；读得出来就把失败的工件退回 pending（不删文件、不删记录）。
+
+    审计 L01：以前只要 probe 通过就一律退回 pending，于是「文件能读、但波形生成
+    反复失败」的那批会永远循环：清理 → 重置 → 索引再失败 → 又回到损坏列表，
+    用户点了三次「一键清理」，重启后还是 12 个。
+    现在分两种：
+      · 文件不存在 → 直接判坏（ok=False），由清理逻辑删记录；
+      · 文件能读、只有 waveform 失败 → 不再退回 pending，把 waveform 标成
+        failed + waveform_gave_up，从此移出「损坏文件」列表（播放不受影响，
+        想重建可以用「补波形」）。
+    """
     from core.database import canonicalize_path
+
+    import os as _os
+
+    if not path or not _os.path.isfile(path):
+        return {"ok": False, "error": "文件不存在", "missing": True, "healed": 0}
 
     result = probe_ok(path)
     result["healed"] = 0
@@ -72,12 +87,33 @@ def heal(db_manager: Any, project_id: str, path: str) -> Dict[str, Any]:
                 (canonical, str(project_id)),
             ).fetchone()
             if row:
-                result["file_uuid"] = str(row["file_uuid"])
+                file_uuid = str(row["file_uuid"])
+                result["file_uuid"] = file_uuid
+                now = datetime.now().isoformat()
+                failed_kinds = [
+                    str(item[0]) for item in cursor.execute(
+                        "SELECT kind FROM file_artifacts "
+                        "WHERE project_id=? AND file_uuid=? AND state='failed'",
+                        (str(project_id), file_uuid),
+                    ).fetchall()
+                ]
+                # 只有波形失败（音频本身能读）：标记放弃重试，移出损坏列表，不再退回 pending
+                if failed_kinds and all(k == "waveform" for k in failed_kinds):
+                    cursor.execute(
+                        "UPDATE file_artifacts SET state='failed', error_code='waveform_gave_up', "
+                        "error_message='文件能正常播放，波形生成放弃重试', updated_at=? "
+                        "WHERE project_id=? AND file_uuid=? AND kind='waveform'",
+                        (now, str(project_id), file_uuid),
+                    )
+                    result["suppressed"] = True
+                    result["healed"] = 0
+                    result["reason"] = "文件能读，波形放弃重试"
+                    return result
                 result["healed"] = cursor.execute(
                     "UPDATE file_artifacts "
                     "SET state='pending', error_code=NULL, error_message=NULL, updated_at=? "
                     "WHERE project_id=? AND file_uuid=? AND state='failed'",
-                    (datetime.now().isoformat(), str(project_id), str(row["file_uuid"])),
+                    (now, str(project_id), file_uuid),
                 ).rowcount
     except Exception as exc:
         logger.warning("[Broken] 重置工件失败 %s: %s", path, exc)

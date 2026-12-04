@@ -28,6 +28,106 @@ function currentBuildStamp() {
 }
 // 最近一次后端 IPC 动作，崩溃时带上，能知道「崩在干什么的时候」
 let lastBackendAction = '';
+
+/* ---------- 库目录监视（审计 L03） ----------
+ * 用户在资源管理器里删/改名/移动文件之后，列表不会自己变：
+ * 以前只能手动「重读目录」或跑修复路径。
+ * 这里用 fs.watch（Windows 支持 recursive）监听库根，把变化批量推给后端：
+ *   · 消失的路径 → 记录标「文件缺失」
+ *   · 同一批里「消失 + 新出现且大小相同」→ 判定改名/移动，直接改路径
+ *   · 其它新文件 → 只报告，不自动入库
+ * 拿不到库根时不启动，失败也不影响主流程。
+ */
+let libraryWatchers = [];
+let libraryWatchTimer = null;
+let libraryWatchPaths = new Set();
+
+function stopLibraryWatchers() {
+  for (const watcher of libraryWatchers) {
+    try { watcher.close(); } catch (_e) {}
+  }
+  libraryWatchers = [];
+  if (libraryWatchTimer) {
+    clearTimeout(libraryWatchTimer);
+    libraryWatchTimer = null;
+  }
+  libraryWatchPaths = new Set();
+}
+
+async function flushLibraryChanges() {
+  libraryWatchTimer = null;
+  const paths = [...libraryWatchPaths];
+  libraryWatchPaths = new Set();
+  if (!paths.length) return;
+  try {
+    const result = await requestBackendJson(`${apiBaseUrl}/db/library/paths-changed`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths: paths.slice(0, 3000) }),
+      timeoutMs: 120000,
+    });
+    const changed = (result && (result.missing || result.renamed || result.added)) || 0;
+    if (changed) {
+      updateLogSafe('[Watch] 库变化：缺失 ' + (result.missing || 0)
+        + ' / 改名重连 ' + (result.renamed || 0) + ' / 新文件 ' + (result.added || 0));
+      try {
+        if (mainWindow && !mainWindow.isDestroyed()) {
+          mainWindow.webContents.send('library-files-changed', {
+            missing: result.missing || 0,
+            renamed: result.renamed || 0,
+            added: result.added || 0,
+          });
+        }
+      } catch (_e) {}
+    }
+  } catch (error) {
+    updateLogSafe('[Watch] 上报失败: ' + (error?.message || error));
+  }
+}
+
+function updateLogSafe(message) {
+  try {
+    const root = path.dirname(app.getPath('exe'));
+    fsSync.appendFileSync(path.join(root, 'updater.log'),
+      new Date().toISOString() + ' | ' + message + '\r\n', 'utf8');
+  } catch (_e) {}
+}
+
+async function startLibraryWatchers() {
+  stopLibraryWatchers();
+  let roots = [];
+  try {
+    const data = await requestBackendJson(`${apiBaseUrl}/library/roots`, { timeoutMs: 15000 });
+    roots = (data && data.roots) || [];
+  } catch (_e) {
+    return;
+  }
+  for (const root of roots) {
+    try {
+      const watcher = fsSync.watch(root, { recursive: true }, (_event, filename) => {
+        if (!filename) return;
+        const name = String(filename);
+        // 忽略临时/中间文件，避免自己写文件把自己唤醒
+        if (/\.(tmp|part|updating|crdownload)$|\.updating$|~\$/.test(name)) return;
+        const full = path.join(root, name);
+        if (!/\.(mp3|wav|flac|ape|m4a|aac|ogg|oga|opus|aiff|aif|wma|caf|alac|dsf|dff|mid|midi)$/i.test(full)) return;
+        libraryWatchPaths.add(full);
+        if (libraryWatchPaths.size > 3000) libraryWatchPaths = new Set([...libraryWatchPaths].slice(-3000));
+        if (libraryWatchTimer) clearTimeout(libraryWatchTimer);
+        // 抖动合并：批量操作（拖一堆文件）只上报一次
+        libraryWatchTimer = setTimeout(flushLibraryChanges, 1500);
+      });
+      watcher.on('error', (error) => {
+        console.warn('[Watch] 监听失败 ' + root + ': ' + (error?.message || error));
+      });
+      libraryWatchers.push(watcher);
+      console.log('[Watch] 开始监视库目录: ' + root);
+    } catch (error) {
+      console.warn('[Watch] 无法监视 ' + root + ': ' + (error?.message || error));
+    }
+  }
+}
+
 // 主动停止后端时置 true：kill 出来的退出码 1 不算崩溃
 let backendStopping = false;
 
@@ -1569,6 +1669,8 @@ async function startBackend() {
     });
     if (health.success) {
       console.log('[Backend] ✓ Backend service started successfully');
+      // 审计 L03：后端起来了才开始监视库目录（拿库根需要后端在跑）
+      startLibraryWatchers().catch(() => {});
     } else {
       console.error(`[Backend] ✗ ${health.error}`);
     }
@@ -2162,6 +2264,7 @@ async function stopBackend() {
   activeBackendRequests.clear();
   // 主动停止期间不记崩溃；启动新后端前复位
   backendStopping = true;
+  stopLibraryWatchers();
   if (!backendProcess) {
     return { success: true };
   }

@@ -1,0 +1,38 @@
+EchoMind 测试版 V23 · r39
+生成时间：2026-12-04 16:50（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r39.zip
+大小：70.5 MB（73921061 字节）
+sha256：ddcd663ccf465df1ee9b36f98e33d623d7e526a778f042bbd6be1a38bb5c6333
+version / baseVersion：0.3.0-beta.23-r39 / 0.3.0-beta.23
+
+L01 损坏清理「清完重启又出现」（P1，已修）
+  根因：清理前会重新探测一遍；文件能读（只是波形生成失败）的条目被「退回 pending」，
+  索引再跑又失败 → 又回到损坏列表。jobs 里那次 removed=1 / healed=10 就是这个。
+  修法：
+    1 heal() 先看文件在不在：不在 → 直接判坏（交给清理删记录）
+    2 文件能读、只有 waveform 失败 → 标 failed + waveform_gave_up，不再退回 pending
+    3 get_broken_files 排除 waveform_gave_up，这批从此离开损坏列表（播放不受影响）
+    4 清理任务按原因分流：文件缺失/解码失败 → 删记录；能读 → 放弃波形重试（记录保留）
+    5 新增 GET /db/broken/cleanup-result?job_id：返回 removed / missing_removed /
+      suppressed / healed 五项，面板结果同步显示三类数量
+
+L03 源文件改动后列表自动更新（P1，已实现）
+  main 进程在后端就绪后监视库根（fs.watch recursive，1.5 秒防抖，忽略 .tmp/.part/.updating），
+  把变化路径 POST /api/v1/db/library/paths-changed，后端只做三件确定安全的事：
+    · 消失的路径 → 对应记录工件标 failed/audio_not_found（列表立刻显示「文件缺失」）
+    · 同一批里「消失 + 新出现且大小相同」→ 判定改名/移动，直接改记录路径并把工件退回 pending
+    · 其它新出现文件 → 只在响应里报告，不自动入库
+  渲染层收到 library-files-changed 事件后刷新列表并提示「库目录有变化：缺失 N，改名/移动 M」。
+  实测：在库根里建/改名/删三个动作，后端分别在 3 秒内收到三次 paths-changed 请求。
+
+L04 修复入口统一（P1，已修）
+  工具栏「同步」不再用那套只认「文件名+大小」的旧界面：检测到漂移后直接打开
+  数据体检的那个修复流程（含扫描范围选择、改名重连、歧义跳过）。
+  重复文件面板、命令面板本来就调用同一个函数，现在四个入口行为一致。
+
+L02 文件夹计数虚高（P2，未做）
+  目录树仍按数据库记录计数（274 记录 vs 磁盘 263）。L03 上线后，
+  被外部移走的记录会被标成 audio_not_found，后续可以据此在计数里扣掉；
+  这一轮没动，下一轮做「记录 N / 磁盘 M」双数字显示。

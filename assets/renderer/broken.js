@@ -256,25 +256,41 @@
             const resp = await apiFetch('/api/v1/db/broken/cleanup?delete_source=' + (deleteSource ? 'true' : 'false'), { method: 'POST' });
             const data = await resp.json();
             if (!resp.ok || !data.success) throw new Error(data.detail || '提交失败');
+            const jobId = data.job_id || '';
             if (status) status.textContent = `已提交清理 ${data.count || 0} 个文件，正在后台执行…`;
-            // 轮询直到清理完成
+            // 轮询直到清理完成；同时取三类结果（审计 L01：不能只报 removed）
             const deadline = Date.now() + 120000;
+            let summary = null;
             while (Date.now() < deadline) {
                 await new Promise(r => setTimeout(r, 2000));
                 try {
+                    if (jobId) {
+                        const res = await apiFetch('/api/v1/db/broken/cleanup-result?job_id=' + encodeURIComponent(jobId));
+                        if (res.ok) {
+                            const info = await res.json();
+                            if (info && info.found) { summary = info; break; }
+                        }
+                    }
                     const remain = (await fetchBroken()).length;
                     updateSidebarCount(remain);
-                    if (remain === 0) {
-                        currentList = [];
-                        renderList();
-                        if (status) status.textContent = '✅ 全部损坏文件已清理完毕（原始文件保留在磁盘）';
-                        break;
-                    }
                     if (status) status.textContent = `清理中… 剩余 ${remain} 个`;
                 } catch (e) {
                     break;
                 }
             }
+            if (status) {
+                if (summary) {
+                    const parts = [];
+                    if (summary.removed) parts.push('删除记录 ' + summary.removed + ' 条');
+                    if (summary.missing_removed) parts.push('其中「文件已不在磁盘」' + summary.missing_removed + ' 条');
+                    if (summary.suppressed) parts.push('保留 ' + summary.suppressed + ' 条（能播放，只是波形放弃重试）');
+                    if (summary.healed) parts.push('退回重建 ' + summary.healed + ' 条');
+                    status.textContent = '✅ 清理完成：' + (parts.join('；') || '没有需要处理的条目');
+                } else {
+                    status.textContent = '✅ 清理已提交（结果请在「刷新」后查看）';
+                }
+            }
+            await refresh();
         } catch (e) {
             if (status) status.textContent = '清理失败: ' + e.message;
         } finally {

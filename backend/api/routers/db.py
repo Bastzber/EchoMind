@@ -233,17 +233,34 @@ async def _broken_cleanup_task(
         # 先重探一遍：读得出来的文件不删，退回 pending 重新索引（F1/F2）
         from core import broken_files as _broken_files
 
-        kept_uuids = set()
+        # 审计 L01：按原因分流，不再「探一下能读就重置回去」——
+        # 那样会造成 清理 → 重置 → 索引再失败 → 又出现 的死循环。
+        kept_uuids = set()        # 文件能读：resync 或放弃波形重试
+        suppressed = 0
+        missing_records = []      # 路径上没有文件：直接删记录
         for entry in entries:
-            probe = await asyncio.to_thread(
-                _broken_files.heal, db_manager, project_id, entry.get("path") or ""
+            path_str = str(entry.get("path") or "")
+            uuid_str = str(entry.get("file_uuid") or "")
+            if not path_str or not os.path.isfile(path_str):
+                missing_records.append(uuid_str)
+                continue
+            probe = await asyncio.to_thread(_broken_files.heal, db_manager, project_id, path_str)
+            if probe.get("ok") or probe.get("suppressed"):
+                kept_uuids.add(uuid_str)
+                if probe.get("suppressed"):
+                    suppressed += 1
+                else:
+                    healed += 1
+        if kept_uuids or missing_records:
+            drop = set(kept_uuids)
+            entries = [
+                e for e in entries
+                if str(e.get("file_uuid") or "") not in drop
+            ]
+            logger.info(
+                "[Broken] 分流：文件可读（退回 pending）%d 条 / 波形放弃重试 %d 条 / 文件已不在 %d 条",
+                healed, suppressed, len(missing_records),
             )
-            if probe.get("ok"):
-                kept_uuids.add(entry.get("file_uuid"))
-                healed += 1
-        if kept_uuids:
-            entries = [e for e in entries if e.get("file_uuid") not in kept_uuids]
-            logger.info("[Broken] 重探后保留 %d 个其实可读的文件（已退回 pending）", healed)
         db_manager.update_job(job_id, stage=f"removing healed={healed}")
 
         uuids = [str(entry.get("file_uuid") or "") for entry in entries]
@@ -286,9 +303,19 @@ async def _broken_cleanup_task(
         db_manager.update_job(
             job_id,
             state="completed",
-            stage=f"done removed={removed} failed={failed} healed={healed}",
-            processed=len(uuids),
+            stage=(
+                f"done removed={removed} failed={failed} healed={healed} "
+                f"suppressed={suppressed} missing={len(missing_records)}"
+            ),
+            processed=len(uuids) + len(missing_records),
         )
+        _BROKEN_CLEANUP_RESULT[job_id] = {
+            "removed": removed,
+            "suppressed": suppressed,
+            "healed": healed,
+            "missing_removed": len(missing_records),
+            "failed": failed,
+        }
     except Exception as exc:
         logger.error("损坏文件清理任务异常: %s", exc)
         db_manager.update_job(
@@ -2362,6 +2389,128 @@ async def recheck_broken_file(path: str = Query(..., description="文件完整�
         _broken_files.heal, get_db_manager(), project_id, path
     )
     return {"success": bool(result.get("ok")), **result}
+
+
+_BROKEN_CLEANUP_RESULT: Dict[str, Dict[str, Any]] = {}
+
+
+@router.post("/api/v1/db/library/paths-changed")
+async def library_paths_changed(payload: Dict[str, Any] = Body(default={}), project_id: str = Depends(_d.project_dep)):
+    """文件系统监视器批量上报：这些路径有新变化，按最省钱的方式更新数据库。
+
+    审计 L03：用户在资源管理器里删/改名/移动文件后，列表不会自己变。
+    这里只做三件确定安全的事，不做全盘扫描：
+      1 消失的路径 → 对应记录的工件标 failed/audio_not_found（界面立刻显示「文件缺失」）
+      2 新出现 + 同批次里有「消失且大小相同」的旧路径 → 判定为改名/移动，直接改记录路径
+      3 其它新出现的文件 → 只在响应里报告，交给用户决定要不要导入（不自动入库，避免惊到人）
+    """
+    import os as _os
+
+    raw = payload.get("paths") if isinstance(payload, dict) else None
+    paths = [str(p) for p in (raw or []) if p][:5000]
+    if not paths:
+        return {"success": True, "checked": 0, "missing": 0, "renamed": 0, "added": 0}
+
+    db_manager = get_db_manager()
+    with db_manager.get_cursor() as cursor:
+        rows = cursor.execute(
+            "SELECT file_uuid, path, filename, file_size FROM files WHERE project_id=?",
+            (project_id,),
+        ).fetchall()
+    by_canonical: Dict[str, Dict[str, Any]] = {}
+    for row in rows:
+        by_canonical[os.path.normcase(str(row["path"]))] = {
+            "file_uuid": str(row["file_uuid"]),
+            "path": str(row["path"]),
+            "size": int(row["file_size"] or 0),
+        }
+
+    gone: List[Dict[str, Any]] = []
+    appeared: List[str] = []
+    for raw_path in paths:
+        try:
+            if _os.path.isfile(raw_path):
+                if os.path.normcase(raw_path) not in by_canonical:
+                    appeared.append(raw_path)
+            else:
+                hit = by_canonical.get(os.path.normcase(raw_path))
+                if hit:
+                    gone.append(hit)
+        except OSError:
+            continue
+
+    renamed = 0
+    added: List[str] = []
+    if appeared:
+        appeared_sizes: Dict[int, List[str]] = {}
+        for item in appeared:
+            try:
+                appeared_sizes.setdefault(_os.path.getsize(item), []).append(item)
+            except OSError:
+                continue
+        # 改名/移动：消失的旧记录 + 新出现的同大小文件 → 直接改路径（不猜内容）
+        free_old = list(gone)
+        for size, new_paths in appeared_sizes.items():
+            olds = [g for g in free_old if g["size"] == size]
+            for old, new_path in zip(olds, new_paths):
+                try:
+                    with db_manager.get_cursor() as cursor:
+                        cursor.execute(
+                            "UPDATE files SET path=?, canonical_path=?, updated_at=? "
+                            "WHERE project_id=? AND file_uuid=?",
+                            (new_path, os.path.normcase(new_path), datetime.now().isoformat(),
+                             project_id, old["file_uuid"]),
+                        )
+                        cursor.execute(
+                            "UPDATE file_artifacts SET state='pending', error_code=NULL, "
+                            "error_message=NULL, updated_at=? "
+                            "WHERE project_id=? AND file_uuid=? AND kind IN ('waveform','audio_vector')",
+                            (datetime.now().isoformat(), project_id, old["file_uuid"]),
+                        )
+                    renamed += 1
+                    free_old = [g for g in free_old if g["file_uuid"] != old["file_uuid"]]
+                    appeared_sizes[size] = [p for p in new_paths if p != new_path]
+                except Exception as exc:
+                    logger.debug("[监视] 改名重连失败 %s: %s", new_path, exc)
+        for item in appeared:
+            if os.path.normcase(item) not in {
+                os.path.normcase(p) for paths_ in appeared_sizes.values() for p in paths_
+            }:
+                added.append(item)
+
+    if gone:
+        with db_manager.get_cursor() as cursor:
+            for item in gone:
+                cursor.execute(
+                    "UPDATE file_artifacts SET state='failed', error_code='audio_not_found', "
+                    "error_message='源文件不在了（可能被移动或删除）', updated_at=? "
+                    "WHERE project_id=? AND file_uuid=?",
+                    (datetime.now().isoformat(), project_id, item["file_uuid"]),
+                )
+    logger.info("[监视] 路径变化：缺失 %d / 改名重连 %d / 新文件 %d", len(gone), renamed, len(added))
+    return {
+        "success": True,
+        "checked": len(paths),
+        "missing": len(gone),
+        "renamed": renamed,
+        "added": len(added),
+        "added_samples": added[:20],
+    }
+
+
+@router.get("/api/v1/db/broken/cleanup-result")
+async def broken_cleanup_result(job_id: str = Query(...)):
+    """清理任务的三类结果（审计 L01：别只回一个 removed）。
+
+    removed          = 解码失败 + 文件缺失，记录已删
+    missing_removed  = 其中「路径上已经没有文件」的那部分
+    suppressed       = 文件能播放、只是波形放弃重试（记录保留）
+    healed           = 其实能读、退回 pending 重新索引
+    """
+    data = _BROKEN_CLEANUP_RESULT.get(job_id)
+    if not data:
+        return {"success": True, "found": False}
+    return {"success": True, "found": True, "job_id": job_id, **data}
 
 
 @router.post("/api/v1/db/broken/disk-check")

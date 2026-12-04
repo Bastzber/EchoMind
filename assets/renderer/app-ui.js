@@ -722,6 +722,27 @@ window.addEventListener('focus', () => {
     checkFolderDrift({ notify: true });
 });
 
+// 库目录被外部改动（资源管理器里删/改名/移动）→ 主进程监视器已经更新了数据库，
+// 这里只负责刷新界面（审计 L03）。1.5 秒防抖，批量操作只刷一次。
+let libraryChangedTimer = null;
+try {
+    window.electronAPI?.library?.onFilesChanged?.((payload) => {
+        const info = payload || {};
+        const bits = [];
+        if (info.missing) bits.push('缺失 ' + info.missing);
+        if (info.renamed) bits.push('改名/移动 ' + info.renamed);
+        if (info.added) bits.push('新文件 ' + info.added);
+        if (bits.length) {
+            showNotification('库目录有变化：' + bits.join('，') + '（已同步到列表）', 'info', 4000);
+        }
+        if (libraryChangedTimer) clearTimeout(libraryChangedTimer);
+        libraryChangedTimer = setTimeout(() => {
+            try { loadFilesFromDatabase({ reset: true }); } catch (_e) {}
+            try { loadFolderStats?.(true); } catch (_e) {}
+        }, 800);
+    });
+} catch (_e) { /* 旧版本没有这个接口 */ }
+
 // 外部变更（另一个窗口、后台任务、直接改库）删掉的记录，列表不会自己消失 ——
 // 审计 F03：删完记录打开还挂着红色「无法索引」，点播放才 404。
 // 这里在窗口聚焦时用一次极轻的计数比对（/db/stats 只查 COUNT），

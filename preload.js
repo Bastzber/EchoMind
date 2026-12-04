@@ -124,6 +124,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
 
+  // 库目录监视（审计 L03）：源文件被外部删/改名/移动后通知界面刷新
+  library: {
+    onFilesChanged: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('library-files-changed', handler);
+      return () => ipcRenderer.removeListener('library-files-changed', handler);
+    }
+  },
+
   // 崩溃记录（本地聚类；只有用户点按钮才把报告复制出去，绝不自动上传）
   crashes: {
     summary: () => ipcRenderer.invoke('crash-report:summary'),

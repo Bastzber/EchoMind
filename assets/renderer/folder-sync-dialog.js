@@ -19,6 +19,10 @@
         return Number(n || 0).toLocaleString();
     }
 
+    // 审计 L04：以前这里有独立的一套「预演 + 修复」界面，和「数据体检 → 修复路径」
+    // 行为不一致（那个能按内容认改名文件，这个只认文件名+大小），
+    // 于是同一个库两个入口给出完全不同的结论（一个 0 条、一个 50 条）。
+    // 现在统一：先看目录是否漂移，需要修就跳同一个修复流程（含扫描范围选择）。
     window.showFolderSyncDialog = async function showFolderSyncDialog() {
         const health = await checkFolderDrift();
         if (!health) { showNotification('无法读取目录状态', 'error'); return; }
@@ -26,6 +30,12 @@
         const missingFileCount = Number(health.missing_file_count || health.missing_files || 0);
         if (!missing.length && !missingFileCount) {
             showNotification('目录与磁盘一致（' + Number(health.total_dirs || 0) + ' 个目录）', 'success');
+            return;
+        }
+        if (typeof repairLibraryPaths === 'function') {
+            showNotification('检测到 ' + (missing.length || missingFileCount)
+                + ' 处路径与磁盘不一致，打开修复流程（只改数据库路径，不动磁盘文件）', 'info');
+            await repairLibraryPaths();
             return;
         }
 

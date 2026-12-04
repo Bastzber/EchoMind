@@ -22,10 +22,10 @@
     "sha256": "90630f8919c4a50ff6b24725e97fd5c32b2443713d019042b752eca74c52e52c"
   },
   "incremental": {
-    "name": "EchoMind-update-r38.zip",
-    "size_bytes": 73914066,
+    "name": "EchoMind-update-r39.zip",
+    "size_bytes": 73921061,
     "size_text": "70.5 MB",
-    "sha256": "df7e34aa54f6c25698924cdd65ea5329df48484227fbd88b0a23c45cfa6bd40d",
+    "sha256": "ddcd663ccf465df1ee9b36f98e33d623d7e526a778f042bbd6be1a38bb5c6333",
     "install": "设置 → 关于与更新 → 安装本地更新包"
   }
 }

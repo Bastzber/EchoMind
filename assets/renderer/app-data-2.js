@@ -507,6 +507,12 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await window.electronAPI?.windowPrefs?.set({ openAtLogin: toggle.checked });
             const effective = res?.openAtLogin === true;
             toggle.checked = effective;
+            // 审计 N03：系统层面没改成功就明确报错，不能显示「已关闭」骗人
+            if (res?.error) {
+                if (statusEl) statusEl.textContent = '启动项设置失败：' + res.error;
+                showNotification?.(res.error, 'error', 8000);
+                return;
+            }
             if (statusEl) statusEl.textContent = '当前：' + (effective ? '已开启（开机静默进托盘）' : '已关闭');
             showNotification?.(effective ? '已设为开机启动' : '已取消开机启动', 'success');
         } catch (e) {
@@ -541,11 +547,12 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!toggle || !window.electronAPI?.telemetry) return;
         try {
             const res = await window.electronAPI.telemetry.get();
-            toggle.checked = res?.enabled !== false;
+            // 审计 P01：默认关闭。只有用户明确勾选（且存了同意时间）才是开启。
+            toggle.checked = res?.enabled === true;
             if (status) {
                 status.textContent = toggle.checked
-                    ? '已开启：每次启动上报一次启动计数，不含任何个人信息'
-                    : '已关闭：不会再发送任何统计请求';
+                    ? '已开启：每次启动向计数器发 4~5 个请求（版本、平台、日期、启动数），不含任何个人信息'
+                    : '已关闭（默认）：不会发任何统计请求';
             }
         } catch (_) {
             if (status) status.textContent = '读取统计设置失败（不影响使用）';
@@ -560,7 +567,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const res = await window.electronAPI.telemetry.set(toggle.checked);
             if (status) {
                 status.textContent = res?.enabled
-                    ? '已开启：每次启动上报一次启动计数，不含任何个人信息'
+                    ? '已开启：每次启动向计数器发 4~5 个请求（版本、平台、日期、启动数），不含任何个人信息'
                     : '已关闭：不会再发送任何统计请求';
             }
         } catch (_) {

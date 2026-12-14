@@ -169,6 +169,20 @@ def download_weights(progress_log: Optional[list] = None) -> Dict[str, Any]:
 
 # ---------------- 子进程 ----------------
 
+def _write_diag(message: str) -> None:
+    """把 worker 侧异常写进 logs/omnivoice-worker.log，诊断包里能看到。"""
+    try:
+        import os as _os
+        import time as _time
+
+        base = _os.path.join(_os.environ.get("APPDATA", "."), "EchoMind", "logs")
+        _os.makedirs(base, exist_ok=True)
+        with open(_os.path.join(base, "omnivoice-worker.log"), "a", encoding="utf-8") as fh:
+            fh.write("%s %s\n" % (_time.strftime("%Y-%m-%d %H:%M:%S"), message[:2000]))
+    except Exception:
+        pass
+
+
 def _spawn_worker() -> subprocess.Popen:
     python = sys.executable
     worker_py = Path(__file__).resolve().parent / "omnivoice_worker.py"
@@ -206,8 +220,13 @@ def _get_worker() -> subprocess.Popen:
     with _worker_lock:
         if _worker is not None and _worker.poll() is None:
             return _worker
-        _worker = _spawn_worker()
+        try:
+            _worker = _spawn_worker()
+        except Exception as exc:  # noqa: BLE001
+            _write_diag("spawn 失败: %r" % (exc,))
+            raise
         logger.info("[OmniVoice] worker 已启动 pid=%s", getattr(_worker, "pid", "?"))
+        _write_diag("spawn ok pid=%s" % getattr(_worker, "pid", "?"))
         return _worker
 
 
@@ -242,7 +261,20 @@ def _rpc(request: Dict[str, Any], timeout: float) -> Dict[str, Any]:
             except Exception:
                 err = ""
             logger.warning("[OmniVoice] worker stderr: %s", err[-1500:])
-            return {"ok": False, "error": "OmniVoice worker 异常退出"}
+            _write_diag("worker 退出: " + (err[-1200:] or box.get("error", "")))
+            # 审计 N01：以前只有一句「异常退出」，看不出是显存不够还是缺 DLL。
+            # 把 stderr 的最后一两行带回界面。
+            hint = ""
+            low = err.lower()
+            if "out of memory" in low or "cuda" in low and "error" in low:
+                hint = "（显存不足：OmniVoice fp32 约需 3 GB，先关掉 Premiere/浏览器再试）"
+            elif "no module" in low or "importerror" in low:
+                hint = "（worker 缺依赖，安装包可能不完整）"
+            tail = err.strip().splitlines()[-1][:160] if err.strip() else ""
+            return {
+                "ok": False,
+                "error": "OmniVoice worker 异常退出" + hint + (("：" + tail) if tail else ""),
+            }
         return box.get("reply") or {"ok": False, "error": "worker 没有返回"}
 
 

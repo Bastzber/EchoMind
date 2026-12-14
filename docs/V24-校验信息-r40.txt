@@ -1,0 +1,50 @@
+EchoMind 测试版 V24 · 构建 r40
+生成时间：2026-12-14 18:20（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r40.zip
+大小：70.5 MB（73928256 字节）
+sha256：7a1e4b690b14fabfda9a0b55914a6ee8d8de49a7c1567069180e8e24ccd780cb
+version / baseVersion：0.4.0-beta.24-r40 / 0.4.0-beta.24
+
+本轮修 20261214 合并清单里的 P0/P1（N01/N02/N03/P01/P02/B01/B02/B03/P03/P04）：
+
+N01 worker 起不来（P0）
+  · mel worker 与 OmniVoice worker 的 spawn 都留痕：命令行、cwd、PID 写 logs/melworker.log
+  · 预热失败时把 worker 的 stderr 读出来写日志（以前 stderr 管道从不读，只能报「异常退出」）
+  · /api/v1/health 新增 mel_worker_ok / mel_worker_error：worker 没用到时返回 null（不是 false），
+    真的失败时把原因带出来；auth_disabled 也一起暴露
+  · OmniVoice 失败原因带回界面：显存不足会有「先关掉 Premiere/浏览器」的提示，缺依赖会提示安装包不完整
+N02 错误被吞（P1）
+  · _mel_round_trip_locked 拿到 None 时不再 w.poll()（这就是 AttributeError 的来源），
+    改为带原因返回 {path: {"error": "mel_worker_unavailable: ..."}}
+N03 开机启动（P1）
+  · 删除启动项后回读注册表，没删掉就把错误返回给界面（以前显示「已关闭」但注册表还在）
+  · 顺带清理历史名称；每次 add/delete/回读写安装目录 startup.log
+  · 渲染层收到 error 时不再显示成功，改为明确报错并提示去任务管理器 → 启动 里手动禁用
+P01 匿名统计（P0）
+  · 默认关闭：normalizeState 要求 enabled===true 且必须有 consentAt（用户点过）
+  · 启动时只在 state.enabled 为真才发；设置里开启才写 consentAt，关闭清空
+  · 去掉域名 .replace() 的混淆写法，直接写计数器地址
+  · 设置页文案改成「默认关闭」并写清发什么
+P02 诊断包脱敏（P1）
+  · redact 增加路径脱敏：盘符路径与 UNC 路径一律替换成 <path>（实测 4 类样本全过）
+  · 隐私政策同步：明确写「绝对路径（含盘符与 UNC）替换为 <path>」
+B01 语音 Key 明文落盘（P1）
+  · 主进程不再把 api_key 推给后端（后端 save_config 会写进 .sfx_config.json 明文）
+  · 后端 save_config 只写 save_dir；load_config 读到旧明文 key 时会用它一次并把该字段从文件里删掉
+B02 令牌为空放行（P2）
+  · 未注入令牌时启动即写 WARNING，/health 暴露 auth_disabled=true
+B03 样音上传未披露（P2）
+  · 隐私政策「第三方服务」补：语音克隆默认引擎会上传参考样音到 openspeech.bytedance.com；
+    不需要上传就用本机 Breeze 引擎
+P03 更新镜像源（P3）
+  · 政策补：优先 Gitee，失败回退 gh-proxy 镜像与 GitHub；镜像只能拿版本信息，安装包有 Ed25519 验签
+P04 未签名旁路（P3）
+  · ECHOMIND_ALLOW_UNSIGNED_UPDATE 只在开发态（app.isPackaged=false）生效，打包版忽略
+
+实测（r40 本机）
+  buildStamp=r40　health: status=healthy, mel_worker_ok=null（未用到）, auth_disabled=false
+  telemetry.enabled=false（默认关闭生效）
+  脱敏脚本：盘符路径 / UNC / api_key / 用户名 四类样本全部替换正确
+  冒烟 7/8（投递检测因 Premiere 未启动）

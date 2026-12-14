@@ -172,6 +172,12 @@ class HealthResponse(BaseModel):
     audio_decoder_available: bool = Field(
         ..., description="内置 PyAV/FFmpeg 音频解码器是否可用"
     )
+    # 审计 N01：mel worker 起不来时，语音克隆与音频分析会同时失效，
+    # 健康检查要把这个状态带出来，诊断包和界面才看得出问题在哪。
+    mel_worker_ok: Optional[bool] = Field(None, description="mel worker 子进程是否存活")
+    mel_worker_error: str = Field("", description="worker 最近一次失败原因（已脱敏）")
+    # 审计 B02：令牌未注入时标记出来，避免「看起来正常其实没鉴权」
+    auth_disabled: bool = Field(False, description="是否未启用 API 令牌校验")
 
 
 class AudioDecoderCapability(BaseModel):

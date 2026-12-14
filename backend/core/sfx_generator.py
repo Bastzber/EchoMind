@@ -59,7 +59,16 @@ def load_config() -> None:
                 logger.warning(
                     "SFX 保存目录不存在或路径乱码，改用默认目录: %s", save_dir
                 )
-        logger.info("已从磁盘加载 SFX 配置（key=%s）", "有" if key else "无")
+        logger.info("已从磁盘加载 SFX 配置（save_dir=%s，key=%s）",
+                    _save_dir, "旧文件里有明文 key（建议在设置里重存一次以迁移到加密存储）" if key else "无")
+        if key:
+            # 启动时把明文 key 从磁盘上清掉，只保留在内存里
+            try:
+                data.pop("api_key", None)
+                _CONFIG_FILE.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+                logger.info("已把明文 api_key 从 .sfx_config.json 中移除（仅内存保留）")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("清理明文 api_key 失败: %s", exc)
     except Exception as exc:
         logger.warning("加载 SFX 配置文件失败: %s", exc)
 
@@ -75,8 +84,8 @@ def save_config(api_key: str = "", save_dir: str = "") -> None:
         except Exception:
             pass
     payload = {}
-    if _voice_api_key:
-        payload["api_key"] = _voice_api_key
+    # 审计 B01：api_key 绝不落盘。主进程存在 DPAPI 里，每次请求现取现用（只在内存）。
+    # 这里保留读取旧文件里 api_key 的能力（load_config），但写入时一律剔除。
     if _save_dir:
         payload["save_dir"] = str(_save_dir)
     try:

@@ -392,25 +392,59 @@ function autostartArgs() {
 // 直接自己写 HKCU 的 Run 键：reg add / reg delete，行为完全可预期、可检查。
 const AUTOSTART_REG_PATH = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 const AUTOSTART_REG_NAME = 'EchoMind';
+// 审计 N03：换过安装目录/版本后，旧值可能残留导致「取消勾选仍自启」。
+// 清理时把历史名一起删（删不存在的值 reg 会报错，忽略即可）。
+const AUTOSTART_LEGACY_NAMES = ['EchoMind'];
 
 function autostartCommandLine() {
   const args = autostartArgs().join(' ');
   return '"' + process.execPath + '" ' + args;
 }
 
-function applyOpenAtLogin(enabled) {
-  const { execFile } = require('child_process');
-  return new Promise((resolve) => {
-    const args = enabled
-      ? ['add', AUTOSTART_REG_PATH, '/v', AUTOSTART_REG_NAME, '/t', 'REG_SZ', '/d', autostartCommandLine(), '/f']
-      : ['delete', AUTOSTART_REG_PATH, '/v', AUTOSTART_REG_NAME, '/f'];
-    execFile('reg', args, { windowsHide: true }, (error) => {
-      if (error && enabled) {
-        console.warn('[Autostart] 写入启动项失败:', error.message);
-      }
-      resolve(!error);
-    });
-  });
+function regRun(args) {
+  const { execFileSync } = require('child_process');
+  try {
+    execFileSync('reg', args, { windowsHide: true, encoding: 'utf-8', timeout: 10000 });
+    return { ok: true };
+  } catch (error) {
+    return { ok: false, message: String((error && error.message) || error) };
+  }
+}
+
+function autostartLog(message) {
+  try {
+    const root = path.dirname(app.getPath('exe'));
+    fsSync.appendFileSync(path.join(root, 'startup.log'),
+      new Date().toISOString() + ' | ' + message + '\r\n', 'utf8');
+  } catch (_e) { /* 安装目录只读就算了 */ }
+}
+
+async function applyOpenAtLogin(enabled) {
+  // 审计 N03：删除时必须回读校验。原实现只看 reg delete 的退出码，
+  // 被拦/权限不足时会显示「已关闭」但注册表还在，重启照样自启。
+  if (enabled) {
+    const out = regRun(['add', AUTOSTART_REG_PATH, '/v', AUTOSTART_REG_NAME, '/t', 'REG_SZ',
+      '/d', autostartCommandLine(), '/f']);
+    autostartLog('add -> ' + (out.ok ? 'ok' : 'fail: ' + out.message));
+    if (!out.ok) return { ok: false, error: '写入启动项失败：' + out.message };
+    const check = actualOpenAtLogin();
+    autostartLog('verify add -> ' + JSON.stringify(check));
+    return check.openAtLogin ? { ok: true } : { ok: false, error: '写入后回读不到启动项' };
+  }
+  const names = [AUTOSTART_REG_NAME, ...AUTOSTART_LEGACY_NAMES.filter((n) => n !== AUTOSTART_REG_NAME)];
+  for (const name of names) {
+    const out = regRun(['delete', AUTOSTART_REG_PATH, '/v', name, '/f']);
+    autostartLog('delete ' + name + ' -> ' + (out.ok ? 'ok' : 'fail: ' + out.message));
+  }
+  const check = actualOpenAtLogin();
+  autostartLog('verify delete -> ' + JSON.stringify(check));
+  if (check.openAtLogin) {
+    return {
+      ok: false,
+      error: '注册表里的启动项没删掉（可能被杀软拦截），请在任务管理器 → 启动 里手动禁用 EchoMind',
+    };
+  }
+  return { ok: true };
 }
 
 // 读注册表里的真实状态，不听界面记的
@@ -3240,13 +3274,16 @@ ipcMain.handle('dialog-save', async (event, options) => {
       return { success: false, error: '写入配置文件失败: ' + error.message };
     }
     // 后台推送，失败不影响保存结果（文件已落盘，重启后一定生效）
+    // 审计 B01：以前这里把明文 api_key 推给后端，而后端 core/sfx_generator.save_config
+    // 会把它写进 %APPDATA%\soundbot\.sfx_config.json 明文 —— 与「密钥存 DPAPI」的承诺不符。
+    // 现在只推 save_dir；后端需要 key 时由主进程在请求头里临时带上（只在内存里）。
     (async () => {
       for (let attempt = 0; attempt < 3; attempt += 1) {
         try {
           await requestBackendJson(`${apiBaseUrl}/sfx/config`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ api_key: apiKey, save_dir: saveDir })
+            body: JSON.stringify({ save_dir: saveDir })
           });
           console.log('[SFX] 后端已接受配置推送');
           return;
@@ -3325,15 +3362,22 @@ ipcMain.handle('dialog-save', async (event, options) => {
       closeBehavior: ['tray', 'minimize', 'quit'].includes(value) ? value : current.closeBehavior,
       openAtLogin: current.openAtLogin,
     };
+    let autostartError = '';
     if (Object.prototype.hasOwnProperty.call(prefs || {}, 'openAtLogin')) {
-      next.openAtLogin = prefs.openAtLogin === true;
-      await applyOpenAtLogin(next.openAtLogin);
-      // 写进注册表后回读一次，界面显示系统真实结果
+      const want = prefs.openAtLogin === true;
+      const applied = await applyOpenAtLogin(want);
+      // 审计 N03：删除失败必须让界面知道，不能显示「已关闭」但注册表还在
+      if (!applied.ok) autostartError = applied.error || '启动项设置失败';
       const actual = actualOpenAtLogin();
       next.openAtLogin = actual.openAtLogin;
     }
     writeWindowPrefs(next);
-    return { success: true, ...next, openAtLoginEffective: actualOpenAtLogin().openAtLogin };
+    return {
+      success: true,
+      ...next,
+      openAtLoginEffective: actualOpenAtLogin().openAtLogin,
+      error: autostartError || undefined,
+    };
   });
 
   ipcMain.handle('secure-secret', async (event, action, payload = {}) => {
@@ -3661,10 +3705,16 @@ ipcMain.handle('dialog-save', async (event, options) => {
         return decodeLog(buf);
       } catch (_e) { return ''; }
     };
+    // 审计 P02：隐私政策写着「绝对路径替换为 <path>」，以前只替换了用户名。
+    // 结果是诊断包里带着 X:\医院\…\样音\42号原音.wav 这种客户信息。
     const redact = (text) => {
       const user = (() => { try { return os.userInfo().username; } catch (_e) { return ''; } })();
       let out = String(text || '');
       if (user) out = out.split(user).join('<user>');
+      // 先处理盘符路径（保留扩展名，方便看是什么格式出错）
+      out = out.replace(/[A-Za-z]:\\[^\s"'<>|,;]*/g, '<path>');
+      // UNC 路径 \\server\share\...
+      out = out.replace(/\\\\[^\s"'<>|,;]+/g, '<path>');
       out = out.replace(/("?(?:api[_-]?key|token|secret|password|passwd)"?\s*[:=]\s*)"[^"]*"/gi, '$1"***"');
       return out;
     };
@@ -3895,7 +3945,10 @@ ipcMain.handle('dialog-save', async (event, options) => {
   }
 
   app.whenReady().then(() => {
-    setTimeout(telemetryTick, 8000);
+    // 审计 P01：只有用户明确同意过（state.enabled && consentAt）才会执行；
+    // telemetryTick 内部还会再判一次，双保险。
+    const state = require('./lib/telemetry').normalizeState(readTelemetryState());
+    if (state.enabled) setTimeout(telemetryTick, 8000);
   });
 
   // 上一次更新没替换成功（app.asar 被占用 / 脚本没跑起来）：这次启动先把它做完。
@@ -3911,12 +3964,30 @@ ipcMain.handle('dialog-save', async (event, options) => {
     return { success: true, ...normalizeState(readTelemetryState()) };
   });
 
+  // 明确记录「用户做的决定」：开启时写 consentAt，关闭时清掉 —— 这是同意证明。
+  ipcMain.handle('telemetry-consent', (_event, enabled) => {
+    const { normalizeState } = require('./lib/telemetry');
+    const state = normalizeState(readTelemetryState());
+    writeTelemetryState({
+      ...state,
+      enabled: enabled === true,
+      consentAt: enabled === true ? new Date().toISOString() : '',
+      createdAt: state.createdAt || new Date().toISOString(),
+    });
+    return { success: true, enabled: enabled === true };
+  });
+
   ipcMain.handle('telemetry-set', (_event, enabled) => {
     const { normalizeState } = require('./lib/telemetry');
     const state = normalizeState(readTelemetryState());
-    const next = { ...state, enabled: enabled !== false };
+    // 默认关闭：只有明确传 true 才开；开启时写 consentAt 作为同意记录。
+    const next = {
+      ...state,
+      enabled: enabled === true,
+      consentAt: enabled === true ? (state.consentAt || new Date().toISOString()) : '',
+    };
     writeTelemetryState(next);
-    return { success: true, enabled: next.enabled };
+    return { success: true, enabled: next.enabled, consentAt: next.consentAt };
   });
 
   ipcMain.handle('open-external', async (_event, url) => {

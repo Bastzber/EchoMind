@@ -138,6 +138,39 @@ _MEL_FAIL_REASONS: Dict[str, str] = {}
 _mel_runtime_blacklist_lock = threading.Lock()
 
 
+# worker 最近一次失败原因（给 /health 与日志用；不参与业务判断）
+_MEL_LAST_ERROR: str = ""
+
+
+def mel_worker_status() -> Dict[str, Any]:
+    """worker 状态 —— 健康检查/诊断页面用。
+
+    ok=None 表示「还没用到、worker 尚未启动」（懒加载），
+    不能报成 False，否则每次刚启动软件都像是坏了。
+    """
+    proc = _mel_worker
+    if proc is None:
+        return {"ok": None if not _MEL_LAST_ERROR else False, "started": False,
+                "pid": None, "last_error": _MEL_LAST_ERROR}
+    alive = proc.poll() is None
+    return {"ok": bool(alive), "started": True, "pid": getattr(proc, "pid", None),
+            "last_error": _MEL_LAST_ERROR}
+
+
+def _log_worker(message: str) -> None:
+    """worker 相关事件写到 logs/melworker.log，和 worker 自己的 _diag 同一份文件。"""
+    try:
+        import os as _os
+        import time as _time
+
+        base = _os.path.join(_os.environ.get("APPDATA", "."), "EchoMind", "logs")
+        _os.makedirs(base, exist_ok=True)
+        with open(_os.path.join(base, "melworker.log"), "a", encoding="utf-8") as fh:
+            fh.write("%s [parent] %s\n" % (_time.strftime("%Y-%m-%d %H:%M:%S"), message))
+    except Exception:
+        pass
+
+
 def _spawn_mel_worker():
     import subprocess
 
@@ -154,14 +187,46 @@ def _spawn_mel_worker():
     flags = 0
     if os.name == "nt":
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    return subprocess.Popen(
+    cwd = str(Path(__file__).resolve().parents[1])
+    _log_worker("spawn: %r cwd=%s" % (args, cwd))
+    proc = subprocess.Popen(
         args,
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        cwd=str(Path(__file__).resolve().parents[1]),
+        cwd=cwd,
         creationflags=flags,
     )
+    _log_worker("spawn ok pid=%s" % proc.pid)
+    return proc
+
+
+def _drain_worker_stderr(proc, timeout=2.0) -> str:
+    """把 worker 的 stderr 读出来（不阻塞太久）。
+
+    审计 N01/N02：以前 worker 起不来时 stderr 从来没被读过，
+    父进程只能报「异常退出」，判断不了是缺 DLL、被杀软拦、还是模型加载失败。
+    """
+    if proc is None:
+        return ""
+    try:
+        if proc.poll() is None:
+            # 还活着：不读（read 会阻塞），交给 kill 后统一读
+            pass
+    except Exception:
+        pass
+    box: Dict[str, Any] = {}
+
+    def _rd():
+        try:
+            box["text"] = proc.stderr.read().decode("utf-8", "replace")[-4000:]
+        except Exception as exc:  # noqa: BLE001
+            box["text"] = "<stderr read failed: %r>" % (exc,)
+
+    t = threading.Thread(target=_rd, daemon=True)
+    t.start()
+    t.join(timeout)
+    return box.get("text", "")
 
 
 def _warm_mel_worker(w, timeout=60.0):
@@ -199,15 +264,44 @@ def _warm_mel_worker(w, timeout=60.0):
 
 
 def _get_mel_worker():
-    global _mel_worker
+    global _mel_worker, _MEL_LAST_ERROR
     if _mel_worker is None:
         with _mel_worker_lock:
             if _mel_worker is None:
+                reasons = []
                 for _attempt in range(2):
-                    _mel_worker = _spawn_mel_worker()
-                    if _warm_mel_worker(_mel_worker):
+                    proc = None
+                    try:
+                        proc = _spawn_mel_worker()
+                    except Exception as exc:  # noqa: BLE001
+                        reasons.append("spawn failed: %r" % (exc,))
+                        _log_worker("spawn 失败: %r" % (exc,))
+                        continue
+                    if _warm_mel_worker(proc):
+                        _mel_worker = proc
+                        _MEL_LAST_ERROR = ""
                         break
+                    # 预热失败：把这个 worker 的 stderr 读出来，留下真正原因
+                    try:
+                        proc.kill()
+                    except Exception:
+                        pass
+                    tail = _drain_worker_stderr(proc, 3.0)
+                    if tail.strip():
+                        reasons.append("worker stderr: " + tail.strip()[-600:])
+                        _log_worker("worker 预热失败，stderr:\n" + tail.strip()[-1500:])
+                    else:
+                        code = None
+                        try:
+                            code = proc.poll()
+                        except Exception:
+                            pass
+                        reasons.append("worker 无响应（exit=%s，stderr 为空）" % code)
+                        _log_worker("worker 预热失败，无 stderr，exit=%s" % code)
                     _reset_mel_worker()
+                if _mel_worker is None:
+                    _MEL_LAST_ERROR = " | ".join(reasons)[:800]
+                    _log_worker("worker 不可用，最后原因: " + _MEL_LAST_ERROR)
     return _mel_worker
 
 
@@ -285,6 +379,12 @@ def _mel_round_trip_locked(paths, sample_rate, max_samples, timeout):
     }
     for attempt in range(2):
         w = _get_mel_worker()
+        if w is None:
+            # 审计 N02：以前这里直接 w.stdin/poll()，拿到 None 就抛
+            # 「'NoneType' object has no attribute 'poll'」，真正的原因（worker 起不来）被吞掉。
+            reason = _MEL_LAST_ERROR or "worker 未能启动"
+            logging.getLogger(__name__).error("mel worker 不可用: %s", reason)
+            return {p: {"error": "mel_worker_unavailable:" + reason[:200]} for p in paths}
         # 写管道必须带超时：worker 卡死时它不再读 stdin，管道缓冲区写满后
         # w.stdin.write() 会**永久阻塞**，读超时那套逻辑根本没机会执行——
         # 这就是「父任务停在 36949/36950 十九分钟」的真正原因。

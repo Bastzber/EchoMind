@@ -4,7 +4,7 @@
 from fastapi import APIRouter
 
 import config
-from core.embedder import is_embedder_loaded
+from core.embedder import is_embedder_loaded, mel_worker_status
 from models import schemas
 
 router = APIRouter()
@@ -20,13 +20,27 @@ def health_check():
 
     audio_runtime = get_audio_service().runtime_status()
     audio_decoder_available = bool(audio_runtime["available"])
-    return schemas.HealthResponse(
-        status="healthy" if audio_decoder_available else "degraded",
-        version=config.APP_VERSION,
-        device=config.get_device(),
-        model_loaded=is_embedder_loaded(),
-        audio_decoder_available=audio_decoder_available,
-    )
+    # 审计 N01：worker 起不来时，语音克隆与 mel 音频分析同时失效，
+    # 但以前健康检查照旧回 healthy，用户/诊断包都看不出来。这里把状态带出来。
+    worker = mel_worker_status()
+    payload = {
+        "status": "healthy" if audio_decoder_available else "degraded",
+        "version": config.APP_VERSION,
+        "device": config.get_device(),
+        "model_loaded": is_embedder_loaded(),
+        "audio_decoder_available": audio_decoder_available,
+        "mel_worker_ok": worker["ok"],
+        "mel_worker_error": worker["last_error"],
+        "auth_disabled": not bool(str(getattr(config, "API_TOKEN", "") or "").strip()),
+    }
+    try:
+        return schemas.HealthResponse(**payload)
+    except Exception:
+        # 老 schema 没有这两个字段时退回原样，别让健康检查 500
+        payload.pop("mel_worker_ok", None)
+        payload.pop("mel_worker_error", None)
+        payload.pop("auth_disabled", None)
+        return schemas.HealthResponse(**payload)
 
 
 @router.get(

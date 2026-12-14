@@ -848,6 +848,7 @@ app.add_middleware(
 # 没有这个头的请求一律 401，写接口也就跟着安全了。
 # 未注入令牌时（本地开发直接跑 uvicorn）跳过校验，保持调试便利。
 _API_TOKEN = str(getattr(config, "API_TOKEN", "") or "").strip()
+_AUTH_DISABLED_LOGGED = False
 _TOKEN_EXEMPT_PREFIXES = (
     "/docs",
     "/openapi.json",
@@ -859,6 +860,15 @@ _TOKEN_EXEMPT_PREFIXES = (
 @app.middleware("http")
 async def require_api_token(request: Request, call_next):
     if not _API_TOKEN:
+        # 审计 B02：以前令牌为空就全放行，且没有任何提示 —— 后端被单独启动时，
+        # 本机任何进程都能读写这个 API。现在保留调试可用性，但每次启动都留明确痕迹，
+        # 并在 /health 里标出 auth_disabled，诊断包/日志一眼能看到。
+        global _AUTH_DISABLED_LOGGED
+        if not _AUTH_DISABLED_LOGGED:
+            _AUTH_DISABLED_LOGGED = True
+            logger.warning(
+                "[鉴权] ECHOMIND_API_TOKEN 未设置：本机 API 未启用令牌校验（仅建议在开发调试时这样跑）"
+            )
         return await call_next(request)
     path = request.url.path or ""
     if request.method == "OPTIONS":

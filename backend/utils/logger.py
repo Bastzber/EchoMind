@@ -58,8 +58,12 @@ def setup_logger(
         datefmt="%Y-%m-%d %H:%M:%S"
     )
     
-    # 控制台处理器
-    console_handler = logging.StreamHandler(sys.stdout)
+    # 审计 N04：worker 子进程用 stdout 跑 pickle RPC，日志绝不能进 stdout。
+    # 以前 StreamHandler(sys.stdout) 让 worker 启动日志（以 [ 开头）混进了 pickle 流，
+    # 父进程 pickle.load 立刻报 UnpicklingError，worker 第一帧就崩 ——
+    # 声音克隆一直「异常退出」的真凶。
+    _worker_mode = any(a in ("--mel-worker", "--omnivoice-worker") for a in sys.argv)
+    console_handler = logging.StreamHandler(sys.stderr if _worker_mode else sys.stdout)
     console_handler.setLevel(level)
     console_handler.setFormatter(formatter)
     logger.addHandler(console_handler)

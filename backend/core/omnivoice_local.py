@@ -227,7 +227,72 @@ def _get_worker() -> subprocess.Popen:
             raise
         logger.info("[OmniVoice] worker 已启动 pid=%s", getattr(_worker, "pid", "?"))
         _write_diag("spawn ok pid=%s" % getattr(_worker, "pid", "?"))
+        # 审计 N04：spawn 后先 ping 一次，确认 RPC 通道干净。
+        # 以前直接发 synth，第一帧被日志污染就 UnpicklingError，界面只显示「异常退出」。
+        ping = _ping_once(_worker, timeout=15.0)
+        if not ping.get("ok"):
+            err = ""
+            try:
+                err = _worker.stderr.read(4000).decode("utf-8", "replace")
+            except Exception:
+                pass
+            _write_diag("ping 失败: %s | stderr: %s" % (ping.get("error"), err[-800:]))
+            _kill_worker()
+            raise RuntimeError(
+                "OmniVoice worker 启动协议检查失败：%s%s"
+                % (ping.get("error") or "未知", ("；stderr: " + err.strip()[-300:]) if err.strip() else "")
+            )
         return _worker
+
+
+def _ping_once(worker: subprocess.Popen, timeout: float = 15.0) -> Dict[str, Any]:
+    """发一个 ping 并等 pong（带超时）。"""
+    try:
+        worker.stdin.write(pickle.dumps({"op": "ping"}))
+        worker.stdin.flush()
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": "写入 ping 失败: %r" % (exc,)}
+    box: Dict[str, Any] = {}
+
+    def _rd() -> None:
+        try:
+            box["reply"] = _read_reply(worker.stdout)
+        except Exception as exc:  # noqa: BLE001
+            box["error"] = repr(exc)
+
+    t = threading.Thread(target=_rd, daemon=True)
+    t.start()
+    t.join(timeout)
+    if t.is_alive():
+        return {"ok": False, "error": "ping 超时（%.0fs）" % timeout}
+    if "error" in box:
+        return {"ok": False, "error": "读 ping 回复失败: " + box["error"]}
+    reply = box.get("reply") or {}
+    if not reply.get("ok"):
+        return {"ok": False, "error": "pong 无效: " + str(reply)[:200]}
+    return reply
+
+
+def _read_reply(stream):
+    """从 worker 的 stdout 读一帧 pickle；混进来的非 pickle 文本行跳过并记录。
+
+    审计 N04：worker 端已经把日志改到 stderr 了，这里再兜一层 ——
+    万一以后又有人在 worker 里 print，至少不会让整条请求崩掉。
+    pickle 帧以 0x80 开头（protocol >= 2），不是就按"垃圾行"读到行尾丢掉。
+    """
+    while True:
+        head = stream.peek(1)[:1] if hasattr(stream, "peek") else b""
+        if not head:
+            raise EOFError("worker stdout 关闭")
+        if not hasattr(stream, "peek") or head[0] == 0x80:
+            return pickle.load(stream)
+        line = stream.readline()
+        if not line:
+            raise EOFError("worker stdout 关闭")
+        try:
+            _write_diag("跳过 worker stdout 噪声: " + line.decode("utf-8", "replace").strip()[:200])
+        except Exception:
+            pass
 
 
 def _rpc(request: Dict[str, Any], timeout: float) -> Dict[str, Any]:
@@ -244,7 +309,7 @@ def _rpc(request: Dict[str, Any], timeout: float) -> Dict[str, Any]:
 
         def _read() -> None:
             try:
-                box["reply"] = pickle.load(worker.stdout)
+                box["reply"] = _read_reply(worker.stdout)
             except Exception as exc:  # worker 挂了
                 box["error"] = repr(exc)
 

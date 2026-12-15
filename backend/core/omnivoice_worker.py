@@ -103,9 +103,36 @@ def _handle(req: dict) -> dict:
     return {"ok": True, "pcm": pcm, "sample_rate": sample_rate}
 
 
+def _claim_rpc_stdout():
+    """把真正的 stdout 拿在手里当 RPC 通道，再把 fd 1 重定向到 stderr。
+
+    审计 N04：worker 的协议跑在 stdout 上，而任何 print / logging / 第三方进度条
+    都会往 stdout 写，第一帧就变成非 pickle 字节（实测以 '[' 开头）→ 父进程
+    pickle.load 报 UnpicklingError，worker 立刻退出，声音克隆永远失败。
+    这里在 worker 一开始就：
+      1 dup 一份原始 fd 1 作为**只属于 RPC 的写端**
+      2 把 fd 1 重定向到 fd 2（stderr）—— 之后所有 print/logging 都进 stderr
+      3 sys.stdout 指向 stderr，Python 层也一致
+    这样无论谁往 stdout 写日志，都污染不到 RPC 通道。
+    """
+    # main.py 顶部已经抢过一次（在模块级日志之前），有就复用那个 fd
+    rpc_fd = getattr(sys, "_echomind_rpc_fd", None)
+    if rpc_fd is None:
+        rpc_fd = os.dup(1)
+    try:
+        os.dup2(2, 1)
+    except Exception:
+        pass
+    try:
+        sys.stdout = sys.stderr
+    except Exception:
+        pass
+    return os.fdopen(rpc_fd, "wb", buffering=0)
+
+
 def _main() -> None:
+    stdout = _claim_rpc_stdout()
     stdin = sys.stdin.buffer
-    stdout = sys.stdout.buffer
     while True:
         try:
             req = pickle.load(stdin)
@@ -122,7 +149,8 @@ def _main() -> None:
             except Exception:
                 pass
         try:
-            pickle.dump(reply, stdout)
+            payload = pickle.dumps(reply, protocol=4)
+            stdout.write(payload)
             stdout.flush()
         except Exception:
             return

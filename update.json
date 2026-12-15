@@ -20,10 +20,10 @@
     "sha256": "b2086f5ce7efa57733970b4dcd7ae9ade6072c1c28d9bc1cbd76179e760d7b8d"
   },
   "incremental": {
-    "name": "EchoMind-update-r40.zip",
-    "size_bytes": 73928256,
+    "name": "EchoMind-update-r41.zip",
+    "size_bytes": 73932723,
     "size_text": "70.5 MB",
-    "sha256": "7a1e4b690b14fabfda9a0b55914a6ee8d8de49a7c1567069180e8e24ccd780cb",
+    "sha256": "4a58e39d8f1a6707b0e33559b154c1cd57f2f9d970a74fbfc9316e7eca4e781a",
     "install": "设置 → 关于与更新 → 安装本地更新包"
   }
 }

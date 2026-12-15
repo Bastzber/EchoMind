@@ -249,7 +249,7 @@ def _warm_mel_worker(w, timeout=60.0):
 
         def _rd():
             try:
-                box["r"] = pickle.load(w.stdout)
+                box["r"] = _read_mel_frame(w.stdout)
             except Exception as e:
                 box["e"] = repr(e)
 
@@ -368,6 +368,23 @@ def _mel_round_trip(paths, sample_rate, max_samples, timeout):
         return _mel_round_trip_locked(paths, sample_rate, max_samples, timeout)
 
 
+def _read_mel_frame(stream):
+    """读 worker 的一帧 pickle 回复；跳过混进来的文本行（审计 N04 父进程侧兜底）。"""
+    while True:
+        head = stream.peek(1)[:1] if hasattr(stream, "peek") else b""
+        if not head:
+            raise EOFError("worker stdout 关闭")
+        if not hasattr(stream, "peek") or head[0] == 0x80:
+            return pickle.load(stream)
+        line = stream.readline()
+        if not line:
+            raise EOFError("worker stdout 关闭")
+        try:
+            _log_worker("跳过 worker stdout 噪声: " + line.decode("utf-8", "replace").strip()[:200])
+        except Exception:
+            pass
+
+
 def _mel_round_trip_locked(paths, sample_rate, max_samples, timeout):
     import time as _time
 
@@ -420,7 +437,7 @@ def _mel_round_trip_locked(paths, sample_rate, max_samples, timeout):
 
         def _rd():
             try:
-                box["r"] = pickle.load(w.stdout)
+                box["r"] = _read_mel_frame(w.stdout)
             except Exception as e:
                 box["e"] = repr(e)
                 try:

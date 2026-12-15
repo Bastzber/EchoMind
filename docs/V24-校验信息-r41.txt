@@ -1,0 +1,33 @@
+EchoMind 测试版 V24 · 构建 r41
+生成时间：2026-12-15 10:20（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r41.zip
+大小：70.5 MB（73932723 字节）
+sha256：4a58e39d8f1a6707b0e33559b154c1cd57f2f9d970a74fbfc9316e7eca4e781a
+version / baseVersion：0.4.0-beta.24-r41 / 0.4.0-beta.24
+
+本轮修 N04（OmniVoice worker 启动后立刻退出，pickle 流被日志污染）：
+
+根因（用户日志 + 源码确认）
+  2026-12-15 09:29:45 spawn ok pid=16472
+  2026-12-15 09:29:47 worker 退出: UnpicklingError("invalid load key, '['.")
+  两个 worker 都用 stdin/stdout 跑 pickle RPC，而后端 logger 的 StreamHandler 指向
+  sys.stdout（utils/logger.py）。worker 是同一个 exe 加参数启动的，主模块导入时
+  日志已经装到 stdout 上 —— 启动期任何一条 [INFO]/[Main] 都会被写进 RPC 管道，
+  父进程 pickle.load 读到 '[' → 第二秒就崩。
+
+修法（四层）
+  1 main.py 顶部（在模块级导入/日志之前）：识别 --mel-worker / --omnivoice-worker，
+    os.dup(1) 保存原始 stdout 到 sys._echomind_rpc_fd，再 os.dup2(2,1) 把 fd1 改指 stderr，
+    sys.stdout 也指向 stderr —— 之后所有 print/logging/第三方进度条都进 stderr。
+  2 utils/logger.py：worker 模式下 StreamHandler 直接挂 sys.stderr（双保险）。
+  3 两个 worker 的 _main 复用已抢到的 fd（没有就自己 dup），RPC 只写这个 fd；
+    pickle 用 protocol=4 写出，首字节固定 0x80。
+  4 父进程（embedder / omnivoice_local）读回复时跳过非 pickle 行并记日志；
+    Omnivoice spawn 后先发 ping 等 pong（15s），失败就把 stderr 一起报出来。
+
+实测
+  · 源码模式 OmniVoice worker：ping 返回 {'ok': True, 'sample_rate': 24000}，stdout 首字节 0x80（之前是 0x5b '['）
+  · 打包后的 soundbot-backend.exe --omnivoice-worker：同样 ping 成功，首字节 0x80
+  · mel worker 启动 6 秒仍存活，stdout 无任何字节（只有 stderr 的 faulthandler 行）

@@ -18,6 +18,20 @@
 """FastAPI 后端服务，用于音效管理器的 AI 语义搜索功能。"""
 
 import os
+import sys as _sys_boot
+
+# 审计 N04：worker 子进程的 stdio 就是 pickle RPC 通道，日志/print 混进去会让
+# 第一帧直接 UnpicklingError。必须在**任何模块级导入或日志之前**把 fd 1 改成 stderr，
+# 原始 stdout 的副本留给 worker 当 RPC 写端（存到 sys._echomind_rpc_fd）。
+if any(_arg in ("--mel-worker", "--omnivoice-worker") for _arg in _sys_boot.argv):
+    try:
+        _rpc_fd = os.dup(1)
+        os.dup2(2, 1)
+        _sys_boot.stdout = _sys_boot.stderr
+        _sys_boot._echomind_rpc_fd = _rpc_fd
+    except Exception:
+        pass
+
 import re
 import hmac
 import time

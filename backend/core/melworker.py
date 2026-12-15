@@ -194,7 +194,30 @@ def _diag(msg: str) -> None:
         pass
 
 
+def _claim_rpc_stdout():
+    """和 omnivoice_worker 同样的处理：把原始 stdout 留给 RPC，fd 1 改指向 stderr。
+
+    审计 N04 的根因在 mel worker 身上同样成立 —— 只要 transformers 或 logging
+    往 stdout 写一行，pickle 流就废了。这里一并堵死。
+    """
+    import os as _os
+
+    rpc_fd = getattr(sys, "_echomind_rpc_fd", None)
+    if rpc_fd is None:
+        rpc_fd = _os.dup(1)
+    try:
+        _os.dup2(2, 1)
+    except Exception:
+        pass
+    try:
+        sys.stdout = sys.stderr
+    except Exception:
+        pass
+    return _os.fdopen(rpc_fd, "wb", buffering=0)
+
+
 def _main() -> None:
+    rpc_out = _claim_rpc_stdout()
     _diag('worker 启动')
     for name in ('cffi', 'miniaudio'):
         try:
@@ -247,8 +270,8 @@ def _main() -> None:
             vec = _forward_one(model, feats)
             results[path] = vec if vec is not None else {"error": "forward_none"}
         try:
-            sys.stdout.buffer.write(pickle.dumps(results))
-            sys.stdout.buffer.flush()
+            rpc_out.write(pickle.dumps(results, protocol=4))
+            rpc_out.flush()
         except BrokenPipeError:
             break
 

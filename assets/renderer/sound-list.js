@@ -301,7 +301,14 @@ function applyClickSelection(sound, index, event) {
     refreshSelectionUI();
 }
 
-function renderSoundList(filter = '', sounds = soundData) {
+// 审计 R02：长列表分批挂 DOM，避免一次把几万行塞进页面把渲染进程撑爆（OOM）。
+// 每批 120 行，最多挂 2000 行；到上限后底部提示用搜索/筛选缩小范围。
+const SOUND_RENDER_BATCH = 120;
+const SOUND_RENDER_CAP = 2000;
+let renderedSoundCount = 0;
+let renderedSoundTotal = 0;
+
+function renderSoundList(filter = '', sounds = soundData, options = {}) {
     // 换数据源就退出「待归类」模式（同一份数组重绘则保持不变）
     if (typeof window !== 'undefined' && sounds !== window.__unclassifiedSounds) {
         window.__unclassifiedMode = false;
@@ -311,8 +318,16 @@ function renderSoundList(filter = '', sounds = soundData) {
         window.__recentMode = false;
         window.__recentEmpty = false;
     }
+    const previousRenderArgs = lastRenderArgs;
     lastRenderArgs = { filter, sounds };
     const container = document.getElementById('soundList');
+    // 审计 R02：清空列表前先释放旧 canvas 的画布内存（大量波形时降内存峰值）
+    try {
+        container.querySelectorAll('canvas').forEach(canvas => {
+            canvas.width = 0;
+            canvas.height = 0;
+        });
+    } catch (_e) { /* 忽略 */ }
     container.innerHTML = '';
     applyViewMode();
     
@@ -322,6 +337,16 @@ function renderSoundList(filter = '', sounds = soundData) {
     );
     filteredSounds = sortSounds(filteredSounds);
     lastRenderedSounds = filteredSounds;
+    const renderLimit = Math.min(filteredSounds.length, SOUND_RENDER_CAP);
+    // 同一份数据源重绘（改标签/描述等）保留已挂载行数，别把用户滚下去的半截列表缩回去
+    const sameSource = !!previousRenderArgs
+        && previousRenderArgs.sounds === sounds
+        && previousRenderArgs.filter === filter;
+    const keepPrevious = (!!options.preserveRendered || sameSource) && renderedSoundCount > 0;
+    renderedSoundCount = keepPrevious
+        ? Math.min(renderLimit, Math.max(renderedSoundCount, SOUND_RENDER_BATCH))
+        : Math.min(renderLimit, SOUND_RENDER_BATCH);
+    renderedSoundTotal = filteredSounds.length;
     
     // 空状态提示 - 区分无文件和搜索无结果
     if (filteredSounds.length === 0) {
@@ -342,12 +367,14 @@ function renderSoundList(filter = '', sounds = soundData) {
     }
     
     if (viewMode === 'card') {
-        renderSoundCards(container, filteredSounds);
+        renderSoundCards(container, filteredSounds.slice(0, renderedSoundCount));
+        updateSoundListFooter();
         if (typeof refreshSelectionUI === 'function') refreshSelectionUI();
         return;
     }
 
-    filteredSounds.forEach(sound => {
+    window.__soundRowRenderer = (sourceSounds, from, to) => {
+    sourceSounds.slice(from, to).forEach(sound => {
         const row = document.createElement('div');
         row.className = `sound-row flex items-center px-4 py-3 border-b cursor-pointer ${selectedSounds.has(sound.id) ? 'selected' : ''}`;
         row.style.borderColor = 'var(--border-color)';
@@ -427,6 +454,11 @@ function renderSoundList(filter = '', sounds = soundData) {
                             ${sound.keywordOnly ? '<span style="color: #f59e0b;">关键词</span>' : ''}
                         </div>
                     ` : ''}
+                    ${(sound.matchMode === 'partial' && Array.isArray(sound.missingTokens) && sound.missingTokens.length)
+                        ? `<span class="px-1.5 py-0.5 rounded text-[10px] shrink-0" style="background: rgba(245,158,11,.16); color: #fbbf24;" title="命中：${escapeHtml((sound.matchedTokens || []).join('、'))}；未命中：${escapeHtml(sound.missingTokens.join('、'))}">仅含 ${escapeHtml((sound.matchedTokens || []).join('、'))}</span>`
+                        : (Array.isArray(sound.matchedTokens) && sound.matchedTokens.length > 1
+                            ? `<span class="px-1.5 py-0.5 rounded text-[10px] shrink-0" style="background: rgba(34,197,94,.14); color: #4ade80;" title="命中的词">命中 ${escapeHtml(sound.matchedTokens.join('、'))}</span>`
+                            : '')}
                     ${indexFailureBadge(sound)}
                 </div>
 
@@ -526,17 +558,67 @@ function renderSoundList(filter = '', sounds = soundData) {
         
         container.appendChild(row);
     });
+    };
+    window.__soundRowRenderer(filteredSounds, 0, renderedSoundCount);
     
     lucide.createIcons();
-    drawMiniWaveforms(filteredSounds);
+    drawMiniWaveforms(filteredSounds.slice(0, renderedSoundCount));
+    updateSoundListFooter();
     if (typeof refreshSelectionUI === 'function') refreshSelectionUI();
 }
 
+function updateSoundListFooter() {
+    const container = document.getElementById('soundList');
+    if (!container) return;
+    container.querySelectorAll('.sound-list-footer').forEach(el => el.remove());
+    if (!lastRenderedSounds || !lastRenderedSounds.length) return;
+    const total = lastRenderedSounds.length;
+    const mounted = renderedSoundCount;
+    if (mounted >= total) return;
+    const footer = document.createElement('div');
+    footer.className = 'sound-list-footer px-4 py-3 text-xs opacity-50 text-center';
+    if (mounted >= SOUND_RENDER_CAP) {
+        footer.textContent = '已显示前 ' + mounted + ' 条（共 ' + total + ' 条）—— 列表过长已限制挂载，请输入关键词缩小范围';
+    } else {
+        footer.textContent = '已显示 ' + mounted + ' / ' + total + ' 条，继续向下滚动加载更多';
+    }
+    container.appendChild(footer);
+}
+
+// 滚动到底部时由 app-data.js 调用：往 DOM 追加下一批（不重新拉数据）
+window.extendSoundListRender = function extendSoundListRender(step) {
+    const container = document.getElementById('soundList');
+    if (!container || !Array.isArray(lastRenderedSounds)) return false;
+    const limit = Math.min(lastRenderedSounds.length, SOUND_RENDER_CAP);
+    if (renderedSoundCount >= limit) return false;
+    container.querySelectorAll('.sound-list-footer').forEach(el => el.remove());
+    const previous = renderedSoundCount;
+    const next = Math.min(limit, previous + (Number(step) > 0 ? Number(step) : SOUND_RENDER_BATCH));
+    if (viewMode === 'card') {
+        renderSoundCards(container, lastRenderedSounds.slice(previous, next));
+    } else if (typeof window.__soundRowRenderer === 'function') {
+        window.__soundRowRenderer(lastRenderedSounds, previous, next);
+    }
+    renderedSoundCount = next;
+    if (viewMode !== 'card') {
+        try { lucide.createIcons(); } catch (_e) { /* 忽略 */ }
+        drawMiniWaveforms(lastRenderedSounds.slice(previous, next));
+    }
+    updateSoundListFooter();
+    return true;
+};
+
+window.soundListRenderCapped = function soundListRenderCapped() {
+    return renderedSoundTotal > SOUND_RENDER_CAP && renderedSoundCount >= SOUND_RENDER_CAP;
+};
+
 function drawMiniWaveforms(renderedSounds = lastRenderedSounds, options = {}) {
     const renderedSoundMap = new Map((renderedSounds || []).map(sound => [String(sound.id), sound]));
+    const onlyIds = new Set(renderedSoundMap.keys());
 
     document.querySelectorAll('.mini-waveform').forEach(canvas => {
         const soundId = String(canvas.dataset.id);
+        if (onlyIds.size && !onlyIds.has(soundId)) return;
         const sound = renderedSoundMap.get(soundId) || soundData.find(s => String(s.id) === soundId);
         drawMiniWaveformCanvas(canvas, sound);
     });

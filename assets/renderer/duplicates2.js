@@ -546,7 +546,7 @@ async function loadFilesFromDatabase({ reset = true, tag = null } = {}) {
             await loadFolderStats(false);
         }
         updateCategoryData();
-        renderSoundList();
+        renderSoundList('', soundData, { preserveRendered: !reset });
         // 换数据源（reset）要回到顶部；往下翻页（append）不能动滚动位置
         if (reset) {
             const listEl = document.getElementById('soundList');

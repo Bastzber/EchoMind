@@ -121,6 +121,13 @@ async def search_audio(request: schemas.SearchRequest):
                     "score_weights": r.metadata.get("score_weights", {
                         "audio": 0.55, "text": 0.30, "keyword": 0.15,
                     }),
+                    # 审计 R04：多词查询命中情况（前端标注「仅含 xx」/命中词）
+                    "matched_tokens": r.metadata.get("matched_tokens", []),
+                    "missing_tokens": r.metadata.get("missing_tokens", []),
+                    "match_mode": r.metadata.get("match_mode", ""),
+                    "match_level": r.metadata.get("match_level", ""),
+                    "query_mode": r.metadata.get("query_mode", ""),
+                    "semantic_score": r.metadata.get("semantic_score", 0.0),
                 }
             ))
 

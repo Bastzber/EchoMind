@@ -9,6 +9,10 @@ function openInExplorer(sound) {
         return;
     }
     window.electronAPI.fileImport.revealInExplorer(sound.filePath).then((r) => {
+        if (r && r.fallback === 'opened-dir') {
+            showNotification('文件已改名或移动，已打开所在目录', 'info', 3500);
+            return;
+        }
         if (r && !r.success) showNotification(r.error || '无法定位文件', 'error');
     }).catch((err) => showNotification('打开失败: ' + (err.message || err), 'error'));
 }

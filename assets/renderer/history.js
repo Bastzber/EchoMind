@@ -23,7 +23,11 @@ function rememberSearch(query) {
     const list = readHistory('search').filter(item => item !== text);
     list.unshift(text);
     writeHistory('search', list);
-    renderSearchHistoryMenu();
+    // 审计 R03：只有历史浮层本来就是打开状态才刷新它。
+    // 回车搜索时 runKeywordSearch 先隐藏浮层、再 rememberSearch，
+    // 以前这里无条件重绘会把浮层又弹回来，挡住结果。
+    const menu = document.getElementById('searchHistoryMenu');
+    if (menu && !menu.classList.contains('hidden')) renderSearchHistoryMenu();
 }
 
 function rememberEvent(kind, sound, label) {

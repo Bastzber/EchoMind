@@ -40,6 +40,7 @@ _FILES_SNAPSHOT_TTL = 300.0
 _GLOBAL_QUERY_CACHE = None
 
 from core.searcher import SearchResult, build_chroma_where
+from core.search_query import parse_query, match_query
 
 logger = logging.getLogger(__name__)
 
@@ -482,6 +483,87 @@ class FileSnapshotMixin:
                 )
             )
         return results
+    def _structured_keyword_search(
+        self,
+        query: str,
+        filters: Optional[Dict[str, Any]] = None,
+        files_snapshot: Optional[List[Dict[str, Any]]] = None,
+    ) -> Tuple[List[SearchResult], List[SearchResult]]:
+        """审计 R04：空格=AND / | 或 OR = 任意 / 引号 = 短语。
+
+        返回 (全部词命中, 部分命中)。部分命中带 `match_mode=partial` 和
+        `matched_tokens`/`missing_tokens`，前端据此标注「仅含 xx」并排在后面。
+        """
+        spec = parse_query(query)
+        if not spec.required_terms:
+            return [], []
+        all_files = files_snapshot if files_snapshot is not None else self._get_all_files(filters)
+        total_terms = len(spec.required_terms)
+        full_entries = []
+        partial_entries = []
+
+        for metadata in all_files:
+            hay = metadata.get("_haystack") or ""
+            if not hay:
+                hay = (
+                    str(metadata.get("filename") or "") + "|"
+                    + str(metadata.get("file_path") or metadata.get("path") or "") + "|"
+                    + str(metadata.get("metadata_tags") or metadata.get("tags") or "") + "|"
+                    + str(metadata.get("ai_description") or "")
+                ).lower()
+            ok, matched, missing = match_query(spec, hay)
+            if not matched:
+                continue
+
+            filename_lower = metadata.get("_filename_lower") or str(metadata.get("filename") or "").lower()
+            if not metadata.get("_filename_base"):
+                filename_base = filename_lower.rsplit(".", 1)[0] if "." in filename_lower else filename_lower
+            else:
+                filename_base = metadata["_filename_base"]
+            filename_hits = sum(
+                1 for term in matched if term in filename_base or term in filename_lower
+            )
+
+            if ok:
+                coverage = filename_hits / max(1, total_terms)
+                score = min(1.0, 0.88 + 0.10 * coverage)
+                if filename_hits == total_terms:
+                    score = max(score, 0.97)
+                level = "exact" if filename_hits == total_terms else "partial"
+                full_entries.append((score, metadata, matched, missing, level))
+            else:
+                coverage = len(matched) / max(1, total_terms)
+                score = 0.45 + 0.25 * coverage + (0.03 if filename_hits else 0.0)
+                partial_entries.append((min(0.70, score), metadata, matched, missing, "weak"))
+
+        full_entries.sort(key=lambda item: item[0], reverse=True)
+        partial_entries.sort(key=lambda item: (len(item[2]), item[0]), reverse=True)
+
+        def _build(entries, is_full: bool) -> List[SearchResult]:
+            built = []
+            for score, metadata, matched, missing, level in entries:
+                built.append(SearchResult(
+                    file_path=metadata.get("file_path", ""),
+                    filename=metadata.get("filename", ""),
+                    similarity=float(score),
+                    duration=metadata.get("duration", 0.0) or 0.0,
+                    format=metadata.get("format", "") or "",
+                    metadata={
+                        **metadata,
+                        "match_level": level,
+                        "keyword_score": float(score),
+                        "semantic_score": 0.0,
+                        "search_layer": 1 if is_full else 2,
+                        "match_mode": "full" if is_full else "partial",
+                        "matched_tokens": list(matched),
+                        "missing_tokens": list(missing),
+                        "query_mode": spec.mode,
+                    },
+                ))
+            return built
+
+        return _build(full_entries[:2000], True), _build(partial_entries[:300], False)
+
     def _keyword_search_from_snapshot(
         self,
         query: str,
@@ -493,6 +575,13 @@ class FileSnapshotMixin:
         SQLite read and O(files × expanded terms) matching stay off the event
         loop.  Exact and expanded branches intentionally share the same list.
         """
+        spec = parse_query(query)
+        if spec.is_structured:
+            files_snapshot = self._get_all_files(filters)
+            full_results, partial_results = self._structured_keyword_search(
+                query, filters, files_snapshot=files_snapshot
+            )
+            return [query], full_results, partial_results
         expanded_queries = list(self._text_processor.expand_query(query))
         if query not in expanded_queries:
             expanded_queries.insert(0, query)

@@ -133,6 +133,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
   },
 
+  // 渲染进程崩溃自动重载后的恢复通知（审计 R01）
+  recovery: {
+    onRendererRecovered: (callback) => {
+      const handler = (_event, payload) => callback(payload);
+      ipcRenderer.on('renderer-recovered', handler);
+      return () => ipcRenderer.removeListener('renderer-recovered', handler);
+    }
+  },
+
   // 崩溃记录（本地聚类；只有用户点按钮才把报告复制出去，绝不自动上传）
   crashes: {
     summary: () => ipcRenderer.invoke('crash-report:summary'),

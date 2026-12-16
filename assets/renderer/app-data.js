@@ -1029,6 +1029,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     const searchInputEl = document.getElementById('searchInput');
     const runKeywordSearch = async () => {
         document.getElementById('searchHistoryMenu')?.classList.add('hidden');
+        // 审计 R03：回车后收起浮层并让输入框失焦，否则浮层会继续挡住结果
+        try { searchInputEl.blur(); } catch (_e) { /* 忽略 */ }
     const query = searchInputEl.value.trim();
         activeUserFolder = null; // 搜索/清空都会换列表，移出入口不再适用
         setSidebarView(null);
@@ -1140,6 +1142,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                     semanticScore: r.metadata?.semantic_score,
                     keywordScore: r.metadata?.keyword_score,
                     keywordOnly: r.metadata?.keyword_only,
+                    matchMode: r.metadata?.match_mode || '',
+                    matchedTokens: r.metadata?.matched_tokens || [],
+                    missingTokens: r.metadata?.missing_tokens || [],
                     aiDescription: r.metadata?.ai_description || '',
                     lastModified: new Date()
                 };
@@ -1153,7 +1158,7 @@ document.addEventListener('DOMContentLoaded', async () => {
                 return;
             }
             allSearchResults = (allSearchResults || []).concat(extra);
-            renderSoundList('', allSearchResults);
+            renderSoundList('', allSearchResults, { preserveRendered: true });
             void hydrateResultMeta(extra).then((changed) => {
                 if (changed) renderSoundList('', allSearchResults);
             });
@@ -1224,6 +1229,9 @@ document.addEventListener('DOMContentLoaded', async () => {
                         semanticScore: r.metadata?.semantic_score,
                         keywordScore: r.metadata?.keyword_score,
                         keywordOnly: r.metadata?.keyword_only,
+                        matchMode: r.metadata?.match_mode || '',
+                        matchedTokens: r.metadata?.matched_tokens || [],
+                        missingTokens: r.metadata?.missing_tokens || [],
                         aiDescription: r.metadata?.ai_description || '',
                         lastModified: new Date()
                     };
@@ -1242,7 +1250,8 @@ document.addEventListener('DOMContentLoaded', async () => {
                 hasMoreResults = currentSearchPage < result.total_pages;
                         
                 // 渲染结果
-                renderSoundList('', allSearchResults);
+                document.getElementById('searchHistoryMenu')?.classList.add('hidden');
+                renderSoundList('', allSearchResults, { preserveRendered: !isNewSearch });
                 // 本地搜索同样只有文件名和分数：批量补描述和系统标签
                 void hydrateResultMeta(allSearchResults).then((changed) => {
                     if (changed && currentSearchQuery === query) renderSoundList('', allSearchResults);
@@ -1275,6 +1284,11 @@ document.addEventListener('DOMContentLoaded', async () => {
         queueVisibleWaveformLoad(lastRenderedSounds);
         const { scrollTop, scrollHeight, clientHeight } = soundListContainer;
         const nearBottom = scrollTop + clientHeight >= scrollHeight - 100;
+        // 审计 R02：先往 DOM 追加下一批已加载的行；挂到上限后不再继续拉后端分页
+        if (nearBottom && typeof window.extendSoundListRender === 'function') {
+            if (window.extendSoundListRender()) return;
+        }
+        if (typeof window.soundListRenderCapped === 'function' && window.soundListRenderCapped()) return;
         // AI 搜索结果模式：分批追加渲染，不再触发搜索框/数据库分页（避免结果被覆盖丢失）
         if (aiResultMode && allSearchResults.length > 0) {
             if (nearBottom && aiRenderedCount < allSearchResults.length) {

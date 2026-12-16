@@ -1,0 +1,44 @@
+EchoMind 测试版 V24 · 构建 r42
+生成时间：2026-12-16 20:55（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r42.zip
+大小：70.5 MB（73946860 字节）
+sha256：be6e08d42220e4ba194a898fd2ea099851913297afea3bd6b23afcacf64f6c30
+version / baseVersion：0.4.0-beta.24-r42 / 0.4.0-beta.24
+
+本轮修审计 20261216-01（R01-R04）：
+
+R01 渲染进程崩溃自动恢复
+  · 根因：主窗口 transparent:true，渲染进程 OOM/崩溃后无内容可画 → 整窗透明透出桌面。
+  · main.js render-process-gone：先 setBackgroundColor('#0b0c10') 防止透明；记录 reason/exitCode/
+    窗口尺寸/渲染进程内存到 crashes.jsonl；自动 reload，恢复后通知渲染层刷新列表。
+  · 5 分钟内连续 3 次崩溃 → 弹窗「界面进程反复崩溃」，可选重启软件 / 复制诊断信息。
+
+R02 渲染进程 OOM 防护
+  · 主进程每 30 秒采样 app.getAppMetrics()，渲染进程 >1.5GB 打 [Memory] 日志；
+    崩溃记录附带 rendererMemory。
+  · 列表分批挂 DOM：每批 120 行、最多 2000 行（滚动到底再追加），清空时释放旧 canvas 画布；
+    到达上限停止继续拉分页并提示用搜索缩小范围。
+  · 防抖后的库变更刷新不再一次重绘全部行。
+
+R03 搜索历史浮层
+  · rememberSearch() 只在浮层已经打开时刷新它（不再无条件重开）；
+  · 回车搜索时隐藏浮层并 blur 输入框；结果渲染完成再兜底隐藏一次。
+
+R04 多关键词“同时包含”
+  · 新语法：空格/下划线/连字符 = AND（全部命中），| 或 OR = 任意命中，"" / “” / 「」 = 短语。
+  · 关键词层：全部命中优先、部分命中带 match_mode=partial + matched_tokens/missing_tokens 排后。
+  · 语义层（CLAP 音频 + 文本向量）多词查询改为逐词编码，AND 取最低分、OR 取最高分，
+    不再由单个词主导整句向量；BGE/FTS 单向量快通道对多词查询不再绕过上述逻辑。
+  · 前端结果行显示「命中 舒缓、温柔」/「仅含 舒缓」；搜索框 placeholder 写明语法。
+  · 另：reveal-in-explorer 文件不存在改开所在目录时写日志并弹「文件已改名或移动，已打开所在目录」。
+
+实测（win-unpacked r42）
+  · 崩溃恢复：杀掉 renderer 进程后自动重载，页面恢复，列表 120 行，crash 记录带 reason/bounds/内存(423MB)。
+  · 搜索「舒缓 温柔」：前 3 条为同时命中（命中 舒缓、温柔），部分命中显示「仅含 舒缓」并排后；
+    65,113 条库实测。「舒缓|温柔」返回任意命中；"钢琴舒缓" 短语命中 6 条；单关键词行为不变。
+  · 搜索历史：打开浮层（1 条种子数据）→ 输入「柔和」回车 → 浮层 hidden，输入框失焦。
+  · 20 次列表重载：首轮 WS 340MB→603MB（含预热），第二轮 20 次 580→597MB，增量收敛；
+    JS heap 81MB、DOM 6353 节点、canvases 121（上限内）。
+  · Python 搜索相关测试 16 项全过；新增 tests/test_search_query.py 9 项全过。

@@ -743,6 +743,15 @@ try {
     });
 } catch (_e) { /* 旧版本没有这个接口 */ }
 
+// 界面进程崩溃后自动重载的恢复通知（审计 R01）：刷新列表与目录统计
+try {
+    window.electronAPI?.recovery?.onRendererRecovered?.(() => {
+        try { if (typeof loadFilesFromDatabase === 'function') loadFilesFromDatabase({ reset: true }); } catch (_e) {}
+        try { if (typeof loadFolderStats === 'function') loadFolderStats(true); } catch (_e) {}
+        try { showNotification?.('界面进程已自动恢复', 'info', 3000); } catch (_e) {}
+    });
+} catch (_e) { /* 旧版本没有这个接口 */ }
+
 // 外部变更（另一个窗口、后台任务、直接改库）删掉的记录，列表不会自己消失 ——
 // 审计 F03：删完记录打开还挂着红色「无法索引」，点播放才 404。
 // 这里在窗口聚焦时用一次极轻的计数比对（/db/stats 只查 COUNT），

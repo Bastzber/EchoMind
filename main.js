@@ -3596,8 +3596,126 @@ ipcMain.handle('dialog-save', async (event, options) => {
   process.on('unhandledRejection', (reason) => {
     recordCrash('unhandledRejection', reason);
   });
-  app.on('render-process-gone', (_event, _webContents, details) => {
+  // ===== 审计 R01/R02：渲染进程崩溃恢复 + 内存监控 =====
+  // 主窗口是 transparent:true，渲染进程一崩就没有任何内容可画，整窗透明透出桌面。
+  // 这里记录崩溃原因、把窗口先涂成不透明、自动重载；5 分钟内连续 3 次则弹窗
+  // 让用户选择重启或复制诊断信息，不再无限重载。
+  const RENDERER_CRASH_WINDOW_MS = 5 * 60 * 1000;
+  const RENDERER_CRASH_LIMIT = 3;
+  let rendererCrashTimes = [];
+  let lastRendererMemory = [];
+
+  const readRendererMemory = () => {
+    try {
+      const metrics = app.getAppMetrics() || [];
+      const snapshot = metrics
+        .filter((m) => m && (m.type === 'Tab' || m.type === 'Renderer'))
+        .map((m) => ({
+          pid: m.pid,
+          type: m.type,
+          workingSetMB: Math.round(((m.memory && m.memory.workingSetSize) || 0) / 1024),
+          peakWorkingSetMB: Math.round(((m.memory && m.memory.peakWorkingSetSize) || 0) / 1024),
+        }));
+      if (snapshot.length) lastRendererMemory = snapshot;
+      const worst = snapshot.reduce((max, item) => Math.max(max, item.workingSetMB), 0);
+      if (worst >= 1536) {
+        console.warn('[Memory] 渲染进程内存偏高: ' + JSON.stringify(snapshot));
+      }
+      return snapshot;
+    } catch (_e) {
+      return [];
+    }
+  };
+  const memoryTimer = setInterval(readRendererMemory, 30 * 1000);
+  if (memoryTimer.unref) memoryTimer.unref();
+
+  const handleRendererCrash = async (details) => {
+    const reason = String((details && details.reason) || 'unknown');
+    const exitCode = details && details.exitCode != null ? details.exitCode : '';
+    const now = Date.now();
+    rendererCrashTimes = rendererCrashTimes.filter((t) => now - t < RENDERER_CRASH_WINDOW_MS);
+    rendererCrashTimes.push(now);
+    const crashCount = rendererCrashTimes.length;
+    let bounds = null;
+    try { if (mainWindow && !mainWindow.isDestroyed()) bounds = mainWindow.getBounds(); } catch (_e) { /* 忽略 */ }
+    recordCrash(
+      'render-process-gone',
+      new Error('渲染进程退出 reason=' + reason + ' code=' + exitCode),
+      {
+        action: 'render-process-gone',
+        extra: {
+          reason,
+          exitCode,
+          crashCountInWindow: crashCount,
+          windowBounds: bounds,
+          rendererMemory: lastRendererMemory,
+        },
+      }
+    );
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    // 先把窗口背景变成不透明深色，避免「透明窗口 + 无渲染」看起来像界面消失了
+    try { mainWindow.setBackgroundColor('#0b0c10'); } catch (_e) { /* 忽略 */ }
+
+    if (crashCount >= RENDERER_CRASH_LIMIT) {
+      try {
+        const choice = await dialog.showMessageBox(mainWindow, {
+          type: 'error',
+          title: 'EchoMind 界面进程反复崩溃',
+          message: '界面进程在 5 分钟内崩溃了 ' + crashCount + ' 次',
+          detail: '已停止自动重载。可以复制诊断信息发给开发者，或立即重启软件。',
+          buttons: ['重启软件', '复制诊断信息', '取消'],
+          defaultId: 0,
+          cancelId: 2,
+          noLink: true,
+        });
+        if (choice.response === 0) {
+          app.relaunch();
+          app.exit(0);
+          return;
+        }
+        if (choice.response === 1) {
+          try {
+            const text = crashStore.reportText(app.getPath('userData'), crashMeta());
+            clipboard.writeText(text);
+            await dialog.showMessageBox(mainWindow, {
+              type: 'info', title: '诊断信息已复制',
+              message: '诊断信息已复制到剪贴板，可以直接粘贴给开发者。',
+              buttons: ['好'],
+            });
+          } catch (_e) { /* 忽略 */ }
+        }
+      } catch (_e) { /* 弹窗失败就保持不透明窗口，用户仍可手动关闭 */ }
+      return;
+    }
+
+    try {
+      rendererBridgeReady = false;
+      rendererPreloadFailure = null;
+      mainWindow.webContents.once('did-finish-load', () => {
+        try { mainWindow.setBackgroundColor('#00000000'); } catch (_e) { /* 忽略 */ }
+        // 等页面初始化完成再通知刷新列表（页面本身也会重新加载）
+        setTimeout(() => {
+          try {
+            if (mainWindow && !mainWindow.isDestroyed()) {
+              mainWindow.webContents.send('renderer-recovered', { crashCount });
+            }
+          } catch (_e) { /* 忽略 */ }
+        }, 1500);
+      });
+      mainWindow.webContents.reload();
+      console.warn('[Crash] 界面进程崩溃（reason=' + reason + '），已自动重载');
+    } catch (error) {
+      console.error('[Crash] 自动重载渲染进程失败:', error);
+    }
+  };
+
+  app.on('render-process-gone', (_event, webContents, details) => {
     // 渲染层崩溃（白屏）：reason 是 crashed / oom / killed 之类
+    const isMainWindow = !!(mainWindow && !mainWindow.isDestroyed() && webContents === mainWindow.webContents);
+    if (isMainWindow) {
+      handleRendererCrash(details).catch((error) => console.error('[Crash] 恢复流程失败:', error));
+      return;
+    }
     recordCrash('render-process-gone', new Error('渲染进程退出 reason=' + (details && details.reason) + ' code=' + (details && details.exitCode)));
   });
   app.on('child-process-gone', (_event, details) => {
@@ -4185,8 +4303,9 @@ ipcMain.handle('dialog-save', async (event, options) => {
             // 文件没了但目录还在：打开目录，别让用户以为按钮没反应
             const dir = path.dirname(rawTarget || target || '');
             if (dir && fs.existsSync(dir)) {
+              console.log('[FileOps] 文件不存在，改开所在目录:', dir);
               const opened = await shell.openPath(dir);
-              return opened ? { success: false, error: opened } : { success: true, fallback: 'opened-dir' };
+              return opened ? { success: false, error: opened } : { success: true, fallback: 'opened-dir', missing: true };
             }
             return { success: false, error: '文件不存在' };
           }

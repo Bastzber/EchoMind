@@ -71,6 +71,7 @@ logger = logging.getLogger(__name__)
 from core.search_cache import QueryCache
 from core.search_text import ChineseTextProcessor  # noqa: F401
 from core.search_files_mixin import FileSnapshotMixin
+from core.search_query import parse_query
 
 
 # 注意继承顺序：AudioSearcher 必须在前。
@@ -593,6 +594,9 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
             entry[component] = max(entry[component], max(0.0, float(score)))
             # Prefer the richer record while preserving all score metadata.
             if len(result.metadata) > len(entry["result"].metadata):
+                for meta_key in ("matched_tokens", "missing_tokens", "match_mode", "match_level", "search_layer", "query_mode"):
+                    if meta_key in entry["result"].metadata and meta_key not in result.metadata:
+                        result.metadata[meta_key] = entry["result"].metadata[meta_key]
                 entry["result"] = result
             else:
                 entry["result"].metadata.update(result.metadata)
@@ -639,6 +643,60 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
             )
         merged.sort(key=lambda result: result.similarity, reverse=True)
         return merged[:top_k], weights
+    async def _structured_text_search(self, spec, fetch_k, filters):
+        """多词查询的文本向量层：逐词编码；AND 取交集+最低分，OR 取并集+最高分。"""
+        token_results = []
+        for token in spec.semantic_queries:
+            try:
+                res = await self._text_searcher.search(
+                    query=token,
+                    top_k=min(max(fetch_k * 2, fetch_k), 3000),
+                    min_similarity=0.35,
+                    filters=filters,
+                )
+            except Exception as exc:
+                logger.warning("文本元数据分词查询失败 token=%r: %s", token, exc)
+                continue
+            token_results.append((token, res))
+        if not token_results:
+            return []
+        entries = []
+        if spec.mode == "or":
+            chosen = {}
+            for token, res in token_results:
+                for result in res:
+                    key = result.file_path or result.filename
+                    prev = chosen.get(key)
+                    if prev is None or result.similarity > prev[0]:
+                        chosen[key] = (result.similarity, result, [token])
+                    elif token not in prev[2]:
+                        prev[2].append(token)
+            entries = list(chosen.values())
+        else:
+            maps = [{(r.file_path or r.filename): r for r in res} for _, res in token_results]
+            common = set(maps[0].keys())
+            for mapping in maps[1:]:
+                common &= set(mapping.keys())
+            for key in common:
+                reps = [mapping[key] for mapping in maps]
+                score = min(r.similarity for r in reps)
+                entries.append((score, reps[0], [t for t, _ in token_results]))
+        out = []
+        for score, rep, tokens in entries:
+            out.append(SearchResult(
+                file_path=rep.file_path,
+                filename=rep.filename,
+                similarity=float(score),
+                duration=rep.duration,
+                format=rep.format,
+                metadata={
+                    **rep.metadata,
+                    "text_score": float(score),
+                    "matched_tokens": list(tokens),
+                },
+            ))
+        out.sort(key=lambda r: r.similarity, reverse=True)
+        return out[:min(max(fetch_k * 2, fetch_k), 3000)]
     async def search_async(
         self,
         query: str,
@@ -671,12 +729,14 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
             return [], {"cache_hit": False, "total_found": 0, "returned": 0}
 
         start_time = time.time()
+        query_spec = parse_query(query)
+        structured_query = query_spec.is_structured
 
         # P3：中文长句走 BGE 文本向量（短关键词仍走 FTS，避免无谓开销）
         logging.getLogger("soundmind").info(
             "[Search] bge-branch query=%s chinese=%s len=%s",
             query, contains_chinese(query), len(query))
-        if contains_chinese(query) and len(query) >= 5:
+        if not structured_query and contains_chinese(query) and len(query) >= 5:
             try:
                 from core import zh_text_index
 
@@ -714,7 +774,7 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
 
         # 短关键词（<=4 字）走 FTS 快通道：命中足够就不必再跑音频/文本语义层
         # （原来一次短词查询要 13 秒，主要花在 CLAP 音频塔上）
-        if len(query) <= 4:
+        if not structured_query and len(query) <= 4:
             try:
                 # 取全量候选再判断命中数（fetch_k 可能只有 3，会让快通道永远不触发）
                 fts_hits = await asyncio.to_thread(self._fts_keyword_search, query, filters, 200)
@@ -800,6 +860,8 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
         )
         if text_available:
             async def _run_text_search():
+                if structured_query:
+                    return await self._structured_text_search(query_spec, fetch_k, filters)
                 try:
                     return await self._text_searcher.search(
                         query=query,
@@ -875,43 +937,112 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
                     logger.info("中文查询本地转换: %r -> %r", query, translated)
 
             await report("generating_embedding", 0.5)
-            # 主路：英文翻译查询（若存在）；补充路：中文扩展词。
-            # 文件名/关键词匹配始终使用原始中文查询（query）。
-            semantic_queries: List[str] = []
-            if semantic_query != query:
-                semantic_queries.append(semantic_query)
-            for expanded_query in expanded_queries:
-                if expanded_query not in semantic_queries:
-                    semantic_queries.append(expanded_query)
-            seen_queries: set = set()
-            for index, semantic_q in enumerate(semantic_queries):
-                if semantic_q in seen_queries:
-                    continue
-                seen_queries.add(semantic_q)
-                try:
-                    query_embedding = await asyncio.to_thread(
-                        embedder.text_to_embedding, semantic_q
-                    )
-                    await report(
-                        f"semantic_searching_{index + 1}",
-                        0.5 + (index * 0.2 / max(1, len(semantic_queries))),
-                    )
-                    found = await asyncio.to_thread(
-                        self._semantic_search,
-                        query_embedding,
-                        query,
-                        fetch_k,
-                        0.0,
-                        filters,
-                    )
-                    for result in found:
-                        result.metadata["matched_query"] = semantic_q
-                        result.metadata["audio_score"] = result.metadata.get(
-                            "semantic_score", result.similarity
+            if structured_query:
+                # 审计 R04：多词查询逐词编码，AND 取各词最低分、OR 取最高分。
+                # 以前把整句编码成一个向量，「舒缓 温柔」会被舒缓单独主导。
+                token_groups = []
+                for token in query_spec.semantic_queries:
+                    variants = [token]
+                    if contains_chinese(token):
+                        translated_token = translate_with_lexicon(token)
+                        if translated_token and translated_token not in variants:
+                            variants.append(translated_token)
+                    token_groups.append((token, variants))
+                group_maps = []
+                for token, variants in token_groups:
+                    best = {}
+                    for semantic_q in variants:
+                        try:
+                            query_embedding = await asyncio.to_thread(
+                                embedder.text_to_embedding, semantic_q
+                            )
+                            found = await asyncio.to_thread(
+                                self._semantic_search,
+                                query_embedding,
+                                "",
+                                fetch_k,
+                                0.0,
+                                filters,
+                            )
+                        except Exception as exc:
+                            logger.warning("音频语义分词查询 '%s' 失败: %s", semantic_q, exc)
+                            continue
+                        for result in found:
+                            key = result.file_path or result.filename
+                            prev = best.get(key)
+                            if prev is None or result.similarity > prev[0]:
+                                best[key] = (result.similarity, result)
+                    if best:
+                        group_maps.append((token, best))
+                if group_maps:
+                    keys = set(group_maps[0][1].keys())
+                    for _, best in group_maps[1:]:
+                        if query_spec.mode == "and":
+                            keys &= set(best.keys())
+                        else:
+                            keys |= set(best.keys())
+                    needed_groups = len(query_spec.semantic_queries)
+                    for key in keys:
+                        hits = [
+                            (token, best[key][0], best[key][1])
+                            for token, best in group_maps
+                            if key in best
+                        ]
+                        if query_spec.mode == "and" and len(hits) < needed_groups:
+                            continue
+                        score = min(h[1] for h in hits) if query_spec.mode == "and" else max(h[1] for h in hits)
+                        rep = max(hits, key=lambda h: h[1])[2]
+                        audio_results.append(SearchResult(
+                            file_path=rep.file_path,
+                            filename=rep.filename,
+                            similarity=float(score),
+                            duration=rep.duration,
+                            format=rep.format,
+                            metadata={
+                                **rep.metadata,
+                                "audio_score": float(score),
+                                "semantic_score": float(score),
+                                "semantic_token_scores": {h[0]: h[1] for h in hits},
+                            },
+                        ))
+            else:
+                # 主路：英文翻译查询（若存在）；补充路：中文扩展词。
+                # 文件名/关键词匹配始终使用原始中文查询（query）。
+                semantic_queries: List[str] = []
+                if semantic_query != query:
+                    semantic_queries.append(semantic_query)
+                for expanded_query in expanded_queries:
+                    if expanded_query not in semantic_queries:
+                        semantic_queries.append(expanded_query)
+                seen_queries: set = set()
+                for index, semantic_q in enumerate(semantic_queries):
+                    if semantic_q in seen_queries:
+                        continue
+                    seen_queries.add(semantic_q)
+                    try:
+                        query_embedding = await asyncio.to_thread(
+                            embedder.text_to_embedding, semantic_q
                         )
-                    audio_results.extend(found)
-                except Exception as exc:
-                    logger.warning("音频语义查询 '%s' 失败: %s", semantic_q, exc)
+                        await report(
+                            f"semantic_searching_{index + 1}",
+                            0.5 + (index * 0.2 / max(1, len(semantic_queries))),
+                        )
+                        found = await asyncio.to_thread(
+                            self._semantic_search,
+                            query_embedding,
+                            query,
+                            fetch_k,
+                            0.0,
+                            filters,
+                        )
+                        for result in found:
+                            result.metadata["matched_query"] = semantic_q
+                            result.metadata["audio_score"] = result.metadata.get(
+                                "semantic_score", result.similarity
+                            )
+                        audio_results.extend(found)
+                    except Exception as exc:
+                        logger.warning("音频语义查询 '%s' 失败: %s", semantic_q, exc)
             audio_results = await asyncio.to_thread(
                 self._ready_vector_results, audio_results, "audio_vector"
             )
@@ -957,6 +1088,11 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
                 _seen_paths.add(_key)
             _deduped.append(_item)
         merged_results = _deduped
+        if structured_query:
+            # 审计 R04：部分命中的结果排在所有「全部命中」之后（稳定排序）。
+            merged_results.sort(
+                key=lambda item: 1 if item.metadata.get("match_mode") == "partial" else 0
+            )
 
         final_results = merged_results[offset : offset + int(top_k)]
 
@@ -977,6 +1113,10 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
         stats["embedder_available"] = audio_available
         stats["text_index_available"] = text_available
         stats["weights"] = weights
+        if structured_query:
+            stats["query_mode"] = query_spec.mode
+            stats["query_terms"] = list(query_spec.terms)
+            stats["query_phrases"] = list(query_spec.phrases)
         logger.info(
             "search layers: q=%r exact=%s expanded=%s audio=%s text=%s "
             "audio_avail=%s text_avail=%s merged=%s final=%s",

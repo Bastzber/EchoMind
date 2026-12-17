@@ -1,0 +1,36 @@
+EchoMind 测试版 V24 · 构建 r44
+生成时间：2026-12-17 21:20（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r44.zip
+大小：70.5 MB（73951815 字节）
+sha256：e0c7a20a5d93c9136a9b7858ddc04a0c77ee1bbc6709a838727cbb15ff09e90c
+version / baseVersion：0.4.0-beta.24-r44 / 0.4.0-beta.24
+
+针对 Gitee #IL3PJN（4 类 / 6 次崩溃）：
+
+分析
+  · 12-17 11:55:00.439 / 00.744（本地时间）GPU 子进程 crashed code=34 ×2
+  · 12-17 11:55:01.421 / 01.847 渲染进程 OOM code=-536870904 ×2
+  · 12-17 11:55:02.085 渲染进程 crashed code=-36861 ×1
+  · 全部落在 1.65 秒内：一次 GPU 进程崩溃后的连锁反应（r42 的渲染崩溃自动重载在 GPU 未恢复时
+    立即执行，新 renderer 再次 OOM，第三次触发「反复崩溃」弹窗）。
+  · 第 6 次是 12-16 14:38:20（r41）的旧 OOM 记录，不属于今天这一次。
+
+改动（只改 main.js / lib/crash-store.js，不动后端）
+  1 crash-store.js 报告新增「现场」行，白名单提取 context 里的 reason / exitCode / type /
+    crashCountInWindow / windowBounds / rendererMemory / systemMemory；之前报告只有 action，
+    看不到内存与退出码。
+  2 render-process-gone 现场补 systemMemory（process.getSystemMemoryInfo）与 gpuCrashedAgoMs。
+  3 child-process-gone（GPU/Utility OOM 等）记录带正确 action/type/reason/exitCode 与 systemMemory，
+    不再显示成「上下文：disk-space」。
+  4 GPU 崩溃后 10 秒内 renderer 崩溃：延迟 2.5s 再 reload（普通 0.5s），等 Electron 拉起 GPU 进程；
+    重载排队期间重复的 render-process-gone 忽略，不计入「5 分钟 3 次」，避免误弹窗。
+  5 其余 r42/r43 修复（OOM 恢复、列表分批挂 DOM、密钥解包、标签失败提示等）保持不变。
+
+实测
+  · 杀掉 renderer 后自动重载恢复：页面 ready、120 行列表、perfNow≈8.7s；新崩溃记录含
+    rendererMemory[{pid, type, workingSetMB, peakWorkingSetMB}]、systemMemory{totalMB, freeMB,
+    swapTotalMB, swapFreeMB}、windowBounds、gpuCrashedAgoMs。
+  · crash-store 报告测试：同一条记录额外输出
+    现场：{"reason":"oom","exitCode":-536870904,...}

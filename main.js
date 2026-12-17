@@ -3735,6 +3735,23 @@ ipcMain.handle('dialog-save', async (event, options) => {
   const RENDERER_CRASH_LIMIT = 3;
   let rendererCrashTimes = [];
   let lastRendererMemory = [];
+  let lastGpuCrashAt = 0;
+  let rendererReloadTimer = null;
+  let rendererReloadPending = false;
+
+  const readSystemMemory = () => {
+    try {
+      const info = process.getSystemMemoryInfo();
+      return {
+        totalMB: Math.round((info.total || 0) / 1024),
+        freeMB: Math.round((info.free || 0) / 1024),
+        swapTotalMB: Math.round((info.swapTotal || 0) / 1024),
+        swapFreeMB: Math.round((info.swapFree || 0) / 1024),
+      };
+    } catch (_e) {
+      return null;
+    }
+  };
 
   const readRendererMemory = () => {
     try {
@@ -3764,6 +3781,12 @@ ipcMain.handle('dialog-save', async (event, options) => {
     const reason = String((details && details.reason) || 'unknown');
     const exitCode = details && details.exitCode != null ? details.exitCode : '';
     const now = Date.now();
+    // 已经排了自动重载、还没 reload 时，同一次故障可能重复上报；不计入崩溃次数，
+    // 免得把一次 GPU 故障连带出来的重复事件误判成「5 分钟 3 次」弹窗。
+    if (rendererReloadPending) {
+      console.warn('[Crash] 重载尚未执行，忽略重复的 render-process-gone（reason=' + reason + '）');
+      return;
+    }
     rendererCrashTimes = rendererCrashTimes.filter((t) => now - t < RENDERER_CRASH_WINDOW_MS);
     rendererCrashTimes.push(now);
     const crashCount = rendererCrashTimes.length;
@@ -3780,6 +3803,8 @@ ipcMain.handle('dialog-save', async (event, options) => {
           crashCountInWindow: crashCount,
           windowBounds: bounds,
           rendererMemory: lastRendererMemory,
+          systemMemory: readSystemMemory(),
+          gpuCrashedAgoMs: lastGpuCrashAt ? (now - lastGpuCrashAt) : null,
         },
       }
     );
@@ -3819,25 +3844,37 @@ ipcMain.handle('dialog-save', async (event, options) => {
       return;
     }
 
-    try {
-      rendererBridgeReady = false;
-      rendererPreloadFailure = null;
-      mainWindow.webContents.once('did-finish-load', () => {
-        try { mainWindow.setBackgroundColor('#00000000'); } catch (_e) { /* 忽略 */ }
-        // 等页面初始化完成再通知刷新列表（页面本身也会重新加载）
-        setTimeout(() => {
-          try {
-            if (mainWindow && !mainWindow.isDestroyed()) {
-              mainWindow.webContents.send('renderer-recovered', { crashCount });
-            }
-          } catch (_e) { /* 忽略 */ }
-        }, 1500);
-      });
-      mainWindow.webContents.reload();
-      console.warn('[Crash] 界面进程崩溃（reason=' + reason + '），已自动重载');
-    } catch (error) {
-      console.error('[Crash] 自动重载渲染进程失败:', error);
-    }
+    // GPU 进程刚崩过就先等它被 Electron 拉起来再 reload；否则新 renderer 在
+    // GPU 还没恢复时初始化，会紧接着再 OOM/崩溃，形成 1 秒内的连环崩。
+    const gpuRecentlyCrashed = lastGpuCrashAt && (now - lastGpuCrashAt) < 10000;
+    const reloadDelayMs = gpuRecentlyCrashed ? 2500 : 500;
+    rendererReloadPending = true;
+    if (rendererReloadTimer) clearTimeout(rendererReloadTimer);
+    rendererReloadTimer = setTimeout(() => {
+      rendererReloadTimer = null;
+      rendererReloadPending = false;
+      try {
+        if (!mainWindow || mainWindow.isDestroyed()) return;
+        rendererBridgeReady = false;
+        rendererPreloadFailure = null;
+        mainWindow.webContents.once('did-finish-load', () => {
+          try { mainWindow.setBackgroundColor('#00000000'); } catch (_e) { /* 忽略 */ }
+          // 等页面初始化完成再通知刷新列表（页面本身也会重新加载）
+          setTimeout(() => {
+            try {
+              if (mainWindow && !mainWindow.isDestroyed()) {
+                mainWindow.webContents.send('renderer-recovered', { crashCount });
+              }
+            } catch (_e) { /* 忽略 */ }
+          }, 1500);
+        });
+        mainWindow.webContents.reload();
+        console.warn('[Crash] 界面进程崩溃（reason=' + reason + '），已自动重载'
+          + (gpuRecentlyCrashed ? '（等待 GPU 恢复后 2.5s）' : ''));
+      } catch (error) {
+        console.error('[Crash] 自动重载渲染进程失败:', error);
+      }
+    }, reloadDelayMs);
   };
 
   app.on('render-process-gone', (_event, webContents, details) => {
@@ -3863,8 +3900,21 @@ ipcMain.handle('dialog-save', async (event, options) => {
       console.warn('[Crash] Utility 子进程崩溃（Electron 会自行重启，不计入报告）: ' + reason);
       return;
     }
-    recordCrash('child-process-gone', new Error('子进程退出 type=' + type + ' reason=' + reason
-      + ' code=' + (details.exitCode == null ? '' : details.exitCode)));
+    if (type === 'GPU') lastGpuCrashAt = Date.now();
+    recordCrash(
+      'child-process-gone',
+      new Error('子进程退出 type=' + type + ' reason=' + reason
+        + ' code=' + (details.exitCode == null ? '' : details.exitCode)),
+      {
+        action: 'child-process-gone',
+        extra: {
+          type,
+          reason,
+          exitCode: details.exitCode == null ? '' : details.exitCode,
+          systemMemory: readSystemMemory(),
+        },
+      }
+    );
   });
 
   const crashMeta = () => ({

@@ -334,7 +334,12 @@ async function testAiConnection() {
         } else {
             let errorMsg = '连接测试失败';
             if (!data.llm?.success) {
-                errorMsg += `\nLLM: ${data.llm?.message || '未知错误'}`;
+                const llmMsg = data.llm?.message || '未知错误';
+                const llmCode = data.llm?.code ? ` [${data.llm.code}]` : '';
+                errorMsg += `\nLLM: ${llmMsg}${llmCode}`;
+                if (llmCode.includes('401') || /认证|HTTP 401|provider_rejected|authentication/i.test(llmMsg + llmCode)) {
+                    errorMsg += '（检查 API Key 和模型名）';
+                }
             }
             if (!data.embedding?.success) {
                 errorMsg += `\nEmbedding: ${data.embedding?.message || '未知错误'}`;

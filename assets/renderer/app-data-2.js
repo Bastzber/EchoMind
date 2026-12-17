@@ -263,23 +263,70 @@ document.addEventListener('DOMContentLoaded', () => {
         btn.disabled = true;
         setOmBtnLabel(btn, '补齐中…');
         let done = 0;
+        let failedTotal = 0;
+        let lastError = '';
+        let lastErrorCode = '';
+        let authRetried = false;
         try {
             for (let round = 0; round < 200; round++) {
-                const res = await rendererApi.post('/api/v1/descriptions/batch-tags', { limit: 100 });
+                let res = await rendererApi.post('/api/v1/descriptions/batch-tags', { limit: 100 });
+                // 审计 V01：认证失败时先重新水合一次已保存密钥再重试（Electron 45 解密类型问题修复前会 401）
+                if (res && res.error_code === 'authentication_failed' && !authRetried) {
+                    authRetried = true;
+                    try { await window.electronAPI?.aiConfig?.hydrate?.(); } catch (_) {}
+                    res = await rendererApi.post('/api/v1/descriptions/batch-tags', { limit: 100 });
+                }
                 if (!res || !res.success) {
-                    if (status) status.textContent = '失败：' + (res?.detail || '未知错误');
+                    lastError = res?.detail || res?.error || '未知错误';
+                    if (status) { status.style.color = '#ef4444'; status.textContent = '失败：' + lastError; }
                     break;
                 }
                 done += res.tagged || 0;
-                if (status) status.textContent = '已补 ' + done + ' 条，还剩 ' + (res.remaining ?? '?') + ' 条';
+                failedTotal += res.failed || 0;
+                if (res.error_code) lastErrorCode = res.error_code;
+                if (res.error) lastError = res.error;
+                if (status) {
+                    status.style.color = '';
+                    status.textContent = '已补 ' + done + ' 条，还剩 ' + (res.remaining ?? '?') + ' 条';
+                }
                 if (!res.processed || (res.remaining || 0) <= 0) break;
                 if ((res.tagged || 0) === 0 && (res.processed || 0) > 0) break; // 这一轮全军覆没，别死循环
             }
-            showNotification?.('标签补齐完成，共 ' + done + ' 条', 'success');
+            if (done > 0) {
+                showNotification?.('标签补齐完成，共 ' + done + ' 条' + (failedTotal ? '，失败 ' + failedTotal + ' 条' : ''), 'success');
+            } else if (failedTotal > 0 || lastError || lastErrorCode) {
+                const hint = lastErrorCode === 'authentication_failed'
+                    ? 'LLM 认证失败：请到「AI 设置 → 对话模型」检查 API Key / 模型名后点「测试连接」'
+                    : ('标签补齐失败：' + (lastError || 'LLM 没有生成任何标签'));
+                if (status) {
+                    status.style.color = '#ef4444';
+                    status.textContent = '';
+                    const text = document.createElement('span');
+                    text.textContent = hint;
+                    status.appendChild(text);
+                    const jump = document.createElement('button');
+                    jump.textContent = '去 AI 设置';
+                    jump.style.cssText = 'margin-left:6px;text-decoration:underline;';
+                    jump.addEventListener('click', (ev) => {
+                        ev.stopPropagation();
+                        try { openSettingsModal(); } catch (_) {}
+                        try { document.getElementById('llmTabBtn')?.click(); } catch (_) {}
+                    });
+                    status.appendChild(jump);
+                }
+                showNotification?.(hint, 'error', 6000);
+            } else {
+                showNotification?.('标签补齐完成，本次没有需要补的条目', 'info');
+            }
             if (typeof loadTagStatus === 'function') loadTagStatus();
             if (typeof loadDescStats === 'function') loadDescStats();
+            // 审计 V03：标签写进数据库后刷新主列表，行里才会立即显示新标签
+            if (done > 0 && typeof loadFilesFromDatabase === 'function') {
+                try { await loadFilesFromDatabase({ reset: true }); } catch (_) {}
+            }
         } catch (e) {
-            if (status) status.textContent = '失败：' + (e.message || e);
+            if (status) { status.style.color = '#ef4444'; status.textContent = '失败：' + (e.message || e); }
+            showNotification?.('标签补齐失败：' + (e.message || e), 'error', 5000);
         } finally {
             btn.disabled = false;
             setOmBtnLabel(btn, '补齐');
@@ -298,11 +345,17 @@ document.addEventListener('DOMContentLoaded', () => {
         setOmBtnLabel(btn, '生成中…');
         wrap.classList.remove('hidden');
         let totalDone = 0;
+        let authRetried = false;
         try {
             for (let round = 0; round < 10000; round++) {
-                const res = await rendererApi.post('/api/v1/descriptions/batch', { limit: 100 });
+                let res = await rendererApi.post('/api/v1/descriptions/batch', { limit: 100 });
+                if (res && res.error_code === 'authentication_failed' && !authRetried) {
+                    authRetried = true;
+                    try { await window.electronAPI?.aiConfig?.hydrate?.(); } catch (_) {}
+                    res = await rendererApi.post('/api/v1/descriptions/batch', { limit: 100 });
+                }
                 if (!res || !res.success) {
-                    log.textContent += `\n批次失败: ${res?.detail || '未知错误'}`;
+                    log.textContent += `\n批次失败: ${res?.detail || res?.error || '未知错误'}`;
                     break;
                 }
                 totalDone += res.processed;
@@ -320,7 +373,11 @@ document.addEventListener('DOMContentLoaded', () => {
                     break;
                 }
                 if (res.succeeded === 0 && res.failed > 0) {
-                    log.textContent += '\n连续失败，请检查 LLM 配置后重试（已处理部分已保存，可断点续跑）。';
+                    const hint = res.error_code === 'authentication_failed'
+                        ? 'LLM 认证失败：请到「AI 设置 → 对话模型」检查 API Key / 模型名后点「测试连接」。'
+                        : ('LLM 调用失败：' + (res.error || '未知原因'));
+                    log.textContent += '\n连续失败——' + hint + '（已处理部分已保存，可断点续跑）';
+                    showNotification?.('描述生成失败：' + hint, 'error', 6000);
                     break;
                 }
             }

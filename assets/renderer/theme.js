@@ -6,8 +6,29 @@ const SKIN_STORAGE_KEY = 'echomind.skin';
 let skinList = [];
 let activeSkinId = 'default';
 
+// 审计 V04：皮肤颜色变量清单固化。以前 clearSkin 只删 skinList 里出现过的变量名，
+// skinList 还没加载时一个都删不掉；applySkin 又只写新皮肤的颜色、不清理上一套的，
+// 结果从「石墨灰」切回默认后 --accent-color 还残留 #b0b0b0（主按钮变灰）。
+const THEME_COLOR_VARS = [
+    '--bg-primary', '--bg-secondary', '--bg-tertiary', '--border-color',
+    '--text-primary', '--text-secondary', '--text-muted',
+    '--accent-color', '--accent-hover', '--waveform-color', '--waveform-active',
+    '--sidebar-bg', '--header-bg', '--card-bg', '--waveform-bg'
+];
+
+function resetThemeColorVars() {
+    const root = document.documentElement;
+    const names = new Set(THEME_COLOR_VARS);
+    (skinList || []).forEach((skin) => {
+        Object.keys((skin && skin.colors) || {}).forEach((name) => names.add(name));
+    });
+    names.forEach((name) => root.style.removeProperty(name));
+}
+
 function applySkin(skin) {
     const root = document.documentElement;
+    // 先清掉上一套皮肤（或上次恢复默认时）留下的 inline 变量，再写入新颜色
+    resetThemeColorVars();
     const mode = (skin && skin.mode) === 'light' ? 'light' : 'dark';
     root.classList.toggle('dark', mode === 'dark');
     const colors = (skin && skin.colors) || {};
@@ -34,15 +55,17 @@ function applySkin(skin) {
 function clearSkin() {
     const root = document.documentElement;
     root.classList.add('dark');
-    skinList.flatMap(skin => Object.keys(skin.colors || {})).forEach((name) => {
-        root.style.removeProperty(name);
-    });
+    resetThemeColorVars();
     const styleEl = document.getElementById('skinCustomCss');
     if (styleEl) styleEl.textContent = '';
     activeSkinId = 'default';
     try { localStorage.setItem(SKIN_STORAGE_KEY, 'default'); } catch (_) { }
     const label = document.getElementById('skinNameText');
     if (label) label.textContent = '默认';
+    try {
+        drawMiniWaveforms();
+        drawMainWaveform();
+    } catch (_) { }
 }
 
 async function loadSkinList() {

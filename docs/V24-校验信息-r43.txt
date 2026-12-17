@@ -1,0 +1,48 @@
+EchoMind 测试版 V24 · 构建 r43
+生成时间：2026-12-17 21:10（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r43.zip
+大小：70.5 MB（73950985 字节）
+sha256：a168affebe8e7d1a015d89c6e9e561087ce7591ea039690c048c2b84747d895d
+version / baseVersion：0.4.0-beta.24-r43 / 0.4.0-beta.24
+
+本轮修审计 20261217-04（V01-V04）：
+
+V01 LLM 认证失败根因（Electron 45 async 密钥解密类型）
+  · 实测 Electron 45.2.2：safeStorage.decryptStringAsync() 返回 {shouldReEncrypt, result}（对象），
+    旧代码把它当字符串塞进后端 JSON → api_key 变成 {result:...} → 全部 LLM 请求 401。
+  · decryptStoredSecretAsync 解包 result 字段；shouldReEncrypt 时用 encryptStringAsync 重新加密写回；
+    async 失败回退同步 decryptString；返回非字符串时写告警并返回 null。
+  · resolveSecretForRequest 校验 resolved 必须是 string，解密失败记录
+    「[Secrets] 解密失败，后端本次没有拿到 api_key」；hydration 发现缺密钥不再标记 hydrated。
+  · sfx 配置读取同样按字符串处理；新增 ai-config hydrate IPC 与 preload 方法。
+  · 水合完成后异步做一次 /models 凭据自检（不消耗 token），通过/失败写入主日志。
+
+V02 失败不再伪装成功
+  · 后端 /api/v1/descriptions/batch-tags 与 /batch 返回 failed、error_code、error、errors；
+    _llm_tags / 描述生成收集 LLMError 的 code/message，优先汇总 authentication_failed。
+  · 前端标签补齐：0 条成功时显示红色错误「LLM 认证失败：请到 AI 设置→对话模型检查 API Key/模型名」
+    +「去 AI 设置」按钮，并弹错误通知；只有 done>0 才弹 success。
+  · 描述批量生成同样显示错误原因；认证失败时先调用 hydrate 重试一次。
+  · 设置里「测试连接」显示错误码并针对认证类错误给出检查提示。
+
+V03 补齐后刷新主列表
+  · 标签补齐成功后 await loadFilesFromDatabase({reset:true})，行里立即显示新标签。
+
+V04 切皮肤后主按钮变灰
+  · 根因：「石墨灰」皮肤 --accent-color=#b0b0b0；applySkin 只写新变量不清理旧变量，
+    从石墨灰切回默认（colors 为空）时旧 inline 变量残留。
+  · theme.js 固化 THEME_COLOR_VARS 清单；applySkin 先 resetThemeColorVars 再写入新颜色；
+    clearSkin 用固定清单清理并重绘波形。
+
+实测（win-unpacked r43，65,113 条库）
+  · Electron 45.2.2 探针：decryptStringAsync 返回对象 {shouldReEncrypt:false, result:'probe-secret'}；
+    encryptStringAsync 返回 Buffer；解包修复后启动日志：
+    [Secrets] Backend runtime credentials hydrated
+    [Secrets] LLM 凭据自检通过
+  · 皮肤：applySkin(graphite) → --accent-color=#b0b0b0、按钮 rgb(176,176,176)；
+    clearSkin() → 变量清空、按钮恢复 rgb(107,138,253)；graphite → default 应用同样恢复蓝色。
+  · 标签状态接口返回 missing=0,total=65113（当前库）；后端失败路径由单测覆盖
+    （batch_generate_tags 返回 processed=1,tagged=0,failed=1,error_code=authentication_failed）。
+  · 新增 tests/test_llm_error_reporting.py 5 项全过；相关测试 32 项全过。

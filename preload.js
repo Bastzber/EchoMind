@@ -357,7 +357,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   aiConfig: {
     get: () => invokeAIConfig('get'),
     save: (config) => invokeAIConfig('save', config),
-    test: (config) => invokeAIConfig('test', config)
+    test: (config) => invokeAIConfig('test', config),
+    hydrate: () => invokeAIConfig('hydrate')
   },
 
   backendStatus: {

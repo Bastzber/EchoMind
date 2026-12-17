@@ -885,6 +885,17 @@ function decryptStoredSecret(key) {
   return null;
 }
 
+// Electron 45 的 safeStorage.decryptStringAsync() 返回的对象是
+// { shouldReEncrypt: boolean, result: string }，不是字符串（类型声明还是旧的同步版本）。
+// 以前直接把返回值当字符串塞进后端 JSON，api_key 变成 {result:...} → 所有 LLM 请求 401。
+function normalizeDecryptedSecretValue(value) {
+  if (typeof value === 'string') return value;
+  if (value && typeof value === 'object' && typeof value.result === 'string') {
+    return value.result;
+  }
+  return null;
+}
+
 async function decryptStoredSecretAsync(key) {
   validateSecretKey(key);
   const encoded = readSecureSecrets()[key];
@@ -894,9 +905,64 @@ async function decryptStoredSecretAsync(key) {
   }
   if (!isSecureStorageAvailable()) return null;
   if (typeof safeStorage.decryptStringAsync === 'function') {
-    return await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'));
+    let out;
+    try {
+      out = await safeStorage.decryptStringAsync(Buffer.from(encoded, 'base64'));
+    } catch (error) {
+      // async 解密失败时回退同步解密；两条路都失败就返回 null，由调用方记录告警
+      try {
+        const syncOut = safeStorage.decryptString(Buffer.from(encoded, 'base64'));
+        const plain = normalizeDecryptedSecretValue(syncOut);
+        if (plain === null) {
+          console.warn('[Secrets] 同步回退解密返回了非字符串:', key, typeof syncOut);
+        }
+        return plain;
+      } catch (syncError) {
+        console.warn('[Secrets] 解密失败:', key, error?.message || error, '/', syncError?.message || syncError);
+        return null;
+      }
+    }
+    const plain = normalizeDecryptedSecretValue(out);
+    if (plain === null) {
+      console.warn(
+        '[Secrets] decryptStringAsync 返回了无法识别的结果类型:',
+        key,
+        typeof out,
+        out && typeof out === 'object' ? Object.keys(out) : ''
+      );
+      return null;
+    }
+    if (out && typeof out === 'object' && out.shouldReEncrypt === true) {
+      try {
+        let reEncrypted = null;
+        if (typeof safeStorage.encryptStringAsync === 'function') {
+          const enc = await safeStorage.encryptStringAsync(plain);
+          if (Buffer.isBuffer(enc)) reEncrypted = enc.toString('base64');
+          else if (typeof enc === 'string') reEncrypted = enc;
+        } else if (typeof safeStorage.encryptString === 'function') {
+          reEncrypted = safeStorage.encryptString(plain).toString('base64');
+        }
+        if (reEncrypted) {
+          const secrets = { ...readSecureSecrets() };
+          secrets[key] = reEncrypted;
+          writeSecureSecrets(secrets);
+          console.warn('[Secrets] 已按明文重新加密并写回:', key);
+        }
+      } catch (reEncryptError) {
+        console.warn('[Secrets] 重加密写回失败（继续使用旧密文）:', key, reEncryptError?.message || reEncryptError);
+      }
+    }
+    return plain;
   }
-  return safeStorage.decryptString(Buffer.from(encoded, 'base64'));
+  try {
+    const syncOut = safeStorage.decryptString(Buffer.from(encoded, 'base64'));
+    const plain = normalizeDecryptedSecretValue(syncOut);
+    if (plain === null) console.warn('[Secrets] 同步解密返回了非字符串:', key, typeof syncOut);
+    return plain;
+  } catch (error) {
+    console.warn('[Secrets] 同步解密失败:', key, error?.message || error);
+    return null;
+  }
 }
 
 function setStoredSecret(key, value) {
@@ -1983,7 +2049,14 @@ async function resolveSecretForRequest(scope, provider, update) {
   // keep 意图：仅当本地安全存储确有密钥时才回填；否则省略 api_key 字段，
   // 让后端保留其内存配置（例如 .env.ark 注入的密钥），避免空串误清密钥。
   const stored = await decryptStoredSecretAsync(key);
-  return { key, ...normalized, resolved: stored || undefined };
+  if (typeof stored !== 'string' || !stored) {
+    // 审计 V01：解密失败/返回非字符串时必须留下告警，不能把 undefined 当成功悄悄发给后端
+    if (hasEncryptedSecret(key)) {
+      console.warn('[Secrets] 解密失败，后端本次没有拿到 api_key:', key);
+    }
+    return { key, ...normalized, resolved: undefined };
+  }
+  return { key, ...normalized, resolved: stored };
 }
 
 async function prepareAIConfigRequest(payload = {}) {
@@ -2050,6 +2123,36 @@ function applyPersistentSecretUpdates(updates) {
   }
 }
 
+// 审计 V01 补充：重启后做一次轻量 LLM 凭据自检（只请求 /models，不消耗 token），
+// 失败写进日志，免得用户再遇到「保存成功、重启 401」却查无实据。
+async function verifyLlmCredentialAfterHydrate(preparedBody) {
+  try {
+    const llmConfig = (preparedBody && preparedBody.llm_config) || {};
+    const baseUrl = String(llmConfig.base_url || '').replace(/\/+$/, '');
+    if (!baseUrl) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    try {
+      const headers = { Accept: 'application/json' };
+      if (typeof llmConfig.api_key === 'string' && llmConfig.api_key) {
+        headers.Authorization = 'Bearer ' + llmConfig.api_key;
+      }
+      const response = await fetch(baseUrl + '/models', { headers, signal: controller.signal });
+      if (response.status === 401 || response.status === 403) {
+        console.warn('[Secrets] LLM 凭据自检失败: authentication_failed (HTTP ' + response.status + ')，后端可能没有拿到有效的 api_key');
+      } else if (!response.ok) {
+        console.warn('[Secrets] LLM 凭据自检失败: HTTP ' + response.status);
+      } else {
+        console.log('[Secrets] LLM 凭据自检通过');
+      }
+    } finally {
+      clearTimeout(timer);
+    }
+  } catch (error) {
+    console.warn('[Secrets] LLM 凭据自检失败:', error?.name === 'AbortError' ? 'timeout' : (error?.message || error));
+  }
+}
+
 async function hydrateBackendAISecrets() {
   if (backendSecretsHydrated) return;
   // 安全存储不可用时，只要本地还有密钥（plain: 回退格式）就继续回填，
@@ -2071,13 +2174,30 @@ async function hydrateBackendAISecrets() {
       embedding_config: current?.embedding?.config?.[embeddingProvider] || {},
       embedding_secret: { action: 'keep' }
     });
+    // 审计 V01：检查每个 keep 意图的密钥是否真的解出来了；空值不能算 hydration 成功
+    const missingSecrets = [];
+    for (const [scope, update] of [['llm', prepared.updates[0]], ['embedding', prepared.updates[1]]]) {
+      if (update && update.action === 'keep' && hasEncryptedSecret(update.key)
+          && (typeof update.resolved !== 'string' || !update.resolved)) {
+        missingSecrets.push(scope);
+      }
+    }
     await requestBackendJson(`${apiBaseUrl}/ai/config`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(prepared.body)
     });
+    if (missingSecrets.length) {
+      backendSecretsHydrated = false;
+      console.warn('[Secrets] 解密失败，后端没有拿到 api_key:', missingSecrets.join(', '));
+      return;
+    }
     backendSecretsHydrated = true;
     console.log('[Secrets] Backend runtime credentials hydrated');
+    // 不阻塞启动，异步自检；成功/失败都留日志
+    verifyLlmCredentialAfterHydrate(prepared.body).catch((error) => {
+      console.warn('[Secrets] LLM 凭据自检异常:', error?.message || error);
+    });
   } catch (error) {
     console.warn('[Secrets] Backend credential hydration failed:', error?.code || error?.message);
   }
@@ -3180,6 +3300,13 @@ ipcMain.handle('dialog-save', async (event, options) => {
         return overlaySecureSecretStatus(result);
       }
 
+      // 审计 V01：认证失败后允许渲染层请求重新水合一次已保存密钥
+      if (action === 'hydrate') {
+        backendSecretsHydrated = false;
+        await hydrateBackendAISecrets();
+        return { success: backendSecretsHydrated, hydrated: backendSecretsHydrated };
+      }
+
       if (!['save', 'test'].includes(action)) {
         return { success: false, code: 'UNKNOWN_AI_CONFIG_ACTION', error: '未知 AI 配置操作' };
       }
@@ -3239,7 +3366,11 @@ ipcMain.handle('dialog-save', async (event, options) => {
         const key = secretKeyFor('sfx', 'default');
         hasKey = hasEncryptedSecret(key);
         if (hasKey) {
-          const plain = (await decryptStoredSecretAsync(key)) || '';
+          const decrypted = await decryptStoredSecretAsync(key);
+          const plain = typeof decrypted === 'string' ? decrypted : '';
+          if (decrypted !== null && typeof decrypted !== 'string') {
+            console.warn('[Secrets] sfx 密钥解密结果不是字符串，已忽略尾码显示');
+          }
           tail = plain ? '••••' + plain.slice(-4) : '';
         }
       } catch (_e) { hasKey = false; }

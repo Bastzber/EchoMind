@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, Query, BackgroundTasks, Depends
 logger = logging.getLogger(__name__)
 router = APIRouter(tags=["descriptions"])
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 from fastapi import BackgroundTasks, Query  # noqa: E402
 
 import re
@@ -83,8 +83,28 @@ async def ai_description_stats():
 
 
 # ==================== 标签生成（批量描述 & 补标签共用） ====================
-async def _llm_tags(client, filename: str, description: str) -> List[str]:
-    """让 LLM 出 4~8 个系统标签。失败返回空列表。"""
+def _llm_error_payload(exc: Exception) -> Dict[str, Any]:
+    """把 LLMError 等异常压成可跨 API 返回的短结构（不泄漏请求内容/密钥）。"""
+    code = str(getattr(exc, "code", "") or type(exc).__name__)
+    message = str(getattr(exc, "message", "") or str(exc) or code)
+    return {"code": code[:64], "message": message[:300]}
+
+
+def _summarize_llm_errors(errors: List[Dict[str, Any]]) -> Dict[str, str]:
+    if not errors:
+        return {"error_code": "", "error": ""}
+    primary = next(
+        (item for item in errors if item.get("code") == "authentication_failed"),
+        errors[0],
+    )
+    return {
+        "error_code": str(primary.get("code") or "llm_error"),
+        "error": str(primary.get("message") or "LLM 调用失败"),
+    }
+
+
+async def _llm_tags(client, filename: str, description: str, errors: Optional[List[Dict[str, Any]]] = None) -> List[str]:
+    """让 LLM 出 4~8 个系统标签。失败返回空列表；errors 非空时记录失败原因。"""
     system = "你是音效库管理员。只输出最终答案，不要分析、不要解释。"
     user = (
         "根据音效的文件名和描述，给出 4~8 个简体中文标签。"
@@ -105,6 +125,8 @@ async def _llm_tags(client, filename: str, description: str) -> List[str]:
                 chunks.append(chunk["content"])
         raw = "".join(chunks).strip()
         if not raw:
+            if errors is not None:
+                errors.append({"code": "invalid_response", "message": "LLM 没有返回标签内容"})
             return []
         parts = re.split(r"[、,，;；\s]+", raw)
         tags: List[str] = []
@@ -116,9 +138,14 @@ async def _llm_tags(client, filename: str, description: str) -> List[str]:
                 tags.append(name)
             if len(tags) >= 8:
                 break
+        if not tags and errors is not None:
+            errors.append({"code": "invalid_response", "message": "LLM 返回的标签无法解析"})
         return tags
     except Exception as exc:
-        logger.warning("生成标签失败 %s: %s", filename, exc)
+        info = _llm_error_payload(exc)
+        if errors is not None:
+            errors.append(info)
+        logger.warning("生成标签失败 %s [%s]: %s", filename, info["code"], info["message"])
         return []
 
 
@@ -204,6 +231,7 @@ async def batch_generate_descriptions(
         raise HTTPException(status_code=400, detail="LLM 未配置，请在设置中配置 LLM API")
 
     semaphore = asyncio.Semaphore(40)
+    errors: List[Dict[str, Any]] = []
 
     async def _generate_one(record: Dict[str, Any]) -> bool:
         filename = str(record.get("filename") or Path(record.get("path", "")).name)
@@ -251,7 +279,9 @@ async def batch_generate_descriptions(
                         _persist_tags(db_manager, current_project_id, str(record["file_uuid"]), str(record["path"]), tags)
                 return ok
             except Exception as exc:
-                logger.warning("生成描述失败 %s: %s", filename, exc)
+                info = _llm_error_payload(exc)
+                errors.append(info)
+                logger.warning("生成描述失败 %s [%s]: %s", filename, info["code"], info["message"])
                 return False
 
     results = await asyncio.gather(*[_generate_one(r) for r in pending])
@@ -266,6 +296,7 @@ async def batch_generate_descriptions(
     if all_done:
         # 交给停手后合并的防抖调度：不再每批都排一个 14 秒的任务底座。
         _defer_user_index(current_project_id, ["text_vector"], "description_batch")
+    summary = _summarize_llm_errors(errors)
     return {
         "success": True,
         "processed": len(pending),
@@ -275,6 +306,9 @@ async def batch_generate_descriptions(
         "auto_count": stats.get("auto_count", 0),
         "done": all_done,
         "job_id": job_id,
+        "error_code": summary["error_code"],
+        "error": summary["error"],
+        "errors": errors[:10],
     }
 
 
@@ -547,7 +581,11 @@ async def batch_generate_tags(payload: Dict[str, Any] = None):
         ).fetchone()[0]
 
     if not rows:
-        return {"success": True, "processed": 0, "tagged": 0, "remaining": total_missing, "samples": []}
+        return {
+            "success": True, "processed": 0, "tagged": 0, "failed": 0,
+            "remaining": total_missing, "samples": [],
+            "error_code": "", "error": "", "errors": [],
+        }
 
     client = get_llm_client()
     if not getattr(client, "is_available", True):
@@ -558,10 +596,16 @@ async def batch_generate_tags(payload: Dict[str, Any] = None):
     )
     # 并发 24：单条 LLM 往返约 8 秒，8 并发只有 1 条/秒，2300 条要 40 分钟
     semaphore = asyncio.Semaphore(24)
+    errors: List[Dict[str, Any]] = []
 
     async def _tags_for(row):
         async with semaphore:
-            return await _llm_tags(client, str(row["filename"] or ""), str(row["ai_description"] or ""))
+            return await _llm_tags(
+                client,
+                str(row["filename"] or ""),
+                str(row["ai_description"] or ""),
+                errors,
+            )
 
     results = await asyncio.gather(*[_tags_for(row) for row in rows])
     tagged = 0
@@ -589,11 +633,16 @@ async def batch_generate_tags(payload: Dict[str, Any] = None):
     except Exception:
         pass
 
+    summary = _summarize_llm_errors(errors)
     return {
         "success": True,
         "processed": len(rows),
         "tagged": tagged,
+        "failed": max(0, len(rows) - tagged),
         "remaining": max(0, total_missing - tagged),
         "dry_run": dry_run,
         "samples": samples,
+        "error_code": summary["error_code"],
+        "error": summary["error"],
+        "errors": errors[:10],
     }

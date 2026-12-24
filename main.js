@@ -394,7 +394,9 @@ const AUTOSTART_REG_PATH = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\
 const AUTOSTART_REG_NAME = 'EchoMind';
 // 审计 N03：换过安装目录/版本后，旧值可能残留导致「取消勾选仍自启」。
 // 清理时把历史名一起删（删不存在的值 reg 会报错，忽略即可）。
-const AUTOSTART_LEGACY_NAMES = ['EchoMind'];
+// 2026-12-24：旧版 / Electron 写过 electron.app.EchoMind，值名不是 EchoMind，
+// 以前既检测不到也删不掉，导致界面显示未勾选、开机照样启动。
+const AUTOSTART_LEGACY_NAMES = ['EchoMind', 'electron.app.EchoMind'];
 
 function autostartCommandLine() {
   const args = autostartArgs().join(' ');
@@ -419,10 +421,52 @@ function autostartLog(message) {
   } catch (_e) { /* 安装目录只读就算了 */ }
 }
 
+// 读 HKCU\...\Run 里的全部值；旧版本可能用了别的值名（如 electron.app.EchoMind），
+// 只查固定值名会漏掉这些残留。
+function readAutostartEntries() {
+  const { execFileSync } = require('child_process');
+  try {
+    const out = execFileSync('reg', ['query', AUTOSTART_REG_PATH], {
+      windowsHide: true,
+      encoding: 'utf-8',
+      timeout: 10000,
+    });
+    const entries = [];
+    for (const raw of String(out || '').split(/\r?\n/)) {
+      const match = raw.match(/^\s{2,}(.+?)\s{4,}(REG_(?:EXPAND_)?SZ)\s{4,}(.*)$/);
+      if (match) {
+        entries.push({ name: match[1].trim(), type: match[2], data: match[3].trim() });
+      }
+    }
+    return entries;
+  } catch (error) {
+    return [];
+  }
+}
+
+function isOwnAutostartEntry(entry) {
+  const name = String(entry && entry.name || '');
+  const data = String(entry && entry.data || '');
+  if (AUTOSTART_LEGACY_NAMES.includes(name)) return true;
+  if (/^electron\.app\./i.test(name) && /EchoMind/i.test(name)) return true;
+  // 安装目录换过时旧值名可能不认识，但命令行里仍然是 EchoMind.exe ... --autostart
+  return /EchoMind\.exe/i.test(data) && /--autostart/i.test(data);
+}
+
+function ownAutostartEntries() {
+  return readAutostartEntries().filter(isOwnAutostartEntry);
+}
+
 async function applyOpenAtLogin(enabled) {
   // 审计 N03：删除时必须回读校验。原实现只看 reg delete 的退出码，
   // 被拦/权限不足时会显示「已关闭」但注册表还在，重启照样自启。
   if (enabled) {
+    // 先清掉所有历史值（含 electron.app.EchoMind），只保留一个标准值名
+    for (const entry of ownAutostartEntries()) {
+      if (entry.name === AUTOSTART_REG_NAME) continue;
+      const cleaned = regRun(['delete', AUTOSTART_REG_PATH, '/v', entry.name, '/f']);
+      autostartLog('cleanup legacy ' + entry.name + ' -> ' + (cleaned.ok ? 'ok' : 'fail: ' + cleaned.message));
+    }
     const out = regRun(['add', AUTOSTART_REG_PATH, '/v', AUTOSTART_REG_NAME, '/t', 'REG_SZ',
       '/d', autostartCommandLine(), '/f']);
     autostartLog('add -> ' + (out.ok ? 'ok' : 'fail: ' + out.message));
@@ -431,7 +475,8 @@ async function applyOpenAtLogin(enabled) {
     autostartLog('verify add -> ' + JSON.stringify(check));
     return check.openAtLogin ? { ok: true } : { ok: false, error: '写入后回读不到启动项' };
   }
-  const names = [AUTOSTART_REG_NAME, ...AUTOSTART_LEGACY_NAMES.filter((n) => n !== AUTOSTART_REG_NAME)];
+  const names = new Set([AUTOSTART_REG_NAME, ...AUTOSTART_LEGACY_NAMES]);
+  for (const entry of ownAutostartEntries()) names.add(entry.name);
   for (const name of names) {
     const out = regRun(['delete', AUTOSTART_REG_PATH, '/v', name, '/f']);
     autostartLog('delete ' + name + ' -> ' + (out.ok ? 'ok' : 'fail: ' + out.message));
@@ -439,9 +484,10 @@ async function applyOpenAtLogin(enabled) {
   const check = actualOpenAtLogin();
   autostartLog('verify delete -> ' + JSON.stringify(check));
   if (check.openAtLogin) {
+    const left = (check.entries || []).map((item) => item.name).join(', ') || AUTOSTART_REG_NAME;
     return {
       ok: false,
-      error: '注册表里的启动项没删掉（可能被杀软拦截），请在任务管理器 → 启动 里手动禁用 EchoMind',
+      error: '注册表里的启动项没删掉（' + left + '，可能被杀软拦截），请在任务管理器 → 启动 里手动禁用 EchoMind',
     };
   }
   return { ok: true };
@@ -449,16 +495,26 @@ async function applyOpenAtLogin(enabled) {
 
 // 读注册表里的真实状态，不听界面记的
 function actualOpenAtLogin() {
-  const { execFileSync } = require('child_process');
+  const entries = ownAutostartEntries();
+  return { openAtLogin: entries.length > 0, entries };
+}
+
+// 启动时对账：保存的偏好是关闭（或没存过）就清掉所有历史残留；
+// 是开启但启动项丢了就补回来。避免「界面未勾选、开机照样启动」。
+async function reconcileAutostartOnStartup() {
   try {
-    const out = execFileSync('reg', ['query', AUTOSTART_REG_PATH, '/v', AUTOSTART_REG_NAME], {
-      windowsHide: true,
-      encoding: 'utf-8',
-    });
-    const present = String(out || '').includes(AUTOSTART_REG_NAME);
-    return { openAtLogin: present };
+    const prefs = readWindowPrefs();
+    const wanted = prefs.openAtLogin === true;
+    const actual = actualOpenAtLogin();
+    if (!wanted && actual.openAtLogin) {
+      const res = await applyOpenAtLogin(false);
+      autostartLog('startup cleanup -> ' + JSON.stringify(res));
+    } else if (wanted && !actual.openAtLogin) {
+      const res = await applyOpenAtLogin(true);
+      autostartLog('startup restore -> ' + JSON.stringify(res));
+    }
   } catch (error) {
-    return { openAtLogin: false };
+    console.warn('[Autostart] 启动对账失败:', error && error.message || error);
   }
 }
 
@@ -4871,6 +4927,7 @@ app.whenReady().then(async () => {
   registerAudioProtocol();
   installBackendAuthHeader();
   await primeSafeStorageStatus();
+  await reconcileAutostartOnStartup();
 
   // 开机自启：延后 8 秒再干活，别和系统启动高峰抢磁盘；界面直接进托盘
   const launchedByAutostart = process.argv.includes('--autostart');

@@ -1,0 +1,34 @@
+EchoMind 测试版 V24 · 构建 r45
+生成时间：2026-12-24 20:35（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r45.zip
+大小：70.5 MB（73952654 字节）
+sha256：8b88d1b292fa67e64b7f4e7cec007e31279af016f88785bbc67c362e54641701
+version / baseVersion：0.4.0-beta.24-r45 / 0.4.0-beta.24
+
+修复「没有勾选开机启动，但开机会自己启动」：
+
+根因
+  HKCU\Software\Microsoft\Windows\CurrentVersion\Run 里残留一个旧值：
+    electron.app.EchoMind = "E:\...\win-unpacked\EchoMind.exe" --autostart
+  它是早先 Electron 版本/旧实现留下的值名；当前代码只检测和删除固定值名 EchoMind，
+  既识别不到 electron.app.EchoMind，也删不掉。界面读取「EchoMind」查不到 → 显示未勾选，
+  但开机时 Windows 照样按 electron.app.EchoMind 启动程序。
+
+修法（main.js）
+  1 启动项检测不再只查固定值名：读取整个 HKCU\...\Run，凡是名字属于历史值名
+    （EchoMind / electron.app.EchoMind / electron.app.*EchoMind）或命令行含
+    EchoMind.exe + --autostart 的值，全部认作回声的启动项。
+  2 取消开机启动时，把这些历史值一并删除（reg delete 逐个删 + 回读校验）。
+  3 勾选开机启动时，先清理历史值，再写入标准值名 EchoMind。
+  4 app.whenReady 时按 window-prefs.json 的 openAtLogin 做一次启动对账：
+    偏好是关闭就清理所有残留（含 electron.app.EchoMind）；是开启但启动项丢了就补回。
+  5 启动日志写入安装目录 startup.log，记录 cleanup/add/delete/verify 结果。
+
+实测
+  · 启动前 HKCU Run 有 electron.app.EchoMind → 启动 r45 后自动删除，verify 返回 entries=[]；
+    startup.log: startup cleanup -> {"ok":true}
+  · 通过界面 API 勾选：写入唯一的 EchoMind 值；再取消：EchoMind 和 electron.app.EchoMind 都删除，
+    verify 返回 {"openAtLogin":false,"entries":[]}，注册表无任何 EchoMind 相关启动项。
+  · 当前机器已清理，window-prefs.json openAtLogin=false。

@@ -76,6 +76,7 @@ async def search_audio(request: schemas.SearchRequest):
             filters=filters if filters else None,
             use_cache=True,
             fast=bool(getattr(request, "fast", False)),
+            skip_keyword=bool(getattr(request, "skip_keyword", False)),
         )
 
         logger.info(f"搜索 '{request.query}': 找到 {len(results)} 个结果, 耗时 {stats.get('duration', 0):.3f}s, 缓存命中: {stats.get('cache_hit', False)}")

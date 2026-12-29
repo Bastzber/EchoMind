@@ -74,24 +74,22 @@ def check_environment():
             ]
         })
     
-    # 检查 Python 依赖
-    try:
-        import torch
-    except ImportError as e:
-        warnings.append({
-            'type': 'missing_dependency',
-            'message': f'PyTorch 未安装: {e}',
-            'solution': '如果看到此错误，说明 PyInstaller 打包可能不完整'
-        })
-    
-    try:
-        import transformers
-    except ImportError as e:
-        warnings.append({
-            'type': 'missing_dependency',
-            'message': f'Transformers 未安装: {e}',
-            'solution': '如果看到此错误，说明 PyInstaller 打包可能不完整'
-        })
+    # 检查 Python 依赖：只查模块在不在，不在这里真的 import。
+    # torch/transformers 一次导入要几秒（冻结包更慢），这段检查在 HTTP 绑定
+    # 之前跑，会把启动拖住。冻结包由构建清单保证依赖齐全。
+    if not getattr(sys, "frozen", False):
+        try:
+            import importlib.util
+
+            for _module in ("torch", "transformers"):
+                if importlib.util.find_spec(_module) is None:
+                    raise ImportError(f"No module named {_module}")
+        except Exception as e:
+            warnings.append({
+                'type': 'missing_dependency',
+                'message': f'PyTorch/Transformers 未安装: {e}',
+                'solution': '如果看到此错误，说明 PyInstaller 打包可能不完整'
+            })
     
     # 检查磁盘空间 (至少 1GB 可用)
     try:

@@ -26,7 +26,8 @@
             page: Math.max(1, Math.floor(finiteNumber(options.page, 1))),
             page_size: pageSize,
             project_id: requireProjectId(options.projectId),
-            fast: Boolean(options.fast)
+            fast: Boolean(options.fast),
+            skip_keyword: Boolean(options.skipKeyword || options.skip_keyword)
         };
     }
 

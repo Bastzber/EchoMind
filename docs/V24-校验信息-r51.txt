@@ -1,0 +1,31 @@
+EchoMind 测试版 V24 · 构建 r51
+生成时间：2026-12-29 23:16（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r51.zip
+大小：70.5 MB（73964694 字节）
+sha256：62abe99f69623bee19e70206f9f9c6b6c9e9a355bf28a1b1fe581c8b3dbc7082
+version / baseVersion：0.4.0-beta.24-r51 / 0.4.0-beta.24-r50
+
+本轮（启动/搜索/内存）：
+  1 bootstrap 依赖检查改用 importlib.util.find_spec，不再真的 import torch/transformers；
+    源环境 check_environment 3.77s -> 0.01s。
+  2 SQLite 页缓存/mmap 按当前可用内存自适应：>=24G 用 64MB/2GB，8~24G 用 32MB/1GB，
+    再低用 16MB/256MB；仍可用 ECHOMIND_SQLITE_CACHE_KIB / ECHOMIND_SQLITE_MMAP_MB 覆盖。
+    本机可用内存 19.3GB，日志：页缓存 32MB/连接，mmap 1024MB。
+  3 搜索框语义补充新增 skip_keyword=true：跳过 FTS 关键词层（keyword_stage=0.00s）；
+    semantic topK 150；后端音频候选上限 500 -> 250；
+    loadSearchResults 快速 topK 400 -> 200。
+  4 列表行渲染先用 DocumentFragment 攒一批再挂 DOM，减少逐行 reflow。
+  5 torch 线程默认按逻辑核一半、封顶 8（4 核环境仍 4，i9 16 线程走 8），OMP_NUM_THREADS 可覆盖。
+
+实测
+  · 暖启动：Starting backend 15:11:23.701 -> BOUND 15:11:26.454 -> 服务就绪 15:11:27.530（3.83s）；
+    r50 同机 4.88s，BOUND 之后从约 2.3s 降到 1.08s。
+  · 换新 exe 冷启动：BOUND 43.7s（系统扫描新 exe），BOUND -> 服务就绪 1.06s。
+  · 语义补充请求（skip_keyword）：220ms / 240ms（r50 同查询 260~300ms，首查更慢）；
+    keyword_stage=0.00s，audio_stage 0.19~0.20s；快速关键词 10ms。
+  · 内存：后端常驻约 2.89GB（Chroma 1.25GB + 模型 + mmap 页缓存），未吃掉 64G；
+    mmap 页是系统可回收文件缓存，PR/AE 紧张时自动让出。
+  · 目标 3s / 180ms 未完全压到；剩余：进程 import 2.75s（torch/chromadb 仍 eager）、
+    audio_stage 0.19s；继续砍要动 torch 懒加载或语义候选，分别有启动退化/召回下降代价。

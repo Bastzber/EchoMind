@@ -1112,13 +1112,14 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const payload = rendererSearch.buildPayload({
                 query,
-                topK: 400,
+                topK: 150,
                 // 语义补充用更高的阈值，避免弱相关结果污染关键词结果
                 threshold: Math.max(currentSearchThreshold || 0, 0.3),
                 page: 1,
                 pageSize: 50,
                 projectId: currentProject?.id,
-                fast: false
+                fast: false,
+                skipKeyword: true
             });
             const result = await rendererApi.post('/api/v1/search', payload);
             if (window.__searchSeq !== seq) return;   // 期间又搜了别的词，丢弃
@@ -1197,7 +1198,7 @@ document.addEventListener('DOMContentLoaded', async () => {
         try {
             const searchRequest = rendererSearch.buildPayload({
                 query,
-                topK: 400,
+                topK: 200,
                 threshold: currentSearchThreshold,
                 page,
                 pageSize: 50,

@@ -381,6 +381,7 @@ function renderSoundList(filter = '', sounds = soundData, options = {}) {
     }
 
     window.__soundRowRenderer = (sourceSounds, from, to) => {
+    const fragment = document.createDocumentFragment();
     sourceSounds.slice(from, to).forEach(sound => {
         const row = document.createElement('div');
         row.className = `sound-row flex items-center px-4 py-3 border-b cursor-pointer ${selectedSounds.has(sound.id) ? 'selected' : ''}`;
@@ -563,8 +564,9 @@ function renderSoundList(filter = '', sounds = soundData, options = {}) {
             showSoundContextMenu(e, sound);
         });
         
-        container.appendChild(row);
+        fragment.appendChild(row);
     });
+    container.appendChild(fragment);
     };
     window.__soundRowRenderer(filteredSounds, 0, renderedSoundCount);
     

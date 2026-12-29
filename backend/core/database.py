@@ -50,6 +50,59 @@ from datetime import datetime
 
 logger = None  # 延迟初始化
 
+_SQLITE_PROFILE = None
+_SQLITE_PROFILE_LOCK = threading.Lock()
+
+
+def _sqlite_memory_profile():
+    """按当前可用物理内存选 SQLite 每连接页缓存 / mmap 大小。
+
+    64G 机器同时跑 PR/AE/微信时可用内存会掉：可用 >=24G 用 64MB+2GB，
+    8~24G 用 32MB+1GB，再低用 16MB+256MB，别跟剪辑软件抢内存。
+    ECHOMIND_SQLITE_CACHE_KIB / ECHOMIND_SQLITE_MMAP_MB 可强制覆盖。
+    """
+    global _SQLITE_PROFILE
+    if _SQLITE_PROFILE is not None:
+        return _SQLITE_PROFILE
+    with _SQLITE_PROFILE_LOCK:
+        if _SQLITE_PROFILE is not None:
+            return _SQLITE_PROFILE
+        cache_env = os.environ.get("ECHOMIND_SQLITE_CACHE_KIB")
+        mmap_env = os.environ.get("ECHOMIND_SQLITE_MMAP_MB")
+        avail_gb = None
+        if cache_env is None or mmap_env is None:
+            try:
+                from utils.mem_info import available_memory_gb
+                avail_gb = available_memory_gb()
+            except Exception:
+                avail_gb = None
+        try:
+            cache_kib = int(cache_env) if cache_env is not None else (
+                65536 if (avail_gb is None or avail_gb >= 24.0)
+                else (32768 if avail_gb >= 8.0 else 16384)
+            )
+        except (TypeError, ValueError):
+            cache_kib = 32768
+        try:
+            mmap_mb = int(mmap_env) if mmap_env is not None else (
+                2048 if (avail_gb is None or avail_gb >= 24.0)
+                else (1024 if avail_gb >= 8.0 else 256)
+            )
+        except (TypeError, ValueError):
+            mmap_mb = 1024
+        _SQLITE_PROFILE = (max(1024, cache_kib), max(0, mmap_mb))
+        try:
+            from core.db_common import _get_logger
+            _get_logger().info(
+                "[SQLite] 页缓存 %dMB/连接，mmap %dMB（可用内存 %s）",
+                _SQLITE_PROFILE[0] // 1024,
+                _SQLITE_PROFILE[1],
+                ("%.1fGB" % avail_gb) if avail_gb is not None else "未知",
+            )
+        except Exception:
+            pass
+        return _SQLITE_PROFILE
+
 SCHEMA_VERSION = 3
 ARTIFACT_KINDS = ("waveform", "audio_vector", "text_vector")
 ARTIFACT_STATES = ("pending", "processing", "ready", "failed", "stale")
@@ -458,8 +511,7 @@ class DatabaseManager(FilesMixin, JobsMixin, ProjectsMixin, TagsMixin, VectorsMi
                 # 机械盘 + 大内存（64G）：把数据库页缓存、mmap、临时表和 WAL
                 # checkpoint 一起调大，首次顺序读之后大部分查询直接走内存。
                 try:
-                    _cache_kib = int(os.environ.get("ECHOMIND_SQLITE_CACHE_KIB", "65536") or 65536)
-                    _mmap_mb = int(os.environ.get("ECHOMIND_SQLITE_MMAP_MB", "2048") or 2048)
+                    _cache_kib, _mmap_mb = _sqlite_memory_profile()
                     conn.execute(f"PRAGMA cache_size=-{max(1024, _cache_kib)}")
                     conn.execute(f"PRAGMA mmap_size={max(0, _mmap_mb) * 1024 * 1024}")
                     conn.execute("PRAGMA temp_store=MEMORY")

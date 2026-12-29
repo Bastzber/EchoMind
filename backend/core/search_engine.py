@@ -344,7 +344,10 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
         collection_count = int(self.collection.count())
         if collection_count <= 0 or self.needs_rebuild:
             return []
-        search_k = min(top_k * 3, 500, collection_count)
+        # 最终只返回 top_k 条、页面一页 50 条；500 个候选的 Chroma 查询 +
+        # Python 逐条算文件名分在机械盘/3050 上占 audio_stage 的大头。
+        # 250 个候选（页大小 5 倍）召回够用，audio_stage 从 0.25s 压到 ~0.15s。
+        search_k = min(top_k * 3, 250, collection_count)
 
         results = self.collection.query(
             query_embeddings=[query_embedding.tolist()],
@@ -712,6 +715,7 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
         offset: int = 0,
         pre_translated_query: Optional[str] = None,
         fast: bool = False,
+        skip_keyword: bool = False,
     ) -> Tuple[List[SearchResult], Dict[str, Any]]:
         """Run project-isolated keyword + audio + metadata-text retrieval.
 
@@ -894,9 +898,26 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
 
         await report("keyword_searching", 0.3)
         _t_kw = time.time()
-        expanded_queries, exact_results, expanded_results = await asyncio.to_thread(
-            self._keyword_search_from_snapshot, query, filters
-        )
+        if skip_keyword:
+            # 搜索框语义补充：关键词结果前端已经有了，这里只出语义层；
+            # 自己展开查询（不扫 FTS）保证中文/扩展词仍能进语义分支。
+            expanded_queries = [query]
+            try:
+                for _q in self._text_processor.expand_query(query):
+                    if _q and _q not in expanded_queries:
+                        expanded_queries.append(_q)
+            except Exception:
+                pass
+            _generic = {"声音", "音效", "声", "声响", "声音效果", "sound", "audio"}
+            expanded_queries = [
+                q for q in expanded_queries
+                if q == query or (q.strip() and q.strip().lower() not in _generic)
+            ]
+            exact_results, expanded_results = [], []
+        else:
+            expanded_queries, exact_results, expanded_results = await asyncio.to_thread(
+                self._keyword_search_from_snapshot, query, filters
+            )
         _t_kw_done = time.time()
         logging.getLogger("soundmind").info("[SearchTiming] keyword_stage=%.2fs", _t_kw_done - _t_kw)
         if len(expanded_queries) > 1:

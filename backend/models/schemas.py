@@ -49,6 +49,10 @@ class SearchRequest(BaseModel):
         default=False,
         description="快速模式：只跑关键词层，跳过文本/音频语义层（毫秒级返回）",
     )
+    skip_keyword: bool = Field(
+        default=False,
+        description="跳过关键词层：搜索框语义补充请求只需要语义层，省掉 FTS 扫描",
+    )
 
 
 class IndexRequest(BaseModel):

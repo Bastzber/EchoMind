@@ -531,7 +531,9 @@ async def lifespan(app: FastAPI):
     # 用 8 线程比写死的 4 更合适，可用 OMP_NUM_THREADS 覆盖。
     try:
         import torch as _torch
-        _default_threads = max(1, min(8, os.cpu_count() or 4))
+        _cpus = os.cpu_count() or 4
+        # i9 这类多核给一半逻辑核、封顶 8；PR/AE 还在运行时别把 CPU 全占光。
+        _default_threads = max(4, min(8, (_cpus + 1) // 2))
         _threads = int(os.environ.get("OMP_NUM_THREADS", str(_default_threads)) or _default_threads)
         _torch.set_num_threads(max(1, _threads))
         logger.info("torch CPU 线程数: %d（自适应，最多 8 核）", _threads)

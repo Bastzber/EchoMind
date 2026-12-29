@@ -754,36 +754,83 @@ async function loadMissingWaveforms(renderedSounds = lastRenderedSounds) {
     // 标记为加载中，避免重复加载
     soundsNeedingWaveform.forEach(s => s.waveformLoading = true);
     
-    // 批量并行加载（最多3个并发）
+    const backendAPI = window.electronAPI?.backendAPI;
+    const projectId = currentProject?.id || 'default';
+    const failWaveform = (sound, e) => {
+        console.warn(`[Waveform] 加载失败: ${sound.name}`, e);
+        sound.waveformError = e?.message || i18n.t('waveform.error');
+        waveformFailureMemo.set(String(sound.fileId || sound.filePath || sound.id || ''), {
+            at: Date.now(),
+            message: sound.waveformError,
+        });
+        drawSingleMiniWaveform(sound.id);
+        sound.waveformLoading = false;
+    };
+    const applyWaveform = (sound, waveformData) => {
+        try {
+            rendererWaveform.applyPayload(sound, waveformData, i18n.t('waveform.invalid'));
+            // 只重绘这个特定的波形，而不是整个列表
+            drawSingleMiniWaveform(sound.id);
+            sound.waveformLoading = false;
+        } catch (e) {
+            failWaveform(sound, e);
+        }
+    };
+
+    // 有 file_uuid 的走一次批量接口（最多100个），省掉逐条 IPC 往返；
+    // 只有数字 id / 没有 fileId 的才退回单条 requestForSound。
+    const batchIds = [];
+    const soundsById = new Map();
+    const directSounds = [];
+    for (const sound of soundsNeedingWaveform) {
+        const rawId = typeof sound.fileId === 'string' ? sound.fileId.trim() : '';
+        if (rawId && !/^\d+$/.test(rawId) && backendAPI && backendAPI.getWaveformsBatch) {
+            batchIds.push(rawId);
+            soundsById.set(rawId, sound);
+        } else {
+            directSounds.push(sound);
+        }
+    }
+    if (batchIds.length) {
+        try {
+            const result = await backendAPI.getWaveformsBatch(batchIds, projectId);
+            const items = (result && result.items) || [];
+            const byId = new Map(items.map((item) => [String(item.file_id), item]));
+            for (const fileId of batchIds) {
+                const sound = soundsById.get(fileId);
+                if (!sound) continue;
+                const item = byId.get(fileId);
+                if (item && item.ok) {
+                    applyWaveform(sound, item);
+                } else {
+                    failWaveform(sound, new Error((item && item.error && item.error.message) || i18n.t('waveform.error')));
+                }
+            }
+        } catch (e) {
+            for (const fileId of batchIds) {
+                const sound = soundsById.get(fileId);
+                if (sound) failWaveform(sound, e);
+            }
+        }
+    }
+
+    // 兜底路径：仍然最多3个并发
     const batchSize = 3;
-    for (let i = 0; i < soundsNeedingWaveform.length; i += batchSize) {
-        const batch = soundsNeedingWaveform.slice(i, i + batchSize);
-        
+    for (let i = 0; i < directSounds.length; i += batchSize) {
+        const batch = directSounds.slice(i, i + batchSize);
         await Promise.all(batch.map(async (sound) => {
             try {
                 const waveformData = await rendererWaveform.requestForSound(sound, {
-                    backendAPI: window.electronAPI?.backendAPI,
-                    projectId: currentProject?.id || 'default',
+                    backendAPI,
+                    projectId,
                     unavailableMessage: i18n.t('waveform.api.unavailable')
                 });
-                rendererWaveform.applyPayload(sound, waveformData, i18n.t('waveform.invalid'));
-                // 只重绘这个特定的波形，而不是整个列表
-                drawSingleMiniWaveform(sound.id);
+                applyWaveform(sound, waveformData);
             } catch (e) {
-                console.warn(`[Waveform] 加载失败: ${sound.name}`, e);
-                sound.waveformError = e?.message || i18n.t('waveform.error');
-                waveformFailureMemo.set(String(sound.fileId || sound.filePath || sound.id || ''), {
-                    at: Date.now(),
-                    message: sound.waveformError,
-                });
-                drawSingleMiniWaveform(sound.id);
-            } finally {
-                sound.waveformLoading = false;
+                failWaveform(sound, e);
             }
         }));
-
-        // 小延迟避免阻塞UI
-        if (i + batchSize < soundsNeedingWaveform.length) {
+        if (i + batchSize < directSounds.length) {
             await new Promise(resolve => setTimeout(resolve, 10));
         }
     }

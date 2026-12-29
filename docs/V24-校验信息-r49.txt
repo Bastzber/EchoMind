@@ -1,0 +1,18 @@
+EchoMind 测试版 V24 · 构建 r49（前端增量）
+生成时间：2026-12-29 22:00（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r49.zip
+大小：10.9 MB（11401330 字节）
+sha256：b14c1a541874c866e22bc74522273e207e75068af3a5362faa75568be94bd73a
+version / baseVersion：0.4.0-beta.24-r49 / 0.4.0-beta.24-r48
+
+这包只含 app.asar + 两个 premiere panel 文件，不含 60MB 的后端 exe。
+后端代码与 r48 完全一致；更新后后端 exe 不被替换，系统杀软不重扫它，
+下次启动直接沿用已扫描的文件。实测换新 exe 的启动 54.1s，不换 exe 这次启动 5.0s。
+
+前端性能优化：
+  1 loadTagStats 两个互不依赖的统计接口改 Promise.all 并行，页面侧 139ms -> 91ms。
+  2 可见列表波形加载从逐条 IPC GET /files/{id}/waveform 改为一次 POST /api/v1/waveforms/batch；
+    实测 12 条一次 36ms（12/12 ok），日志只见一次 batch 请求。单条兜底路径保留。
+  3 保留 r46/r47/r48 全部优化。

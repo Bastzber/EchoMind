@@ -2,24 +2,24 @@
  * 从 index.html 原样搬出的完整顶层函数。
  */
 async function loadTagStats() {
-    try {
-        const data = await rendererApi.get('/api/v1/db/tags');
+    // 两个统计接口互不依赖，原来串行等（页面侧 139ms）；并行后一次返回。
+    const statsPromise = rendererApi.get('/api/v1/db/tags').then((data) => {
         window.__tagStats = (data && data.tags) || [];
-    } catch (error) {
+    }).catch((error) => {
         console.warn('[Tags] 标签统计加载失败:', error);
         window.__tagStats = window.__tagStats || [];
-    }
-    try {
-        // 左栏只显示「我的标签」(origin=user)：AI 标签那 3800 个只用于搜索，不铺在左栏
-        const layered = await rendererApi.get('/api/v1/tags?origin=user');
+    });
+    // 左栏只显示「我的标签」(origin=user)：AI 标签那 3800 个只用于搜索，不铺在左栏
+    const layersPromise = rendererApi.get('/api/v1/tags?origin=user').then((layered) => {
         window.__tagLayers = {
             scene: (layered && layered.scene) || [],
             attr: (layered && layered.attr) || [],
         };
-    } catch (error) {
+    }).catch((error) => {
         console.warn('[Tags] 分层标签加载失败:', error);
         window.__tagLayers = window.__tagLayers || { scene: [], attr: [] };
-    }
+    });
+    await Promise.all([statsPromise, layersPromise]);
     renderCategoryTree();
 }
 
@@ -94,4 +94,3 @@ function showTagLayerMenu(event, tag) {
     };
     setTimeout(() => document.addEventListener('click', close), 100);
 }
-

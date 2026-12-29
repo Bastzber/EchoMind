@@ -1126,7 +1126,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (!items.length) return;
 
             const mapped = items.map((r, index) => {
-                const libraryMatch = soundData.find(sound => sound.filePath === r.audio_file.path);
+                const libraryMatch = findLibrarySoundByPath(r.audio_file.path);
                 const fileId = r.audio_file.id || r.audio_file.file_uuid || libraryMatch?.fileId || null;
                 return {
                     id: fileId || Date.now() + index,
@@ -1213,7 +1213,7 @@ document.addEventListener('DOMContentLoaded', async () => {
             if (result && result.results && result.results.length > 0) {
                 // 将后端结果转换为前端格式
                 const newSounds = result.results.map((r, index) => {
-                    const libraryMatch = soundData.find(sound => sound.filePath === r.audio_file.path);
+                    const libraryMatch = findLibrarySoundByPath(r.audio_file.path);
                     const fileId = r.audio_file.id || r.audio_file.file_uuid || libraryMatch?.fileId || null;
                     return {
                         id: fileId || Date.now() + index + (page - 1) * 50,

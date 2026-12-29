@@ -1,0 +1,23 @@
+EchoMind 测试版 V24 · 构建 r46
+生成时间：2026-12-29 20:50（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r46.zip
+大小：70.5 MB（73953881 字节）
+sha256：6635062f3a625351203e0aedc8869a509cf87cd77a3475ecd6110e3346381082
+version / baseVersion：0.4.0-beta.24-r46 / 0.4.0-beta.24
+
+性能优化（不改功能语义）：
+  1 后端迁移 5：清理孤儿工件 + 建 idx_files_search_cover / idx_files_project_hash / idx_files_project_path
+    get_search_rows 1235ms -> 165ms；hash_progress 186ms -> 2.6ms。
+  2 get_artifact_counts 去掉 195k 工件回查 files 的 JOIN：807ms -> 22.6ms。
+  3 搜索指纹缓存 TTL 20s -> 1800s（写入仍主动失效）；
+    实测语义搜索 audio_stage 从 5.36s 降到 0.11~0.13s，页面侧完整查询 250ms / 231ms。
+  4 CLAP 文本 embedding 进程内缓存（同 query 不重复编码）。
+  5 前端音效库 path/id 查表缓存；renderSoundList 空筛选快速路径；波形主题色每批只读一次。
+
+实测
+  · 真库（65113 文件 / 195339 工件）启动迁移后 schema_migrations=5，三索引存在，孤儿=0。
+  · CDP：列表 120 行、soundData 200 条正常；三个查表函数 typeof function；
+    /projects/default/index/status 30ms；fast 搜索 30ms 返回 200 条。
+  · pytest 定向用例通过；全量测试失败项与交接文档既有失败一致，无新增。

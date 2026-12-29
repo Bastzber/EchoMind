@@ -331,10 +331,17 @@ function renderSoundList(filter = '', sounds = soundData, options = {}) {
     container.innerHTML = '';
     applyViewMode();
     
-    let filteredSounds = sounds.filter(sound => 
-        (sound.name || '').toLowerCase().includes(filter.toLowerCase()) ||
-        (Array.isArray(sound.tags) && sound.tags.some(tag => String(tag).toLowerCase().includes(filter.toLowerCase())))
-    );
+    let filteredSounds;
+    if (!filter) {
+        // 空筛选是最常见的情况：以前每个文件都要 toLowerCase().includes('') 一次
+        filteredSounds = Array.isArray(sounds) ? sounds.slice() : [];
+    } else {
+        const needle = String(filter).toLowerCase();
+        filteredSounds = sounds.filter(sound =>
+            (sound.name || '').toLowerCase().includes(needle) ||
+            (Array.isArray(sound.tags) && sound.tags.some(tag => String(tag).toLowerCase().includes(needle)))
+        );
+    }
     filteredSounds = sortSounds(filteredSounds);
     lastRenderedSounds = filteredSounds;
     const renderLimit = Math.min(filteredSounds.length, SOUND_RENDER_CAP);
@@ -615,30 +622,38 @@ window.soundListRenderCapped = function soundListRenderCapped() {
 function drawMiniWaveforms(renderedSounds = lastRenderedSounds, options = {}) {
     const renderedSoundMap = new Map((renderedSounds || []).map(sound => [String(sound.id), sound]));
     const onlyIds = new Set(renderedSoundMap.keys());
+    // 主题色只读一次：之前每个 canvas 调两次 getComputedStyle（120 行 = 240 次样式重算）
+    const rootStyle = getComputedStyle(document.documentElement);
+    const themeColors = {
+        activeColor: rootStyle.getPropertyValue('--text-primary').trim() || '#e5e5e5',
+        inactiveColor: rootStyle.getPropertyValue('--text-secondary').trim() || '#a3a3a3'
+    };
 
     document.querySelectorAll('.mini-waveform').forEach(canvas => {
         const soundId = String(canvas.dataset.id);
         if (onlyIds.size && !onlyIds.has(soundId)) return;
-        const sound = renderedSoundMap.get(soundId) || soundData.find(s => String(s.id) === soundId);
-        drawMiniWaveformCanvas(canvas, sound);
+        const sound = renderedSoundMap.get(soundId) || findLibrarySoundById(soundId);
+        drawMiniWaveformCanvas(canvas, sound, themeColors);
     });
 
     // 异步加载没有波形数据的声音的波形
     if (options.queueLoad !== false) queueVisibleWaveformLoad(renderedSounds);
 }
 
-function drawMiniWaveformCanvas(canvas, sound) {
+function drawMiniWaveformCanvas(canvas, sound, colors) {
     if (!sound) return;
     const isCurrent = currentSound && String(currentSound.id) === String(sound.id);
-    const textColor = getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim() || '#e5e5e5';
-    const secondaryColor = getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim() || '#a3a3a3';
+    const theme = colors || {
+        activeColor: getComputedStyle(document.documentElement).getPropertyValue('--text-primary').trim() || '#e5e5e5',
+        inactiveColor: getComputedStyle(document.documentElement).getPropertyValue('--text-secondary').trim() || '#a3a3a3'
+    };
     rendererWaveform.drawMini(canvas, {
         waveformData: getSoundWaveform(sound),
         isCurrent,
         loading: sound.waveformLoading,
         error: sound.waveformError,
-        activeColor: textColor,
-        inactiveColor: secondaryColor
+        activeColor: theme.activeColor,
+        inactiveColor: theme.inactiveColor
     });
 }
 
@@ -743,7 +758,7 @@ async function loadMissingWaveforms(renderedSounds = lastRenderedSounds) {
 function drawSingleMiniWaveform(soundId) {
     const canvas = document.querySelector(`.mini-waveform[data-id="${soundId}"]`);
     if (!canvas) return;
-    const sound = soundData.find(s => String(s.id) === String(soundId))
+    const sound = findLibrarySoundById(soundId)
         || lastRenderedSounds.find(s => String(s.id) === String(soundId));
     drawMiniWaveformCanvas(canvas, sound);
 }

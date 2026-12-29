@@ -33,13 +33,11 @@ def init_db(*args, **kwargs):
 class JobsMixin:
     def hash_progress(self, project_id: str) -> Dict[str, int]:
         with self.get_cursor() as cursor:
-            total = cursor.execute(
-                "SELECT COUNT(*) FROM files WHERE project_id=?", (str(project_id),)
-            ).fetchone()[0]
-            done = cursor.execute(
-                "SELECT COUNT(*) FROM files WHERE project_id=? AND COALESCE(hash_state,0)>0",
+            total, done = cursor.execute(
+                "SELECT COUNT(*), COALESCE(SUM(CASE WHEN hash_state>0 THEN 1 ELSE 0 END), 0) "
+                "FROM files WHERE project_id=?",
                 (str(project_id),),
-            ).fetchone()[0]
+            ).fetchone()
         return {"total": int(total), "done": int(done)}
     def create_job(self, project_id: str, kind: str, total: int = 0) -> str:
         # 去重：同工程同类型已有排队/running 的任务就直接复用它的 id。

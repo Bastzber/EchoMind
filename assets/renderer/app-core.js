@@ -323,6 +323,33 @@ document.addEventListener('mousedown', (event) => {
 // 初始为空，用户导入音频后会自动添加
 let soundData = [];
 let lastRenderedSounds = [];
+// 热路径查表：搜索结果映射每条都要按 filePath 找库内原始行。以前是
+// soundData.find(...)（O(N)），一次语义补充 400 条 × 库内几千条就是百万级
+// 比较，主线程肉眼可见地卡。按数组引用 + 长度缓存 Map，soundData 被重新
+// 赋值或追加后自动重建。
+let __soundLookupCache = { source: null, size: -1, byPath: null, byId: null };
+function getSoundLookup() {
+    const size = Array.isArray(soundData) ? soundData.length : 0;
+    if (__soundLookupCache.source !== soundData || __soundLookupCache.size !== size) {
+        const byPath = new Map();
+        const byId = new Map();
+        for (const item of (Array.isArray(soundData) ? soundData : [])) {
+            if (!item) continue;
+            if (item.filePath) byPath.set(item.filePath, item);
+            if (item.id !== undefined && item.id !== null) byId.set(String(item.id), item);
+        }
+        __soundLookupCache = { source: soundData, size, byPath, byId };
+    }
+    return __soundLookupCache;
+}
+function findLibrarySoundByPath(path) {
+    if (!path) return undefined;
+    return getSoundLookup().byPath.get(path);
+}
+function findLibrarySoundById(id) {
+    if (id === undefined || id === null) return undefined;
+    return getSoundLookup().byId.get(String(id));
+}
 let allSearchResults = [];   // 全局：搜索结果列表（播放回调跨作用域引用）
 let aiResultMode = false;    // AI 搜索结果模式（滚动分批追加，不触发搜索框/数据库分页）
 let aiRenderedCount = 0;     // AI 结果已渲染条数

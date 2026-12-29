@@ -166,8 +166,11 @@ def collection_uses_cosine(collection: Any) -> bool:
 # 要把整个 collection 的 metadata 全捞一遍（6.5 万行 = 65 次 collection.get）。
 # 2026-11-04 实测：一次搜索里这个检查被问 3 遍，每遍 3 秒，全都堵在事件循环上，
 # 日志里就是一条条「[Loop] 事件循环卡顿 3.xs」。
-# 指纹只在重建/写入时才会变，所以按（集合名, 行数）缓存一小段时间足够。
-_FINGERPRINT_CACHE_TTL = 20.0
+# 指纹只在重建/写入时才会变，所以按（集合名, 行数）缓存足够；写入路径都会
+# 调 bump_collection_revision -> invalidate_engine_fingerprints 主动失效。
+# 原来 20 秒过期：用户隔 20 秒搜一次就要重新扫 6.5 万条 metadata（音频、
+# 文本两个 collection 各扫一遍，实测每次搜索多花约 3 秒）。
+_FINGERPRINT_CACHE_TTL = 1800.0
 # 索引器「引擎指纹」状态的刷新间隔（秒）。审计 B02：原来每次 add/query 都全表扫
 # metadatas（6.5 万条约 3 秒），一天 113 次把事件循环按住。30 秒足够——
 # 引擎指纹在写入时由 _record_engine_write 立即更新，不需要每次重扫。

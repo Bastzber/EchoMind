@@ -747,6 +747,10 @@ class CLIPEmbedder:
         self._model_id = descriptor["model_id"]
         self._model_revision = descriptor["revision"]
         self._fingerprint = self._build_fingerprint()
+        # 同一进程内 CLAP 文本塔对相同文本的结果固定；文本检索层和音频
+        # 语义层会拿同一个 query 各编一次，导入/标签补写也会反复编码同一批
+        # 文本。最多缓存 256 条（每条 512 维 float32 ≈ 2KB）。
+        self._text_embed_cache: Dict[str, np.ndarray] = {}
         self._initialized = True
         logger.info(
             "CLAP 模型加载完成（窗口 %.2fs，fingerprint=%s）",
@@ -924,10 +928,20 @@ class CLIPEmbedder:
         text = text[:TEXT_MAX_CHARS]
         try:
             with self._inference_lock:
+                cache = getattr(self, "_text_embed_cache", None)
+                if cache is not None:
+                    cached = cache.get(text)
+                    if cached is not None:
+                        return cached.copy()
                 inputs = self.processor(text=[text], return_tensors="pt").to(self.device)
                 with torch.inference_mode():
                     outputs = self.model.get_text_features(**inputs)
-            return self._output_vector(outputs)
+                vector = self._output_vector(outputs)
+                if cache is not None:
+                    if len(cache) >= 256:
+                        cache.pop(next(iter(cache)))
+                    cache[text] = vector
+                return vector
         except Exception as exc:
             message = str(exc)
             if "device-side assert" in message or "CUDA error" in message:

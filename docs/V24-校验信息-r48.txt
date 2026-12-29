@@ -1,0 +1,24 @@
+EchoMind 测试版 V24 · 构建 r48
+生成时间：2026-12-29 21:50（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r48.zip
+大小：70.5 MB（73956497 字节）
+sha256：c6073721f527e3ccab47b28d74cc5ea108f389d760933aaf134e52dec46a61ea
+version / baseVersion：0.4.0-beta.24-r48 / 0.4.0-beta.24
+
+性能优化：
+  1 library roots 列表按（工程, 文件数）缓存 30 秒，导入/删除自动失效；
+    /api/v1/library/roots 热调用 160~290ms -> 9ms。
+  2 get_folder_counts 路径聚合不再逐条 os.path.dirname（ntpath 解析），
+    6.5 万条路径 Python 侧 87.3ms -> 14.2ms；/api/v1/db/folder-stats 140ms -> 74~76ms。
+  3 启动/检索仍保持 r47 状态（预热 6s 快照、语义预热 14s、预热查询 0.3s）；
+    期间试过把 torch/transformers/chromadb 改成懒导入，源环境 import main 2.7s->0.84s，
+    但冻结包启动时多线程并发导入导致事件循环卡顿 23.7s、检索器预热 49s，已回退，未带入本包。
+  4 保留 r46/r47 全部优化。
+
+实测
+  · r48 真机启动（第二次/首次）：API->检索器 4s、->快照 6s、->语义预热 14s（预热查询 0.3s）。
+    （换新 exe 的头一次启动仍会被 Windows Defender 扫 51s；第二次起进程到服务就绪约 5s。）
+  · CDP：roots1 9ms / roots2 9ms / rootsAll 10ms；folder-stats 74ms / 76ms；
+    index/status 10ms；语义搜索 301ms。

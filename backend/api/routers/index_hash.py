@@ -71,7 +71,7 @@ async def _run_hash_backfill(project_id: str) -> None:
         _hash_task_running = False
 
 async def _backfill_content_hashes() -> None:
-    await asyncio.sleep(12)
+    await asyncio.sleep(3)
     await _run_hash_backfill(getattr(config, "CURRENT_PROJECT_ID", "default"))
 
 

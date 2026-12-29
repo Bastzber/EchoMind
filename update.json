@@ -20,10 +20,10 @@
     "sha256": "b2086f5ce7efa57733970b4dcd7ae9ade6072c1c28d9bc1cbd76179e760d7b8d"
   },
   "incremental": {
-    "name": "EchoMind-update-r46.zip",
-    "size_bytes": 73953881,
+    "name": "EchoMind-update-r47.zip",
+    "size_bytes": 73956011,
     "size_text": "70.5 MB",
-    "sha256": "6635062f3a625351203e0aedc8869a509cf87cd77a3475ecd6110e3346381082",
+    "sha256": "fb3930b12fae141495c9ae9f9419fc744bb578e2ff516ac6b8cbf31705f3a2c5",
     "install": "设置 → 关于与更新 → 安装本地更新包"
   }
 }

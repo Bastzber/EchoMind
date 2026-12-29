@@ -85,6 +85,8 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
         self.text_collection_name = kwargs.pop(
             "text_collection_name", "text_metadata_embeddings"
         )
+        audio_engine_hint = kwargs.pop("engine_fingerprint_hint", None)
+        text_engine_hint = kwargs.pop("text_engine_fingerprint_hint", None)
         # 使用工程目录而非 db 目录
         persist_directory = kwargs.get('persist_directory')
         if persist_directory is None:
@@ -93,12 +95,14 @@ class OptimizedAudioSearcher(AudioSearcher, FileSnapshotMixin):
         kwargs['project_id'] = self.project_id
         kwargs['index_revision'] = self.index_revision
         kwargs['model_fingerprint'] = self.model_fingerprint
+        kwargs['engine_fingerprint_hint'] = audio_engine_hint
 
         super().__init__(*args, **kwargs)
         self._text_searcher = MetadataTextSearcher(
             persist_directory=persist_directory,
             collection_name=self.text_collection_name,
             project_id=self.project_id,
+            engine_fingerprint_hint=text_engine_hint,
         )
         global _GLOBAL_QUERY_CACHE
         if _GLOBAL_QUERY_CACHE is None:
@@ -1224,6 +1228,8 @@ async def get_optimized_searcher(
     index_revision: int = 0,
     model_fingerprint: Optional[str] = None,
     text_collection_name: str = "text_metadata_embeddings",
+    engine_fingerprint_hint: Optional[str] = None,
+    text_engine_fingerprint_hint: Optional[str] = None,
 ) -> OptimizedAudioSearcher:
     """获取优化的搜索器单例（线程安全）"""
     key = _optimized_key(
@@ -1247,6 +1253,8 @@ async def get_optimized_searcher(
                 project_id=project_id,
                 index_revision=index_revision,
                 model_fingerprint=model_fingerprint,
+                engine_fingerprint_hint=engine_fingerprint_hint,
+                text_engine_fingerprint_hint=text_engine_fingerprint_hint,
             )
             with _optimized_sync_lock:
                 _optimized_searchers[key] = searcher
@@ -1259,6 +1267,8 @@ def get_optimized_searcher_sync(
     index_revision: int = 0,
     model_fingerprint: Optional[str] = None,
     text_collection_name: str = "text_metadata_embeddings",
+    engine_fingerprint_hint: Optional[str] = None,
+    text_engine_fingerprint_hint: Optional[str] = None,
 ) -> OptimizedAudioSearcher:
     """获取优化的搜索器单例（同步版本，用于非异步上下文）"""
     key = _optimized_key(
@@ -1281,6 +1291,8 @@ def get_optimized_searcher_sync(
                 project_id=project_id,
                 index_revision=index_revision,
                 model_fingerprint=model_fingerprint,
+                engine_fingerprint_hint=engine_fingerprint_hint,
+                text_engine_fingerprint_hint=text_engine_fingerprint_hint,
             )
             _optimized_searchers[key] = searcher
         return searcher

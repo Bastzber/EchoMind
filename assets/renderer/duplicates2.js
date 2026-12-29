@@ -524,11 +524,13 @@ async function loadFilesFromDatabase({ reset = true, tag = null } = {}) {
             folderPath: getParentPath(file.path)
         }));
 
+        let appended = [];
         if (reset) {
             soundData = mapped;
         } else {
             const existing = new Set(soundData.map(sound => sound.fileId || sound.filePath));
-            soundData = soundData.concat(mapped.filter(sound => !existing.has(sound.fileId || sound.filePath)));
+            appended = mapped.filter(sound => !existing.has(sound.fileId || sound.filePath));
+            soundData = soundData.concat(appended);
         }
         fileListNextCursor = result?.next_cursor || null;
         fileListTotal = Number(result?.total || soundData.length);
@@ -545,8 +547,16 @@ async function loadFilesFromDatabase({ reset = true, tag = null } = {}) {
             // 目录树用后端全库统计构建（分页数据反推会缺目录）
             await loadFolderStats(false);
         }
-        updateCategoryData();
-        renderSoundList('', soundData, { preserveRendered: !reset });
+        // 翻页追加：默认视图只追加新行，不再清空整表重画已挂好的 120~2000 行 DOM。
+        // 其他视图（筛选/排序/搜索/收藏/待归类）仍走整表重绘，行为不变。
+        let appendedIncrementally = false;
+        if (!reset && appended.length && typeof window.appendLoadedSounds === 'function') {
+            appendedIncrementally = window.appendLoadedSounds(appended);
+        }
+        if (!appendedIncrementally) {
+            updateCategoryData();
+            renderSoundList('', soundData, { preserveRendered: !reset });
+        }
         // 换数据源（reset）要回到顶部；往下翻页（append）不能动滚动位置
         if (reset) {
             const listEl = document.getElementById('soundList');
@@ -572,4 +582,3 @@ async function loadFilesFromDatabase({ reset = true, tag = null } = {}) {
         if (loadToken === fileListLoadToken) fileListLoading = false;
     }
 }
-

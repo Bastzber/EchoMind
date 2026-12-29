@@ -551,7 +551,7 @@ function renderSoundList(filter = '', sounds = soundData, options = {}) {
                 // 单击 = 选中这一条并播放；
                 // Ctrl/Cmd（切换一条）和 Shift（整段选）只改选中、不切播放
                 const additive = e.ctrlKey || e.metaKey;
-                applyClickSelection(sound, filteredSounds.findIndex(item => item.id === sound.id), e);
+                applyClickSelection(sound, (lastRenderedSounds || filteredSounds).findIndex(item => item.id === sound.id), e);
                 if (!additive && !e.shiftKey) selectAndPlaySound(sound);
             }
         });
@@ -617,6 +617,41 @@ window.extendSoundListRender = function extendSoundListRender(step) {
 
 window.soundListRenderCapped = function soundListRenderCapped() {
     return renderedSoundTotal > SOUND_RENDER_CAP && renderedSoundCount >= SOUND_RENDER_CAP;
+};
+
+// 翻页增量追加：只在「整库默认视图」下走，追加新行到列表尾部。
+// 返回 false 时调用方回退到 renderSoundList 整表重绘。
+window.appendLoadedSounds = function appendLoadedSounds(added) {
+    if (!Array.isArray(added) || !added.length) return false;
+    if (!Array.isArray(lastRenderedSounds) || !Array.isArray(soundData)) return false;
+    if (added.length > soundData.length) return false;
+    const previousLoaded = soundData.length - added.length;
+    // 只有当前挂载的列表就是「全部音效」的顺序视图才安全追加
+    if (lastRenderedSounds.length !== previousLoaded) return false;
+    if (lastRenderArgs && String(lastRenderArgs.filter || '') !== '') return false;
+    if (window.__similarOrder || window.__unclassifiedMode || window.__recentMode) return false;
+    if (typeof sidebarView !== 'undefined' && sidebarView === 'favorites') return false;
+    if (typeof aiResultMode !== 'undefined' && aiResultMode) return false;
+    if (typeof currentSearchQuery !== 'undefined' && String(currentSearchQuery || '').trim()) return false;
+    if (typeof fileListTagFilter !== 'undefined' && String(fileListTagFilter || '').trim()) return false;
+    if (typeof folderFilter !== 'undefined' && folderFilter && folderFilter.path) return false;
+    const sort = currentSortMode();
+    if (sort.field !== 'relevance') return false;
+    if (isRelevanceList(soundData)) return false;
+    if (viewMode !== 'card' && typeof window.__soundRowRenderer !== 'function') return false;
+    const container = document.getElementById('soundList');
+    if (!container) return false;
+
+    lastRenderedSounds.push(...added);
+    renderedSoundTotal = lastRenderedSounds.length;
+    lastRenderArgs = { filter: '', sounds: soundData };
+    const limit = Math.min(renderedSoundTotal, SOUND_RENDER_CAP);
+    if (renderedSoundCount < limit) {
+        window.extendSoundListRender(added.length);
+    } else {
+        updateSoundListFooter();
+    }
+    return true;
 };
 
 function drawMiniWaveforms(renderedSounds = lastRenderedSounds, options = {}) {

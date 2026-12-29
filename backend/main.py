@@ -443,9 +443,17 @@ async def lifespan(app: FastAPI):
 
         from core import similar as _similar_core
 
+        def _warm_similar_index_later() -> None:
+            """「找相似」词表倒排晚点再建：64k 条扫一遍约 3 秒且占 GIL，
+            别和首屏、检索器预热抢 CPU。用户真在 15 秒内点了找相似，
+            请求路径会按需现建，不影响功能。"""
+            time.sleep(15)
+            if getattr(_rs, "shutting_down", False):
+                return
+            _similar_core.warm_index(db_manager, config.CURRENT_PROJECT_ID)
+
         _threading.Thread(
-            target=_similar_core.warm_index,
-            args=(db_manager, config.CURRENT_PROJECT_ID),
+            target=_warm_similar_index_later,
             daemon=True,
             name="similar-warmup",
         ).start()
@@ -597,7 +605,7 @@ async def lifespan(app: FastAPI):
     # 用户第一次搜索就不必等这一下。
     async def _warm_zh_embedder() -> None:
         """P3：启动后预热中文文本模型，避免第一次长句搜索等 10 秒以上。"""
-        await asyncio.sleep(8)
+        await asyncio.sleep(2)
         try:
             from core import zh_embedder
 
@@ -611,7 +619,7 @@ async def lifespan(app: FastAPI):
 
     async def _ensure_fts_ready() -> None:
         """后台建/补 FTS5 中文检索索引（不阻塞启动）。"""
-        await asyncio.sleep(6)
+        await asyncio.sleep(1)
         try:
             project_id = getattr(config, "CURRENT_PROJECT_ID", "default")
             db = get_db_manager()
@@ -626,7 +634,7 @@ async def lifespan(app: FastAPI):
             logger.warning("[FTS] 构建失败（检索会回退旧通道）: %s", exc)
 
     async def _warm_search_snapshot() -> None:
-        await asyncio.sleep(8)
+        await asyncio.sleep(0.2)
         try:
             project_id = getattr(config, 'CURRENT_PROJECT_ID', 'default')
             # 先建检索器（首次构造要 7~13 秒），再建文件快照，这样用户第一次
@@ -640,7 +648,9 @@ async def lifespan(app: FastAPI):
                 # 用户的首个语义搜索仍要等 20 秒以上的冷读。
                 # 但要延后：这句会占住 GPU/CPU 十几秒，紧跟启动跑会和用户
                 # 刚打开界面时的第一次关键词搜索抢资源（实测把 0.1s 拖成 26s）。
-                await asyncio.sleep(45)
+                # 指纹走 manifest 提示后预热只要 0.2~0.5s，早点把 Chroma
+                # 读缓存焐热；原来延后 45 秒，早期搜索要扛冷读。
+                await asyncio.sleep(8)
                 _t = time.time()
                 try:
                     await searcher.search_async(
@@ -3420,6 +3430,8 @@ def _get_project_searcher(project_id: str):
             text_collection_name=text_collection,
             index_revision=revision,
             model_fingerprint=fingerprint,
+            engine_fingerprint_hint=audio_manifest.get("engine_fingerprint"),
+            text_engine_fingerprint_hint=text_manifest.get("engine_fingerprint"),
         )
         _PROJECT_SEARCHER_CACHE[cache_key] = searcher
     if len(_PROJECT_SEARCHER_CACHE) > 8:

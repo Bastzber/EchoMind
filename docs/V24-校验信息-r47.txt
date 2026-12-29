@@ -1,0 +1,27 @@
+EchoMind 测试版 V24 · 构建 r47
+生成时间：2026-12-29 21:20（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r47.zip
+大小：70.5 MB（73956011 字节）
+sha256：fb3930b12fae141495c9ae9f9419fc744bb578e2ff516ac6b8cbf31705f3a2c5
+version / baseVersion：0.4.0-beta.24-r47 / 0.4.0-beta.24
+
+性能优化（延续 r46）：
+  1 检索器构造走 SQLite manifest 的 engine_fingerprint 提示，不再把 6.5 万条 metadata
+    逐条扫两遍（音频/文本 collection 各一遍约 3 秒）；同时预置指纹缓存，搜索不再冷扫。
+  2 启动预热任务提前：FTS 1s、BGE 2s、哈希 3s、检索器快照 0.2s 开始；
+    语义预热从 45s 提前到 8s；similar 倒排预热延后 15s，避开首屏 CPU/GIL。
+  3 列表翻页改为增量追加行（window.appendLoadedSounds）：只在整库默认顺序视图走，
+    不清空已挂载 DOM；筛选/排序/搜索/收藏/待归类仍走整表重绘。
+  4 保留 r46 的热路径索引、工件计数去 JOIN、CLAP 文本向量缓存、前端查表缓存。
+
+实测
+  · 启动时间线（同机，API 启动 -> 各节点）：
+      r46：检索器 20s / 快照 21s / 语义预热 73s（预热查询 7.2s）
+      r47：检索器 4s / 快照 6s / 语义预热 14s（预热查询 0.3s，audio_stage 0.14s）
+  · CDP（19333）：
+      翻页前 120 行 / soundData 200；模拟两次 reset:false 后 rows 320 -> 520、
+      soundData 400 -> 600、首行 DOM 节点 sameFirstNode=true（没整表重绘）；
+      语义搜索两个不同 query 278ms / 260ms；index/status 55ms。
+  · pytest 定向用例通过；全量 pytest 失败项为既有基线（vector_core 等），无新增。

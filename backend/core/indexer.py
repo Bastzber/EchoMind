@@ -188,6 +188,25 @@ def invalidate_engine_fingerprints(collection_name: Optional[str] = None) -> Non
             _fingerprint_cache.pop(key, None)
 
 
+def remember_engine_fingerprint(collection: Any, fingerprint: str) -> None:
+    """把 SQLite manifest 里已确认的引擎指纹写进进程内搜索缓存。
+
+    搜索器构造时如果拿到 manifest 的指纹，就不必再把 6.5 万条 metadata
+    逐条扫一遍（每个 collection 约 3 秒，启动时音频/文本两个各扫一次）。
+    写入路径的 bump_collection_revision 仍会清缓存，manifest 随写入更新。
+    """
+    value = str(fingerprint or "").strip()
+    name = str(getattr(collection, "name", "") or "")
+    if not value or not name:
+        return
+    try:
+        total = int(collection.count())
+    except Exception:
+        return
+    with _fingerprint_lock:
+        _fingerprint_cache[(name, total)] = (time.monotonic(), {value}, False)
+
+
 def collection_engine_fingerprints(
     collection: Any, *, cached: bool = False
 ) -> Tuple[set[str], bool]:

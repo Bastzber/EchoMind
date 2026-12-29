@@ -27,6 +27,7 @@ from core.embedder import (
 )
 from core.indexer import (
     collection_engine_fingerprints,
+    remember_engine_fingerprint,
     collection_uses_cosine,
     get_chroma_client,
     safe_project_chroma_path,
@@ -98,6 +99,7 @@ class AudioSearcher:
         project_id: Optional[str] = None,
         index_revision: int = 0,
         model_fingerprint: Optional[str] = None,
+        engine_fingerprint_hint: Optional[str] = None,
     ):
         if persist_directory is None:
             persist_directory = str(config.get_db_path())
@@ -119,9 +121,15 @@ class AudioSearcher:
             )
         except Exception as exc:
             raise RuntimeError(f"无法获取 collection '{collection_name}': {exc}") from exc
-        self._engine_fingerprints, self._unknown_engine_metadata = (
-            collection_engine_fingerprints(self.collection)
-        )
+        hint = str(engine_fingerprint_hint or "").strip()
+        if hint:
+            self._engine_fingerprints = {hint}
+            self._unknown_engine_metadata = False
+            remember_engine_fingerprint(self.collection, hint)
+        else:
+            self._engine_fingerprints, self._unknown_engine_metadata = (
+                collection_engine_fingerprints(self.collection)
+            )
         self.needs_rebuild = bool(
             not collection_uses_cosine(self.collection)
             or (
@@ -309,6 +317,7 @@ class MetadataTextSearcher:
         collection_name: str = "text_metadata_embeddings",
         provider: Optional[TextEmbeddingProvider] = None,
         project_id: Optional[str] = None,
+        engine_fingerprint_hint: Optional[str] = None,
     ):
         self.persist_directory = str(Path(persist_directory).resolve(strict=False))
         self.collection_name = collection_name
@@ -326,9 +335,15 @@ class MetadataTextSearcher:
                 "soundbot_schema": 1,
             },
         )
-        self._engine_fingerprints, self._unknown_engine_metadata = (
-            collection_engine_fingerprints(self.collection)
-        )
+        hint = str(engine_fingerprint_hint or "").strip()
+        if hint:
+            self._engine_fingerprints = {hint}
+            self._unknown_engine_metadata = False
+            remember_engine_fingerprint(self.collection, hint)
+        else:
+            self._engine_fingerprints, self._unknown_engine_metadata = (
+                collection_engine_fingerprints(self.collection)
+            )
         self._embed_cache: Dict[tuple, tuple] = {}
         self.needs_rebuild = bool(
             not collection_uses_cosine(self.collection)

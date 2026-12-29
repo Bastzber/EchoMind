@@ -14,6 +14,8 @@ const crypto = require('crypto');
 const fsSync = fs;   // 增量更新里用到同步 API（existsSync/createReadStream）
 // 透明窗口（自绘圆角）在部分 Windows 驱动上需要显式打开这个开关
 try { app.commandLine.appendSwitch('enable-transparent-visuals'); } catch (e) { /* 忽略 */ }
+// 机械盘上限制 Chromium 磁盘缓存上限 256MB，减少小文件持续写入。
+try { app.commandLine.appendSwitch('disk-cache-size', '268435456'); } catch (e) { /* 忽略 */ }
 const audioCapabilityManifest = require('./config/audio_capabilities.json');
 const supportedAudioExtensions = new Set(Object.keys(audioCapabilityManifest.formats || {}));
 const supportedAudioFilterExtensions = [...supportedAudioExtensions].map((value) => value.slice(1));

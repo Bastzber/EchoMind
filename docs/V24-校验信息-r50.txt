@@ -1,0 +1,27 @@
+EchoMind 测试版 V24 · 构建 r50
+生成时间：2026-12-29 22:42（Asia/Shanghai）
+
+【软件内更新包】
+文件：EchoMind-update-r50.zip
+大小：70.5 MB（73961006 字节）
+sha256：4bade3ad7f910568b53776a97f2ce03aac9b6cd4822c06d8470bae8638cba8a4
+version / baseVersion：0.4.0-beta.24-r50 / 0.4.0-beta.24-r49
+
+机械盘/大内存优化（r50 含 backend exe）：
+  1 SQLite 连接加 PRAGMA：cache_size=-65536（64MB/连接）、mmap_size=2147483648（2GB）、
+    temp_store=MEMORY、wal_autocheckpoint=4000、journal_size_limit=67108864；
+    可用 ECHOMIND_SQLITE_CACHE_KIB / ECHOMIND_SQLITE_MMAP_MB 覆盖。
+  2 自动识别机械盘（IOCTL StorageDeviceSeekPenaltyProperty，标准用户即可；
+    也可 ECHOMIND_HDD_MODE=1/0 强制）：机械盘模式下语义预热 8s->30s、similar 预热 15s->45s；
+    CLAP/BGE 仍立刻加载，避免前几秒搜索退化成纯关键词。
+  3 torch CPU 线程不再写死 4：默认 min(8, cpu_count)，OMP_NUM_THREADS 可覆盖。
+    本机 4 核日志显示 4；i9 机器会走 8。
+  4 Electron 加 disk-cache-size=256MB 上限。
+
+实测（本机就是机械盘，自动判定机械盘模式: 开）
+  · 换新 exe 后首次启动：Starting backend 14:29:36.131 -> BOUND 14:30:23.929（47.8s，系统扫描新 exe）
+    -> 服务就绪 14:30:26.219；不换 exe 的第二次启动 14:37:38.679 -> 14:37:43.559（4.88s）。
+  · 启动任务：API 22:37:41 -> 检索器 22:37:45（3s）-> 关键词快照 22:37:46（4.9s）；
+    FTS 1.0s（r47/r48 约 1.8s；缓存热时 0.4s）；BGE 预热 1.0s。
+  · 说明：r50 改了 backend，安装后第一次启动会重新被 Windows Defender 扫新 exe；
+    后续 r51 若只改前端，可继续用 r49 的纯前端包，不触发重新扫描。

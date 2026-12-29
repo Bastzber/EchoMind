@@ -455,7 +455,18 @@ class DatabaseManager(FilesMixin, JobsMixin, ProjectsMixin, TagsMixin, VectorsMi
                 except sqlite3.Error:
                     conn.execute("PRAGMA journal_mode=DELETE")
                 conn.execute("PRAGMA synchronous=NORMAL")
-                conn.execute("PRAGMA wal_autocheckpoint=1000")
+                # 机械盘 + 大内存（64G）：把数据库页缓存、mmap、临时表和 WAL
+                # checkpoint 一起调大，首次顺序读之后大部分查询直接走内存。
+                try:
+                    _cache_kib = int(os.environ.get("ECHOMIND_SQLITE_CACHE_KIB", "65536") or 65536)
+                    _mmap_mb = int(os.environ.get("ECHOMIND_SQLITE_MMAP_MB", "2048") or 2048)
+                    conn.execute(f"PRAGMA cache_size=-{max(1024, _cache_kib)}")
+                    conn.execute(f"PRAGMA mmap_size={max(0, _mmap_mb) * 1024 * 1024}")
+                    conn.execute("PRAGMA temp_store=MEMORY")
+                    conn.execute("PRAGMA wal_autocheckpoint=4000")
+                    conn.execute("PRAGMA journal_size_limit=67108864")
+                except sqlite3.Error:
+                    pass
                 # 索引任务与描述包写入同时跑时会撞写锁：默认 5 秒内自动重试，
                 # 而不是立刻抛 database is locked（B6 的一半）。
                 try:

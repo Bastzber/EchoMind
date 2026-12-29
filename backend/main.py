@@ -397,6 +397,25 @@ async def lifespan(app: FastAPI):
     logger.info(f"设备: {config.get_device()}")
     logger.info(f"数据库路径: {config.get_db_path()}")
 
+    def _resolve_hdd_mode() -> bool:
+        override = str(os.environ.get("ECHOMIND_HDD_MODE", "") or "").strip().lower()
+        if override in ("1", "true", "yes", "on"):
+            return True
+        if override in ("0", "false", "no", "off"):
+            return False
+        try:
+            from utils.disk_type import is_spinning_disk
+
+            return bool(is_spinning_disk(config.get_user_data_dir()))
+        except Exception:
+            return False
+
+    hdd_mode = _resolve_hdd_mode()
+    logger.info(
+        "[Startup] 机械盘模式: %s（ECHOMIND_HDD_MODE 可强制）",
+        "开" if hdd_mode else "关",
+    )
+
     # 环境检查：记录路径信息，模型缺失时提前打印明确错误
     try:
         from bootstrap import check_environment
@@ -447,7 +466,7 @@ async def lifespan(app: FastAPI):
             """「找相似」词表倒排晚点再建：64k 条扫一遍约 3 秒且占 GIL，
             别和首屏、检索器预热抢 CPU。用户真在 15 秒内点了找相似，
             请求路径会按需现建，不影响功能。"""
-            time.sleep(15)
+            time.sleep(45 if hdd_mode else 15)
             if getattr(_rs, "shutting_down", False):
                 return
             _similar_core.warm_index(db_manager, config.CURRENT_PROJECT_ID)
@@ -508,16 +527,19 @@ async def lifespan(app: FastAPI):
             except Exception:
                 event_loop.call_soon_threadsafe(_schedule_model_ready_reconcile)
 
-    # 限制 torch 的 CPU 线程数，避免与检索线程抢核心
+    # 限制 torch 的 CPU 线程数，避免与检索线程抢核心；i9 这类多核 CPU
+    # 用 8 线程比写死的 4 更合适，可用 OMP_NUM_THREADS 覆盖。
     try:
         import torch as _torch
-        _threads = int(os.environ.get("OMP_NUM_THREADS", "4") or 4)
+        _default_threads = max(1, min(8, os.cpu_count() or 4))
+        _threads = int(os.environ.get("OMP_NUM_THREADS", str(_default_threads)) or _default_threads)
         _torch.set_num_threads(max(1, _threads))
-        logger.info("torch CPU 线程数已限制为 %d", _threads)
+        logger.info("torch CPU 线程数: %d（自适应，最多 8 核）", _threads)
     except Exception as _exc:
         logger.debug("设置 torch 线程数失败: %s", _exc)
 
     preloader.add_progress_callback(on_model_progress)
+    # 模型预加载始终立刻开始：用户前几秒就可能搜索，等太久会退化成纯关键词。
     await preload_models_on_startup()
 
     async def _loop_lag_watchdog() -> None:
@@ -650,7 +672,7 @@ async def lifespan(app: FastAPI):
                 # 刚打开界面时的第一次关键词搜索抢资源（实测把 0.1s 拖成 26s）。
                 # 指纹走 manifest 提示后预热只要 0.2~0.5s，早点把 Chroma
                 # 读缓存焐热；原来延后 45 秒，早期搜索要扛冷读。
-                await asyncio.sleep(8)
+                await asyncio.sleep(30 if hdd_mode else 8)
                 _t = time.time()
                 try:
                     await searcher.search_async(
